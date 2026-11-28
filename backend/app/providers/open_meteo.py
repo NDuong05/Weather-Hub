@@ -80,8 +80,12 @@ class OpenMeteoProvider(ClimateDataProvider):
             key = ("cache", self._shared_cache, dataset, model, live_interval is not None,
                    round(location.latitude, 4), round(location.longitude, 4),
                    start_date, end_date, lower, cutoff)
-            payload, grid, series = (self._singleflight.do(key, fetch_cached)
-                                     if self._singleflight is not None else fetch_cached())
+            if self._singleflight is None:
+                payload, grid, series = fetch_cached()
+            else:
+                payload, grid, series = self._singleflight.do(
+                    key, fetch_cached, on_deduped=self._record_deduped,
+                )
             check_cancelled()
 
         if any(not values for values in series.values()):
@@ -105,20 +109,23 @@ class OpenMeteoProvider(ClimateDataProvider):
 
         grid = cache.lookup_grid(dataset, location)
         if grid is None:
+            cache.record_event("cache_misses")
             payload, grid, series = fetch(start_date, end_date)
             save(grid, series)
             return payload, grid, series
 
         cached_series, valid_hours = cache.read_range(
-            dataset, grid, lower, cutoff, required_variables=set(FIELDS), live_ttl_seconds=1800,
+            dataset, grid, lower, cutoff, required_variables=set(FIELDS),
         )
         expected_hours = hourly_timestamps(lower, cutoff)
         missing_days = sorted({hour.date() for hour in expected_hours if hour not in valid_hours})
         if not missing_days:
+            cache.record_event("cache_hits")
             series = {name: cached_series.get(name, []) for name in FIELDS}
             self._add_wind_components(series)
             return self._cached_payload(grid, expected_hours, series), grid, series
 
+        cache.record_event("gap_fills")
         merged = {name: {point.time: point for point in cached_series.get(name, [])} for name in FIELDS}
         runs = groupby(enumerate(missing_days), key=lambda item: item[1].toordinal() - item[0])
         for _, run in runs:
@@ -141,6 +148,10 @@ class OpenMeteoProvider(ClimateDataProvider):
         self._add_wind_components(series)
         return self._cached_payload(grid, expected_hours, series), grid, series
 
+    def _record_deduped(self):
+        if self._shared_cache is not None:
+            self._shared_cache.record_event("singleflight_deduped")
+
     def _fetch_http(self, location, start_date, end_date, *, live_interval=None, refresh_archive=False, model="gfs_global"):
         url = LIVE_FORECAST_URL if live_interval is not None else FORECAST_URL
         params = dict(latitude=location.latitude, longitude=location.longitude,
@@ -152,13 +163,17 @@ class OpenMeteoProvider(ClimateDataProvider):
         request_url = f"{url}?{urlencode(params)}"
 
         def request():
+            if self._shared_cache is not None:
+                self._shared_cache.record_event("http_calls")
             try:
                 with urlopen(request_url, timeout=30) as response:
                     return json.load(response)
             except (OSError, URLError, ValueError) as exc:
                 raise ClimateProviderError("Không lấy được dữ liệu từ Open-Meteo. Vui lòng thử lại.") from exc
 
-        return self._singleflight.do(("http", request_url), request) if self._singleflight is not None else request()
+        if self._singleflight is None:
+            return request()
+        return self._singleflight.do(("http", request_url), request, on_deduped=self._record_deduped)
 
     @staticmethod
     def _parse_payload(payload, lower, cutoff):

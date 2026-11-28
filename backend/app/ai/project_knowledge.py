@@ -85,10 +85,12 @@ def _source(path,anchor):
     return dict(path=path,line=index+1,excerpt='\n'.join(lines[index:index+20])[:1500])
 
 
-def search_project_knowledge(query,limit=2):
+def search_project_knowledge(query, limit=2, *, cards=None):
     tokens=set(re.findall(r'[a-z0-9_]+',normalize(query))) - {'la','gi','cua','du','an','nay','the','nao','toi','ban','cho','va','ve','tai','sao'}
     ranked=[]
-    for card in CARDS:
+    for card in CARDS if cards is None else cards:
+        if not card.get('is_active', True):
+            continue
         words=set(re.findall(r'[a-z0-9_]+',normalize(card['keywords']+' '+card['title'])))
         score=len(tokens & words)
         if score:
@@ -96,7 +98,10 @@ def search_project_knowledge(query,limit=2):
     ranked.sort(key=lambda pair:pair[0],reverse=True)
     entries=[]
     for _,card in ranked[:limit]:
-        sources=[s for path,anchor in card['references'] if (s:=_source(path,anchor))]
+        references = card.get('references') or []
+        sources = [source for path, anchor in references if (source := _source(path, anchor))]
+        if not sources and (not references or card.get('customized')):
+            sources = [dict(path=f"Kiến thức quản trị · {card['title']}", line=0, excerpt=card['summary'][:1500])]
         if sources:
             entries.append(dict(id=card['id'],title=card['title'],summary=card['summary'],sources=sources))
     return dict(status='ok' if entries else 'no_data',data=entries,

@@ -88,7 +88,7 @@ def test_upstream_failure_sanitized_and_never_retried(tools,code):
 def test_api_status_and_chat_use_no_provider(tools,monkeypatch):
     import backend.app.api.agent as api_module
     from backend.app.ai.config import AISettings
-    monkeypatch.setattr(api_module,'AISettings',lambda:AISettings(_env_file=None))
+    monkeypatch.setattr(api_module,'AISettings',lambda **kwargs:AISettings(_env_file=None, **kwargs))
     from backend.app.api.agent import get_agent
     from backend.app.main import create_app
     app=create_app()

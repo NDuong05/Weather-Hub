@@ -6,26 +6,42 @@ import os
 from pathlib import Path
 import sqlite3
 import time
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import ValidationError
 
+from backend.app.ai.agent import INSTRUCTIONS
+from backend.app.ai.config import AISettings, era_key_source, era_settings_kwargs, era_settings_status
+from backend.app.ai.db_tools import GUIDES
 from backend.app.api.auth_dependencies import require_current_user
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.user_settings import get_settings_for_user
 from backend.app.domain.auth import (
+    AdminAnnouncementRequest,
     AdminCreateUserRequest,
+    AdminCreateNotificationRequest,
     AdminEnableLiveRequest,
+    AdminEraKnowledgeCardRequest,
+    AdminEraPolicyRequest,
     AdminHandoffRequest,
     AdminResetPasswordRequest,
+    AdminTestEraConnectionRequest,
+    AdminUpdateNotificationRequest,
     AuthResponse,
     CredentialsRequest,
+    NotificationId,
     UserAccessRequest,
     UserResponse,
 )
 from backend.app.domain.live_refresh import INACTIVE_AFTER_SECONDS
 from backend.app.domain.schemas import DownloadJob
 from backend.app.domain.time_utils import to_utc_naive
+from backend.app.providers.dependencies import _get_shared_open_meteo_cache
+from backend.app.providers.open_meteo import LIVE_FORECAST_URL
 from backend.app.services.auth_service import (
     AuthService,
     InvalidCredentialsError,
@@ -38,7 +54,9 @@ from backend.app.services.live_refresh_service import (
     refresh_collection,
     require_open_meteo,
 )
-from backend.app.storage.auth_repository import LiveScheduleLimitError, UsernameAlreadyExistsError
+from backend.app.storage.auth_repository import (
+    DEFAULT_ERA_POLICY, LiveScheduleLimitError, UsernameAlreadyExistsError, era_key_metadata, public_era_policy,
+)
 from backend.app.storage.collection_repository import CollectionRepository
 
 
@@ -207,6 +225,11 @@ def admin_overview(_: dict = Depends(require_admin), service: AuthService = Depe
     totals = Counter()
     for user in users:
         totals.update(_user_storage_stats(user["id"], settings))
+    era_overrides = repository.get_effective_era_overrides()
+    try:
+        era_eff = era_settings_status(AISettings(**era_settings_kwargs(era_overrides)), era_overrides)
+    except ValidationError:
+        era_eff = {"model": None, "configured": False}
     return {
         **repository.get_admin_overview(),
         "active_7d_users": sum(_activity_at(user) > now - INACTIVE_AFTER_SECONDS for user in users),
@@ -216,6 +239,269 @@ def admin_overview(_: dict = Depends(require_admin), service: AuthService = Depe
         "total_storage_bytes": totals["storage_bytes"],
         "scheduler_status": get_scheduler_health(),
         "recent_audit_logs": repository.list_audit_logs(15),
+        "shared_cache": _admin_shared_cache(settings).stats(),
+        "era_ai": {
+            "enabled": bool(era_overrides.get("enabled", True)),
+            "provider_preset": era_overrides.get("provider_preset") or "modelapi",
+            "model": era_eff.get("model"),
+            "configured": bool(era_eff.get("configured")),
+        },
+    }
+
+
+@router.get("/admin/era-control")
+def admin_era_control(_: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service)):
+    return _era_control_response(service._repository)
+
+
+def _compatible_era_policy(policy: dict) -> dict:
+    # Keep the original policy shape for clients using only the legacy controls.
+    legacy = {"enabled": policy["enabled"], "hourly_limit": policy["hourly_limit"]}
+    defaults = public_era_policy(DEFAULT_ERA_POLICY)
+    return policy if any(policy[name] != defaults[name] for name in policy.keys() - legacy.keys()) else legacy
+
+
+def _era_control_response(repository, now=None) -> dict:
+    overrides = repository.get_effective_era_overrides()
+    try:
+        effective = era_settings_status(AISettings(**era_settings_kwargs(overrides)), overrides)
+    except ValidationError:
+        effective = dict(base_url=None, model=None, reasoning_effort=None, configured=False,
+                         max_output_tokens=None, timeout_seconds=None,
+                         key_source=era_key_source(overrides))
+    return {
+        "policy": _compatible_era_policy(public_era_policy(overrides)),
+        "summary": repository.get_era_usage_summary(now),
+        "effective": effective,
+        "defaults": {"system_prompt": INSTRUCTIONS, "guides": GUIDES},
+        **era_key_metadata(overrides),
+    }
+
+
+@router.put("/admin/era-control")
+def admin_update_era_control(
+    body: AdminEraPolicyRequest, admin: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service),
+):
+    repository = service._repository
+    now = int(time.time())
+    changes = body.model_dump(exclude_unset=True, exclude={"api_key_override"})
+    key = body.api_key_override
+    policy = repository.set_era_policy(**changes, api_key_override=key.get_secret_value() if key else None, now=now)
+    policy.pop("api_key_masked")
+    audit = _compatible_era_policy(policy)
+    if "system_prompt_override" in audit:
+        audit["system_prompt_override"] = bool(audit["system_prompt_override"])
+        audit["guides_override"] = sorted(audit["guides_override"])
+    _audit(service, admin, "update_era_policy", "system_settings", "era_policy", **audit)
+    return _era_control_response(repository, now)
+
+
+@router.get("/admin/era-knowledge")
+def admin_list_era_knowledge(admin: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service)):
+    cards = service._repository.list_era_knowledge_cards()
+    _audit(service, admin, "list_era_knowledge", "era_knowledge", "cards", count=len(cards))
+    return {"cards": cards}
+
+
+@router.post("/admin/era-knowledge", status_code=status.HTTP_201_CREATED)
+def admin_create_era_knowledge(
+    body: AdminEraKnowledgeCardRequest, admin: dict = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+):
+    card = service._repository.upsert_era_knowledge_card(card_id=None, **body.model_dump())
+    _audit(service, admin, "create_era_knowledge", "era_knowledge", card["id"],
+           title=card["title"], is_active=card["is_active"])
+    return card
+
+
+@router.put("/admin/era-knowledge/{card_id}")
+def admin_update_era_knowledge(
+    card_id: str, body: AdminEraKnowledgeCardRequest, admin: dict = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+):
+    try:
+        card = service._repository.upsert_era_knowledge_card(card_id=card_id, **body.model_dump())
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thẻ kiến thức ERA.") from None
+    _audit(service, admin, "update_era_knowledge", "era_knowledge", card_id,
+           title=card["title"], is_active=card["is_active"], is_builtin=card["is_builtin"])
+    return card
+
+
+@router.delete("/admin/era-knowledge/{card_id}")
+def admin_delete_era_knowledge(
+    card_id: str, admin: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service),
+):
+    if not service._repository.delete_or_reset_era_knowledge_card(card_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy thẻ tùy chỉnh hoặc bản sửa của thẻ hệ thống.")
+    _audit(service, admin, "delete_or_reset_era_knowledge", "era_knowledge", card_id)
+    return {"status": "deleted"}
+
+
+@router.post("/admin/era-control/test")
+def admin_test_era_connection(
+    body: AdminTestEraConnectionRequest | None = None,
+    _: dict = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+):
+    started = time.perf_counter()
+    overrides = dict(service._repository.get_effective_era_overrides())
+    if body is not None:
+        if body.provider_preset is not None:
+            overrides["provider_preset"] = body.provider_preset
+            if body.provider_preset != "custom" and body.base_url is None:
+                overrides["base_url"] = ""
+        if body.base_url is not None:
+            overrides["base_url"] = body.base_url
+        if body.model is not None:
+            overrides["model"] = body.model
+        if body.clear_api_key:
+            overrides["api_key_override"] = ""
+        elif body.api_key_override is not None and body.api_key_override.get_secret_value().strip():
+            overrides["api_key_override"] = body.api_key_override.get_secret_value().strip()
+    settings = None
+    ok = False
+    try:
+        settings = AISettings(**era_settings_kwargs(overrides))
+    except ValidationError:
+        detail = "Cấu hình ERA AI không hợp lệ."
+    else:
+        key = settings.api_key
+        if not key or not key.get_secret_value().strip():
+            detail = "Chưa cấu hình API Key cho ERA."
+        else:
+            try:
+                with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
+                    with client.stream("GET", f"{settings.base_url}/models",
+                                       headers={"Authorization": f"Bearer {key.get_secret_value()}"}) as response:
+                        ok = response.is_success
+                        code = response.status_code
+                        if ok:
+                            detail = f"HTTP {code} — Kết nối thành công"
+                        elif code == 401:
+                            detail = "HTTP 401 — API Key không hợp lệ hoặc sai nguồn API"
+                        elif code == 403:
+                            detail = "HTTP 403 — API Key không có quyền truy cập"
+                        elif code == 404:
+                            detail = "HTTP 404 — Sai Base URL hoặc endpoint không hỗ trợ /models"
+                        elif code == 429:
+                            detail = "HTTP 429 — Vượt giới hạn tần suất / hết quota API"
+                        else:
+                            detail = f"HTTP {code}"
+            except httpx.TimeoutException:
+                detail = "Dịch vụ AI phản hồi quá thời gian chờ."
+            except (httpx.HTTPError, httpx.InvalidURL, UnicodeError, ValueError):
+                detail = "Không kết nối được tới dịch vụ AI."
+    return {
+        "ok": ok, "latency_ms": round((time.perf_counter() - started) * 1000),
+        "model": settings.model if settings else "", "base_url": settings.base_url if settings else "",
+        "detail": detail,
+    }
+
+
+@router.put("/admin/announcement")
+def admin_update_announcement(
+    body: AdminAnnouncementRequest, admin: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service),
+):
+    announcement = service._repository.set_system_announcement(**body.model_dump(), now=int(time.time()))
+    _audit(service, admin, "update_system_announcement", "system_settings", "system_announcement", **body.model_dump())
+    return announcement
+
+
+@router.get("/admin/notifications")
+def admin_list_notifications(_: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service)):
+    return {"notifications": service._repository.list_notifications(include_inactive=True, limit=-1)}
+
+
+@router.post("/admin/notifications", status_code=status.HTTP_201_CREATED)
+def admin_create_notification(
+    body: AdminCreateNotificationRequest,
+    admin: dict = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+):
+    notification = service._repository.create_notification(**body.model_dump(), author_username=admin["username"])
+    _audit(service, admin, "create_notification", "system_notification", notification["id"],
+           title=notification["title"], category=notification["category"], level=notification["level"],
+           pinned=notification["pinned"])
+    return notification
+
+
+@router.patch("/admin/notifications/{notification_id}")
+def admin_update_notification(
+    notification_id: NotificationId,
+    body: AdminUpdateNotificationRequest,
+    admin: dict = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+):
+    changes = body.model_dump(exclude_none=True)
+    notification = service._repository.update_notification(notification_id, **changes)
+    if notification is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thông báo.")
+    _audit(service, admin, "update_notification", "system_notification", notification_id, **changes)
+    return notification
+
+
+@router.delete("/admin/notifications/{notification_id}")
+def admin_delete_notification(
+    notification_id: NotificationId,
+    admin: dict = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+):
+    if not service._repository.delete_notification(notification_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy thông báo.")
+    _audit(service, admin, "delete_notification", "system_notification", notification_id)
+    return {"status": "deleted"}
+
+
+def _admin_shared_cache(settings: Settings):
+    return _get_shared_open_meteo_cache(settings.data_dir / "cache" / "shared_open_meteo.sqlite3")
+
+
+@router.post("/admin/shared-cache/prune")
+def admin_prune_shared_cache(admin: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service)):
+    cache = _admin_shared_cache(get_settings())
+    deleted = cache.prune_expired_live()
+    _audit(service, admin, "prune_shared_cache", "shared_cache", "open_meteo", deleted=deleted)
+    return {"deleted": deleted, "stats": cache.stats()}
+
+
+@router.delete("/admin/shared-cache")
+def admin_clear_shared_cache(admin: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service)):
+    cache = _admin_shared_cache(get_settings())
+    deleted = cache.clear_all()
+    _audit(service, admin, "clear_shared_cache", "shared_cache", "open_meteo", deleted=deleted)
+    return {"deleted": deleted, "stats": cache.stats()}
+
+
+@router.post("/admin/health/ping")
+def admin_ping_services(_: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service)):
+    url = f"{LIVE_FORECAST_URL}?latitude=21.02&longitude=105.84&hourly=temperature_2m&forecast_days=1"
+    started = time.perf_counter()
+    try:
+        with urlopen(url, timeout=5) as response:
+            code = response.status
+        ok, detail = 200 <= code < 300, f"HTTP {code}"
+    except HTTPError as exc:
+        exc.close()
+        ok, detail = False, f"HTTP {exc.code}"
+    except OSError:
+        ok, detail = False, "Không kết nối được tới Open-Meteo."
+    open_meteo = {"ok": ok, "latency_ms": round((time.perf_counter() - started) * 1000, 1), "detail": detail}
+
+    started = time.perf_counter()
+    try:
+        overrides = service._repository.get_effective_era_overrides()
+        key = AISettings(**era_settings_kwargs(overrides)).api_key
+        configured = bool(key and key.get_secret_value().strip())
+        detail = "Đã cấu hình AI_API_KEY." if configured else "Chưa cấu hình AI_API_KEY."
+    except ValidationError:
+        configured, detail = False, "Cấu hình ERA AI không hợp lệ."
+    return {
+        "open_meteo": open_meteo,
+        "era_ai": {
+            "ok": configured, "configured": configured,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 1), "detail": detail,
+        },
     }
 
 
@@ -263,6 +549,42 @@ def admin_delete_collection(user_id: int, collection_id: str, admin: dict = Depe
     return result
 
 
+def _failed_collection_candidates(settings: Settings, *, limit: int | None = None):
+    path = settings.climate_data_db_path
+    if not path.is_file():
+        path = settings.job_metadata_db_path
+    return CollectionRepository(path, read_only=True).cleanup_candidates(
+        settings.job_metadata_db_path, limit=limit,
+    )
+
+
+@router.delete("/admin/collections/cleanup-failed")
+def admin_cleanup_failed_collections(
+    admin: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service),
+):
+    repository = service._repository
+    settings = get_settings()
+    deleted = 0
+    for account in repository.list_users():
+        user_id = account["id"]
+        user_settings = get_settings_for_user(user_id, settings)
+        candidates = _failed_collection_candidates(user_settings)
+        if not candidates:
+            continue
+        collections = CollectionRepository(user_settings.climate_data_db_path)
+        for collection_id, job_id in candidates:
+            with collection_lock(user_id, collection_id if collection_id is not None else job_id):
+                try:
+                    collections.delete(collection_id, user_settings.job_metadata_db_path,
+                                       cleanup_failed=True, orphan_job_id=job_id)
+                except (LookupError, ValueError):
+                    continue
+                repository.delete_live_schedule(user_id, collection_id if collection_id is not None else job_id)
+                deleted += 1
+    _audit(service, admin, "cleanup_failed_collections", "collection", "all", deleted=deleted)
+    return {"deleted": deleted}
+
+
 @router.post("/admin/live-schedules/disable-all")
 def admin_disable_all_live_schedules(user_id: int | None = None, admin: dict = Depends(require_admin),
                                     service: AuthService = Depends(get_auth_service)):
@@ -270,6 +592,15 @@ def admin_disable_all_live_schedules(user_id: int | None = None, admin: dict = D
     _audit(service, admin, "disable_all_live_schedules", "live_schedule",
            user_id if user_id is not None else "all", disabled=disabled)
     return {"disabled": disabled}
+
+
+@router.post("/admin/live-schedules/enable-all")
+def admin_enable_all_live_schedules(user_id: int | None = None, admin: dict = Depends(require_admin),
+                                   service: AuthService = Depends(get_auth_service)):
+    enabled = service._repository.enable_all_admin_disabled_live_schedules(int(time.time()), user_id)
+    _audit(service, admin, "enable_all_live_schedules", "live_schedule",
+           user_id if user_id is not None else "all", enabled=enabled)
+    return {"enabled": enabled}
 
 
 @router.delete("/admin/live-schedules/cleanup")
@@ -323,7 +654,8 @@ def admin_audit_logs(limit: int = Query(default=50, ge=0), admin: dict = Depends
     return {"logs": logs}
 
 
-def _history_collections(path, job_ids):
+def _history_collections(path, jobs):
+    job_ids = [job['job_id'] for job in jobs]
     if not job_ids:
         return {}
     try:
@@ -340,11 +672,17 @@ def _history_collections(path, job_ids):
             if "collection_quality_issues" in tables:
                 issues = "(SELECT COUNT(*) FROM collection_quality_issues WHERE collection_id = collections.id)"
             placeholders = ", ".join("?" for _ in job_ids)
+            collection_ids = list({job['collection_id'] or job['job_id'] for job in jobs})
+            targets = ", ".join("?" for _ in collection_ids)
             rows = connection.execute(
                 f"""SELECT collections.*, {variables} AS variables, {issues} AS issues_count
-                    FROM collections WHERE job_id IN ({placeholders})""", job_ids,
-            )
-            return {row["job_id"]: dict(row) for row in rows}
+                    FROM collections WHERE job_id IN ({placeholders}) OR id IN ({targets})""",
+                (*job_ids, *collection_ids),
+            ).fetchall()
+            by_id = {row['id']: dict(row) for row in rows}
+            by_job = {row['job_id']: by_id[row['id']] for row in rows}
+            return {job['job_id']: by_id.get(job['collection_id']) or by_job.get(job['job_id'], {})
+                    for job in jobs}
     except (OSError, sqlite3.Error):
         return {}
 
@@ -362,6 +700,12 @@ def _history_details(job, collection, live_ids):
     summary = _history_object(collection, "summary")
     variables = json.loads(collection.get("variables") or "[]")
     location = metadata.get("location") or {}
+    place_name = metadata.get('place_name')
+    latitude, longitude = location.get('latitude'), location.get('longitude')
+    if collection:
+        place_name = job['place_name'] if job['place_name'] is not None else place_name
+        latitude = job['location_latitude'] if job['location_latitude'] is not None else latitude
+        longitude = job['location_longitude'] if job['location_longitude'] is not None else longitude
     duration = None
     if job["created_at"] and job["completed_at"]:
         try:
@@ -371,9 +715,9 @@ def _history_details(job, collection, live_ids):
         except (TypeError, ValueError):
             pass
     return {
-        "place_name": metadata.get("place_name"),
-        "latitude": location.get("latitude"),
-        "longitude": location.get("longitude"),
+        "place_name": place_name,
+        "latitude": latitude,
+        "longitude": longitude,
         "dataset": metadata.get("dataset"),
         "variables": variables,
         "variables_count": len(variables),
@@ -400,15 +744,22 @@ def admin_collection_history(user_id: int | None = None, _: dict = Depends(requi
     settings = get_settings()
     history = []
     status_counts = Counter()
+    cleanup_available = False
+    history_fields = ("job_id", "source", "variable", "start_date", "end_date", "frequency", "status",
+                      "progress", "created_at", "updated_at", "completed_at", "error")
+    wanted = (*history_fields, "collection_id", "place_name", "location_latitude", "location_longitude", "merged")
     for account in users:
         user_settings = get_settings_for_user(account["id"], settings)
+        if not cleanup_available:
+            try:
+                cleanup_available = bool(_failed_collection_candidates(user_settings, limit=1))
+            except (OSError, sqlite3.Error):
+                pass
         try:
             with closing(_read_database(user_settings.job_metadata_db_path)) as connection:
                 columns = {row[1] for row in connection.execute("PRAGMA table_info(download_jobs)")}
                 if not columns:
                     continue
-                wanted = ("job_id", "source", "variable", "start_date", "end_date", "frequency", "status",
-                          "progress", "created_at", "updated_at", "completed_at", "error")
                 select = ", ".join(name if name in columns else f"NULL AS {name}" for name in wanted)
                 rows = connection.execute(f"SELECT {select} FROM download_jobs ORDER BY created_at DESC LIMIT 200").fetchall()
                 status_column = "status" if "status" in columns else "NULL AS status"
@@ -418,16 +769,20 @@ def admin_collection_history(user_id: int | None = None, _: dict = Depends(requi
         except (OSError, sqlite3.Error):
             continue
         status_counts.update(dict(counts))
-        collections = _history_collections(user_settings.climate_data_db_path, [row["job_id"] for row in rows])
+        collections = _history_collections(user_settings.climate_data_db_path, rows)
         scheduled = live_ids.get(account["id"], set())
         for row in rows:
+            job_fields = {key: row[key] for key in history_fields}
+            if row['merged']:
+                job_fields.update(collection_id=row['collection_id'], merged=True)
             history.append({
-                "user_id": account["id"], "username": account["username"], **dict(row),
+                "user_id": account["id"], "username": account["username"], **job_fields,
                 **_history_details(row, collections.get(row["job_id"], {}), scheduled),
             })
     history.sort(key=lambda item: item.get("created_at") or "", reverse=True)
     return {
         "history": history[:1000],
+        "cleanup_available": cleanup_available,
         "totals": {
             "total_jobs": sum(status_counts.values()),
             "completed_jobs": status_counts["completed"],

@@ -177,4 +177,17 @@ def apply_appearance():
         line-height: 1.45;
         opacity: 0.92;
     }
+
+    /* Pill-style soft rounded segmented controls across Main & Admin apps */
+    [data-testid="stButtonGroup"] [role="radiogroup"],
+    [data-testid="stButtonGroup"] > div {
+        border-radius: 999px !important;
+        gap: 4px !important;
+    }
+    [data-testid="stButtonGroup"] button {
+        border-radius: 999px !important;
+        border-left-width: 1px !important;
+        border-right-width: 1px !important;
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
+    }
     </style>""", unsafe_allow_html=True)

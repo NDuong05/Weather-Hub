@@ -1,9 +1,11 @@
 """Floating native Streamlit chat; model work runs outside the UI script thread."""
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,timezone
 from html import escape
+from math import ceil
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from uuid import uuid4
 
 import streamlit as st
@@ -19,6 +21,13 @@ from frontend.components.weather_pet import PET_CSS, themed_pet_art
 SUGGESTIONS = ['Kho đang có những bộ dữ liệu nào?', 'Làm sao vẽ biểu đồ?', 'Ứng dụng hỗ trợ hỏi những gì?']
 CSS_PATH = Path(__file__).with_name('components').joinpath('ai_chat.css')
 LINES_PATH = CSS_PATH.with_name('era_launcher_lines.js')
+STREAM_PAUSE = 0.04
+STREAM_MAX_CHUNKS = 90
+REPLY_PARTS = re.compile(
+    r'^[ \t]*\|[^\n]*(?:\n[ \t]*\|[ \t:|\-\r]+(?=\n|$))?\n?'
+    r'|[^\S\n]*\S+[^\S\n]*|\n|[^\S\n]+',
+    re.MULTILINE,
+)
 
 
 @st.cache_resource(max_entries=1, show_spinner=False)
@@ -30,6 +39,56 @@ def _launcher_assets(css_modified, lines_modified):
 @st.cache_resource
 def _workers():
     return ThreadPoolExecutor(max_workers=2, thread_name_prefix='era5-chat')
+
+
+@st.cache_data(ttl=15, max_entries=4, show_spinner=False, scope='session')
+def _read_agent_quota(base_url, access_token, _api):
+    try:
+        return _api.agent_status()
+    except Exception:
+        return None
+
+
+def _quota_info(api):
+    access_token = getattr(api, 'access_token', None)
+    if not access_token or not hasattr(api, 'agent_status') or not hasattr(api, 'base_url'):
+        return 'Trợ lý khí tượng', None
+    info = _read_agent_quota(api.base_url, access_token, api)
+    if not isinstance(info, dict):
+        return 'Trợ lý khí tượng', None
+    if info.get('era_enabled') is False:
+        return 'Đang tạm tắt để bảo trì', dict(
+            headline='Trợ lý ERA đang tạm tắt',
+            detail='Quản trị viên đang tạm tắt ERA để bảo trì.',
+            ratio=0.0,
+            model=info.get('model'),
+        )
+    limit = info.get('hourly_limit')
+    remaining = info.get('hourly_remaining')
+    if remaining is not None and isinstance(limit, int) and limit > 0:
+        reset_at = info.get('hourly_reset_at')
+        if isinstance(reset_at, (int, float)):
+            vn = timezone(timedelta(hours=7))
+            reset_dt = datetime.fromtimestamp(reset_at, vn)
+            mins = max(1, ceil((reset_at - datetime.now(timezone.utc).timestamp()) / 60))
+            reset_text = f'Phục hồi lượt lúc {reset_dt:%H:%M} (còn {mins} phút)'
+        else:
+            reset_text = 'Đầy hạn mức · 1 giờ trượt'
+        label = 'Trợ lý khí tượng' if remaining > 0 else f'Hết lượt (0/{limit})'
+        return label, dict(
+            headline=f'Còn {remaining}/{limit} lượt hỏi',
+            detail=reset_text,
+            ratio=max(0.0, min(1.0, remaining / limit)),
+            model=info.get('model'),
+        )
+    if info.get('hourly_unlimited'):
+        return 'Trợ lý khí tượng', dict(
+            headline='Không giới hạn lượt hỏi',
+            detail='Tài khoản của bạn không bị giới hạn theo giờ.',
+            ratio=1.0,
+            model=info.get('model'),
+        )
+    return 'Trợ lý khí tượng', None
 
 
 def _toggle():
@@ -176,10 +235,42 @@ def _collect():
         result = dict(answer='Chưa kết nối được dịch vụ AI. Hãy kiểm tra backend/cấu hình và thử lại; câu hỏi chưa được tự gửi lại.',evidence=[],verified=False)
     except Exception:
         result = dict(answer='Lượt chat chưa hoàn tất. Bạn có thể thử lại; không có tác vụ thu thập nào được tạo.',evidence=[],verified=False)
+    else:
+        if st.session_state['ai_chat_open']:
+            st.session_state['ai_chat_stream_id'] = len(st.session_state['ai_chat_messages'])
     messages=st.session_state['ai_chat_messages']
     st.session_state['ai_chat_messages']=messages+[dict(role='assistant',content=result['answer'],result=result)]
+    _read_agent_quota.clear()
     if not st.session_state.get('ai_chat_open'):
         st.session_state['ai_chat_unread'] = True
+
+
+def _reply_chunks(content):
+    # Keep whitespace, table rows, and the header plus separator intact.
+    parts = REPLY_PARTS.findall(content)
+    chunk_size = 2
+    if len(content) > 600:
+        chunk_size = max(2, ceil(len(parts) / STREAM_MAX_CHUNKS))
+    for offset in range(0, len(parts), chunk_size):
+        if offset:
+            sleep(STREAM_PAUSE)
+        yield ''.join(parts[offset:offset + chunk_size])
+
+
+def _message_body(message, *, stream=False):
+    content = message['content']
+    result = message.get('result') or {}
+    if message['role'] == 'assistant' and (
+        stream or result.get('answer_kind') or re.search(r'[`*_]|\[|^\s*(?:[-+>#|]|\d+\.)\s', content, re.MULTILINE)
+    ):
+        # Keep remote Markdown image embeds out of the transcript and stream.
+        content = content.replace('![', '[')
+        if stream and len(content.strip()) >= 48 and st.context.headers.get('Sec-WebSocket-Key'):
+            st.write_stream(_reply_chunks(content))
+        else:
+            st.markdown(content)
+    else:
+        st.text(content)
 
 
 def _date_label(value):
@@ -191,18 +282,22 @@ def _date_label(value):
 
 def _evidence(api,result, index):
     evidence = result.get('evidence',[])
+    allow_ui_actions = result.get('allow_ui_actions', True)
     # Search choices remain actionable even if a following clarification is needed.
     for n, step in enumerate(evidence):
         payload = step['result']
         if step['tool'] == 'search_collections':
             for row in payload.get('data') or []:
-                with st.container(border=True):
+                with st.container(border=True, gap='xxsmall',
+                                  key=f'ai_evidence_card_{index}_{n}_{row["collection_id"]}'):
                     st.text(row['name'])
                     st.caption(f"{_date_label(row['requested_start'])} → {_date_label(row['requested_end'])}")
-                    st.button('Chọn và tiếp tục',key=f'ai_pick_{index}_{n}_{row["collection_id"]}',
-                              on_click=_choose_and_continue,args=(api,row['collection_id'],row['name'],index),
-                              disabled=bool(st.session_state.get('ai_chat_pending')),help='Chọn bộ và gửi tiếp yêu cầu cho ERA')
-                    with st.container(horizontal=True):
+                    if not allow_ui_actions:
+                        continue
+                    with st.container(horizontal=True, gap='xxsmall'):
+                        st.button('Chọn và tiếp tục',key=f'ai_pick_{index}_{n}_{row["collection_id"]}',
+                                  on_click=_choose_and_continue,args=(api,row['collection_id'],row['name'],index),
+                                  disabled=bool(st.session_state.get('ai_chat_pending')),help='Chọn bộ và gửi tiếp yêu cầu cho ERA')
                         for target,label in [('open_data','Xem dữ liệu'),('open_chart','Biểu đồ')]:
                             action=UIAction(type=target,collection_id=row['collection_id']).model_dump(mode='json')
                             st.button(label,key=f'ai_search_{target}_{index}_{n}_{row["collection_id"]}',
@@ -220,17 +315,17 @@ def _evidence(api,result, index):
         else:
             st.caption(f"{tz_text}")
     data = last.get('data')
-    if evidence[-1]['tool']=='prepare_collection' and last['status']=='ok':
+    if allow_ui_actions and evidence[-1]['tool']=='prepare_collection' and last['status']=='ok':
         from frontend.era_collection import render_collection_draft
         render_collection_draft(api,data,index)
         return
-    if evidence[-1]['tool']=='prepare_view' and last['status']=='needs_clarification' and isinstance(data,dict) and data.get('choices'):
+    if allow_ui_actions and evidence[-1]['tool']=='prepare_view' and last['status']=='needs_clarification' and isinstance(data,dict) and data.get('choices'):
         _view_form(api,data,index)
     if evidence[-1]['tool']=='answer_question' and isinstance(data,dict):
         references=[]
         for source in data.get('sources',[]):
             for reference in source.get('references',[]):
-                label=f"{reference['path']}:{reference['line']}"
+                label=f"{reference['path']}:{reference['line']}" if reference.get('line') else str(reference['path'])
                 if label not in references:
                     references.append(label)
         if references:
@@ -274,10 +369,11 @@ def _evidence(api,result, index):
             if metadata.get('missing_ranges_truncated'):
                 st.caption('Chưa hiển thị hết các khoảng thiếu. Bạn có thể thu hẹp khoảng ngày để kiểm tra.')
     cid = p.get('collection_id') or (data.get('collection_id') if isinstance(data,dict) else None)
-    if cid and not result.get('actions'):
+    if allow_ui_actions and cid and not result.get('actions'):
         st.button('Mở trong Biểu đồ',key=f'ai_chart_{index}',icon=':material/monitoring:',
                   on_click=_chart,args=(api,cid,index),type='tertiary')
-    _actions(api,result,index)
+    if allow_ui_actions:
+        _actions(api,result,index)
 
 
 def _actions(api,result,index):
@@ -294,7 +390,7 @@ def _actions(api,result,index):
             st.caption(f"{variable_label(p.variable)} · {VIEW_LABELS[first.view_kind]} · "+
                        {'hourly':'Giờ','daily':'Ngày','monthly':'Tháng','yearly':'Năm'}[p.frequency])
         is_compare = bool(result.get('evidence') and result['evidence'][-1].get('tool') == 'analyze_comparison')
-        with st.container(horizontal=True, gap='xsmall'):
+        with st.container(horizontal=True, gap='xxsmall', key=f'ai_action_row_{index}'):
             for n, action in enumerate(valid_actions):
                 if is_compare and len(valid_actions) == 2:
                     label = 'Mở Bộ A' if n == 0 else 'Mở Bộ B'
@@ -350,11 +446,77 @@ def _view_form(api,data,index):
                 execute_action(api,action,index)
 
 
+def _render_context_actions(api, context, comparison, selected_name, *, disabled):
+    view_name = 'Bộ đang mở'
+    if context:
+        saved = st.session_state.get(context['page'] + '_result')
+        if saved and saved[0] == context['collection_id']:
+            view_name = saved[2].get('place_name') or view_name
+
+    if selected_name:
+        label = f'Đang hỏi · {selected_name}'
+    elif comparison:
+        variable = variable_label(comparison['variable'])
+        label = f"Đang so sánh · {comparison['place_a']} / {comparison['place_b']} · {variable}"
+    else:
+        label = f'Đang xem · {view_name}'
+        params = context['parameters']
+        if params:
+            variable = ('Khí hậu tháng · Nhiệt độ và lượng mưa' if context['view_kind'] == 'monthly_climate'
+                        else variable_label(params['variable']))
+            label += f" · {variable} · {_date_label(params['start'])} → {_date_label(params['end'])}"
+
+    with st.container(horizontal=True, vertical_alignment='center', wrap=False,
+                      gap='xxsmall', key='ai_chat_context'):
+        escaped = escape(label)
+        st.html(f'<div class="chat-context-label" title="{escaped}">{escaped}</div>')
+        if selected_name:
+            st.button('Bỏ chọn', key='ai_chat_unselect', icon=':material/close:', type='tertiary',
+                      disabled=disabled, on_click=_unselect, help='Bỏ chọn bộ dữ liệu')
+
+    if comparison:
+        prompts = contextual_quick_prompts(context, comparison=comparison)
+        prompts.append(('So sánh mức trung bình', 'Đối chiếu giá trị trung bình của hai bộ A và B đang xem.'))
+        keys = [f'era_compare_prompt_{i}' for i in range(len(prompts))]
+    elif context and context['parameters']:
+        prompts = contextual_quick_prompts(context)
+        keys = ['era_analyze_current', 'era_quick_prompt_1', 'era_quick_prompt_2']
+    else:
+        prompts = contextual_quick_prompts(context, selected_name=selected_name) if selected_name else [
+            ('Tóm tắt bộ đang xem', 'Tóm tắt tổng quan và độ phủ của bộ dữ liệu đang xem.'),
+            ('Kiểm tra cảnh báo', 'Kiểm tra các cảnh báo chất lượng của bộ dữ liệu đang xem.'),
+        ]
+        target = 'đã chọn' if selected_name else 'đang xem'
+        prompts.append(('Tìm cực trị', f'Tìm cao nhất và thấp nhất trong bộ dữ liệu {target}.'))
+        keys = [f'era_selected_prompt_{i}' for i in range(len(prompts))]
+
+    with st.container(horizontal=True, gap='xxsmall', key='era_quick_prompts'):
+        for i, (key, (label, prompt)) in enumerate(zip(keys, prompts, strict=True)):
+            st.button(label, key=key, disabled=disabled, on_click=_submit, args=(api, prompt),
+                      type='primary' if i == 0 else 'secondary')
+
+
+def _render_composer(api, messages, *, disabled):
+    with st.container(horizontal=True, vertical_alignment='center', wrap=False,
+                      gap='xxsmall', key='ai_chat_composer'):
+        st.chat_input('Hỏi ERA…', key='ai_chat_input', max_chars=2000, disabled=disabled,
+                      submit_mode='disable', on_submit=_submit_input, args=(api,))
+        if messages:
+            st.download_button(
+                'Xuất .md', data=format_chat_export(messages), file_name='era_chat_export.md',
+                mime='text/markdown', key='ai_chat_export', icon=':material/download:',
+                type='tertiary', help='Tải nội dung hội thoại dạng Markdown để đưa vào báo cáo',
+                on_click='ignore',
+            )
+
+
 @st.fragment(key='era_chat')
 def render_ai_chat(api):
     st.session_state.setdefault('ai_chat_open',False)
     st.session_state.setdefault('ai_chat_messages',[])
     _collect()
+    # Consume this before any widget, history callback, or stream can trigger a rerun.
+    stream_id = st.session_state.pop('ai_chat_stream_id', None)
     sync_history(api)
     pending = st.session_state.get('ai_chat_pending')
     messages = st.session_state['ai_chat_messages']
@@ -368,134 +530,95 @@ def render_ai_chat(api):
                   on_click=_toggle)
     if not st.session_state['ai_chat_open']:
         return
-    with st.container(key='ai_chat_shell'):
+    history_loaded = st.session_state.get('ai_chat_history_loaded')
+    disabled = bool(pending) or not history_loaded
+    comparison = applied_comparison(st.session_state)
+    context = applied_view(st.session_state, st.query_params)
+    selected_name = None
+    if st.session_state.get('ai_chat_selected'):
+        selected_name = st.session_state.get('ai_chat_selected_name') or 'Bộ đã chọn'
+    has_context = bool(selected_name or comparison or context)
+
+    with st.container(key='ai_chat_shell', gap='xsmall'):
         expanded = st.session_state.get('ai_chat_expanded', False)
         expanded_attr = ' data-expanded="true"' if expanded else ''
-        with st.container(horizontal=True,vertical_alignment='center',wrap=False,key='ai_chat_header'):
-            st.html(f'<div class="pet-heading"{expanded_attr}><div class="pet-heading-art">'+themed_pet_art(small=True)+
-                    '</div><div><strong>ERA</strong><small class="pet-subtitle"><span class="pet-online-dot"></span>Trợ lý khí tượng</small></div></div>')
-            if messages:
-                st.download_button(
-                    'Xuất .md',
-                    data=format_chat_export(messages),
-                    file_name='era_chat_export.md',
-                    mime='text/markdown',
-                    key='ai_chat_export',
-                    icon=':material/download:',
-                    type='tertiary',
-                    help='Tải nội dung hội thoại dạng Markdown để đưa vào báo cáo',
-                    on_click='ignore',
+        with st.container(horizontal=True, vertical_alignment='center', wrap=False,
+                          gap='xxsmall', key='ai_chat_header'):
+            subtitle_text, quota = _quota_info(api)
+            if quota:
+                pct = round(quota['ratio'] * 100)
+                art_html = (
+                    '<details class="pet-quota-menu">'
+                    '<summary class="pet-heading-art" title="Nhấn để xem lưu lượng & thời gian phục hồi">'
+                    + themed_pet_art(small=True) +
+                    '</summary>'
+                    '<div class="pet-quota-card">'
+                    f'<div class="pet-quota-title">{escape(quota["headline"])}</div>'
+                    f'<div class="pet-quota-bar"><span style="width:{pct}%"></span></div>'
+                    f'<div class="pet-quota-detail">{escape(quota["detail"])}</div>'
+                    '</div></details>'
                 )
+            else:
+                art_html = '<div class="pet-heading-art">' + themed_pet_art(small=True) + '</div>'
+            st.html(f'<div class="pet-heading"{expanded_attr}>{art_html}'
+                    f'<div><strong>ERA</strong><small class="pet-subtitle"><span class="pet-online-dot"></span>{escape(subtitle_text)}</small></div></div>')
             st.button(
                 'Thu gọn' if expanded else 'Mở rộng',
                 key='ai_chat_expand',
                 on_click=_toggle_expand,
                 icon=':material/close_fullscreen:' if expanded else ':material/open_in_full:',
                 type='tertiary',
-                help='Chuyển đổi kích thước khung chat ERA',
+                help='Thu gọn' if expanded else 'Mở rộng',
             )
-            st.button('Làm mới',key='ai_chat_clear',on_click=_clear,disabled=bool(pending) or not st.session_state.get('ai_chat_history_loaded'),icon=':material/refresh:',type='tertiary',help='Xóa lịch sử và bắt đầu cuộc trò chuyện mới')
-            st.button('Đóng chat',icon=':material/close:',key='ai_chat_close',on_click=_close,type='tertiary',help='Đóng khung chat và giữ cuộc trò chuyện')
-        with st.container(height=520 if expanded else 320,key='ai_chat_messages',autoscroll=True,border=False):
+            st.button('Làm mới', key='ai_chat_clear', on_click=_clear, disabled=disabled,
+                      icon=':material/edit_square:', type='tertiary', help='Cuộc trò chuyện mới')
+            st.button('Đóng chat', key='ai_chat_close', on_click=_close,
+                      icon=':material/close:', type='tertiary', help='Đóng')
+
+        transcript = st.container(height=520 if expanded else 320, key='ai_chat_messages',
+                                  gap='xsmall', autoscroll=True, border=False)
+        with st.container(key='ai_chat_footer', gap='xsmall'):
+            if messages and has_context:
+                _render_context_actions(api, context, comparison, selected_name, disabled=disabled)
+            _render_composer(api, messages, disabled=disabled)
+            if not history_loaded:
+                st.caption('Đang khôi phục lịch sử…')
+            if st.session_state.get('ai_chat_history_error'):
+                st.warning(st.session_state['ai_chat_history_error'])
+
+        with transcript:
             if not messages:
-                st.html('<div class="pet-welcome"><div class="pet-welcome-art">'+themed_pet_art(small=True)+
-                        '</div><strong>Chào bạn, mình là ERA!</strong></div>')
-                labels=['Tìm dữ liệu đã lưu','Hướng dẫn vẽ biểu đồ','ERA có thể giúp gì?']
-                with st.container(key='ai_chat_suggestions', gap='xsmall'):
-                    for n, suggestion in enumerate(SUGGESTIONS):
-                        st.button(labels[n],key=f'ai_suggestion_{n}',disabled=bool(pending),
-                                  on_click=_submit,args=(api,suggestion),width='stretch',type='tertiary')
+                with st.container(key='ai_chat_welcome', gap='xsmall'):
+                    st.html('<div class="pet-welcome"><div class="pet-welcome-art">'+themed_pet_art(small=True)+
+                            '</div><h2>Chào bạn, mình là ERA!</h2><p>Hỏi mình về dữ liệu khí tượng và biểu đồ.</p></div>')
+                    if has_context:
+                        _render_context_actions(api, context, comparison, selected_name, disabled=disabled)
+                    else:
+                        labels = ['Tìm dữ liệu đã lưu', 'Hướng dẫn vẽ biểu đồ', 'ERA có thể giúp gì?']
+                        icons = ['folder_open', 'monitoring', 'help_outline']
+                        with st.container(key='ai_chat_suggestions', gap='xsmall'):
+                            for n, suggestion in enumerate(SUGGESTIONS):
+                                st.button(labels[n], key=f'ai_suggestion_{n}', disabled=disabled,
+                                          icon=f':material/{icons[n]}:', on_click=_submit,
+                                          args=(api, suggestion), width='stretch', type='secondary')
             start=max(0,len(messages)-st.session_state.get('ai_chat_visible_limit',40))
             if start:
                 st.button('Xem tin trước',key='ai_chat_older',on_click=_show_older,width='stretch',type='tertiary')
             for i in range(start,len(messages)):
                 message=messages[i]
-                with st.chat_message(message['role'],avatar=':material/cloud:' if message['role']=='assistant' else ':material/person:'):
-                    content = message['content']
-                    has_md = message['role'] == 'assistant' and any(
-                        tok in content for tok in ('**', '\n- ', '\n* ', '\n1. ', '`', '### ', '## ')
-                    )
-                    if (message.get('result') or {}).get('answer_kind') in {'general','project'} or has_md:
-                        # Formatting for explanations/code/structured answers; no HTML or remote image embeds.
-                        st.markdown(content.replace('![','['),unsafe_allow_html=False)
-                    else:
-                        st.text(content)
+                role = message['role']
+                avatar = ':material/cloud:' if role == 'assistant' else ':material/person:'
+                with st.container(key=f'ai_chat_{role}_{i}', gap=None), st.chat_message(role, avatar=avatar):
+                    _message_body(message, stream=(i == stream_id and not message.get('restored')))
                     if message.get('result'):
-                        if message.get('restored'):
+                        with st.container(key=f'ai_reply_details_{i}', gap='xxsmall'):
                             try:
-                                _evidence(api,message['result'],i)
-                            except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
+                                _evidence(api, message['result'], i)
+                            except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+                                if not message.get('restored'):
+                                    raise
                                 st.caption('Chi tiết cũ không đọc được; nội dung trả lời vẫn được giữ.')
-                        else:
-                            _evidence(api,message['result'],i)
             if pending:
-                st.html(f'<div class="chat-wait" role="status"><span class="chat-wait-dots"><i></i><i></i><i></i></span>Đang kiểm tra dữ liệu… {int(monotonic()-pending[1])}s</div>')
-        selected = st.session_state.get('ai_chat_selected')
-        comparison = applied_comparison(st.session_state)
-        context = applied_view(st.session_state, st.query_params)
-        if selected:
-            with st.container(horizontal=True,vertical_alignment='center',wrap=False,key='ai_chat_context'):
-                name=escape(st.session_state.get('ai_chat_selected_name','Bộ đã chọn'))
-                st.html(f'<div class="chat-context-label" title="{name}">Đang hỏi · {name}</div>')
-                st.button('Bỏ chọn',key='ai_chat_unselect',icon=':material/close:',type='tertiary',disabled=bool(pending),on_click=_unselect,help='Bỏ chọn bộ dữ liệu')
-        elif comparison:
-            comp_text = f"Đang so sánh · {comparison['place_a']} vs {comparison['place_b']} · {variable_label(comparison['variable'])}"
-            with st.container(key='ai_chat_context'):
-                st.html(f'<div class="chat-context-label" title="{escape(comp_text)}">{escape(comp_text)}</div>')
-        elif context:
-            params=context['parameters']
-            page=context['page']
-            saved=st.session_state.get(page+'_result')
-            title=(saved[2].get('place_name') if saved and saved[0]==context['collection_id'] else None) or 'Bộ đang mở'
-            text='Đang xem · '+title
-            if params:
-                label = ('Khí hậu tháng · Nhiệt độ và lượng mưa' if context['view_kind'] == 'monthly_climate'
-                         else variable_label(params['variable']))
-                text+=f" · {label} · {_date_label(params['start'])} → {_date_label(params['end'])}"
-            with st.container(key='ai_chat_context'):
-                st.html('<div class="chat-context-label">'+escape(text)+'</div>')
-        quick_prompts = contextual_quick_prompts(
-            context,
-            selected_name=st.session_state.get('ai_chat_selected_name') if selected else None,
-            comparison=comparison,
-        )
-        if comparison:
-            with st.container(horizontal=True, gap='xsmall', key='era_quick_prompts'):
-                for idx, (btn_label, prompt_text) in enumerate(quick_prompts):
-                    st.button(
-                        btn_label,
-                        key=f'era_compare_prompt_{idx}',
-                        disabled=bool(pending),
-                        on_click=_submit,
-                        args=(api, prompt_text),
-                        type='primary' if idx == 0 else 'secondary',
-                    )
-        elif context and context.get('parameters'):
-            with st.container(horizontal=True, gap='xsmall', key='era_quick_prompts'):
-                for idx, (btn_label, prompt_text) in enumerate(quick_prompts):
-                    btn_key = 'era_analyze_current' if idx == 0 else f'era_quick_prompt_{idx}'
-                    st.button(
-                        btn_label,
-                        key=btn_key,
-                        disabled=bool(pending),
-                        on_click=_submit,
-                        args=(api, prompt_text),
-                        type='primary' if idx == 0 else 'secondary',
-                    )
-        elif messages and selected:
-            with st.container(horizontal=True, gap='xsmall', key='era_quick_prompts'):
-                for idx, (btn_label, prompt_text) in enumerate(quick_prompts):
-                    st.button(
-                        btn_label,
-                        key=f'era_selected_prompt_{idx}',
-                        disabled=bool(pending),
-                        on_click=_submit,
-                        args=(api, prompt_text),
-                        type='secondary',
-                    )
-        st.chat_input('Hỏi ERA…',key='ai_chat_input',max_chars=2000,
-                      disabled=bool(pending) or not st.session_state.get('ai_chat_history_loaded'),submit_mode='disable',on_submit=_submit_input,args=(api,))
-        if not st.session_state.get('ai_chat_history_loaded'):
-            st.caption('Đang khôi phục lịch sử…')
-        if st.session_state.get('ai_chat_history_error'):
-            st.warning(st.session_state['ai_chat_history_error'])
+                with st.container(key='ai_chat_thinking', gap=None), st.chat_message('assistant', avatar=':material/cloud:'):
+                    st.html('<div class="chat-wait" role="status">Đang suy nghĩ'
+                            '<span class="chat-wait-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>')

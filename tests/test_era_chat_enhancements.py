@@ -4,6 +4,21 @@ from frontend.ai_chat import contextual_quick_prompts, format_chat_export
 from frontend.chat_actions import applied_comparison
 
 
+def test_long_reply_chunks_preserve_markdown_and_cap_delays(monkeypatch):
+    from frontend import ai_chat
+
+    delays = []
+    monkeypatch.setattr(ai_chat, 'sleep', delays.append)
+    markdown = '**Kết quả**\n\n- Hai khoảng trắng  \n- Điểm lưới\n\n| Biến | Giá trị |\n| --- | --- |\n| Mưa | 4 mm |'
+    answer = '\n\n'.join([markdown] * 55)
+    chunks = list(ai_chat._reply_chunks(answer))
+
+    assert ''.join(chunks) == answer
+    assert 1 < len(chunks) <= ai_chat.STREAM_MAX_CHUNKS
+    assert delays == [ai_chat.STREAM_PAUSE] * (len(chunks) - 1)
+    assert sum(chunk.count('| Biến | Giá trị |\n| --- | --- |\n') for chunk in chunks) == 55
+
+
 def test_contextual_quick_prompts_with_active_view():
     context = {
         "page": "chart",

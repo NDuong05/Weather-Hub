@@ -33,8 +33,9 @@ GUIDES = {
 
 
 class DatabaseTools:
-    def __init__(self, collections: CollectionService):
+    def __init__(self, collections: CollectionService, *, guides_override: dict[str, str] | None = None):
         self.collections=collections
+        self._guides = {**GUIDES, **(guides_override or {})}
         # Fixed dispatch table, never getattr/eval/SQL based on model text.
         self._handlers={
             'search_collections':self._search,
@@ -207,7 +208,7 @@ class DatabaseTools:
                             message='Chỉ diễn giải phần có dữ liệu; giữ null, phân biệt độ phủ yêu cầu với kỳ lịch chưa trọn. Mock là giả lập; snapshot đang chạy là tạm thời.')
 
     def _guide(self,args):
-        return self._result('ok',data={'topic':args.topic,'instructions':GUIDES[args.topic]},untrusted_text=False)
+        return self._result('ok',data={'topic':args.topic,'instructions':self._guides[args.topic]},untrusted_text=False)
 
     def analyze_monthly_climate(self, collection_id, params):
         try:
@@ -310,6 +311,6 @@ class DatabaseTools:
         )
 
 
-def build_database_tools(settings):
+def build_database_tools(settings, *, guides_override: dict[str, str] | None = None):
     repository=ClimateRepository(settings.climate_data_db_path,read_only=True)
-    return DatabaseTools(CollectionService(StoredClimateService(repository,settings)))
+    return DatabaseTools(CollectionService(StoredClimateService(repository,settings)), guides_override=guides_override)

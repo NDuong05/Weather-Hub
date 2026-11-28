@@ -124,6 +124,26 @@ def _confirm_disable_all(api: DashboardApiClient, active_count: int, *, user_id:
             st.rerun()
 
 
+@st.dialog("Bật lại toàn bộ lịch Admin đã tắt")
+def _confirm_enable_all(api: DashboardApiClient, admin_disabled_count: int) -> None:
+    st.info(
+        f"Bật lại toàn bộ **{admin_disabled_count}** lịch đang ở trạng thái **Admin đã tắt** "
+        "(không ảnh hưởng lịch người dùng tự tắt hoặc tự tắt 7 ngày)?",
+        icon=":material/play_circle:",
+    )
+    with st.container(horizontal=True, gap="small"):
+        if st.button("Bật lại tất cả", type="primary", icon=":material/play_circle:"):
+            try:
+                result = api.admin_enable_all_live_schedules()
+            except DashboardApiError as exc:
+                st.error(str(exc))
+            else:
+                st.toast(f"Đã bật lại {result.get('enabled', 0)} lịch cập nhật.", icon=":material/check_circle:")
+                st.rerun()
+        if st.button("Hủy"):
+            st.rerun()
+
+
 @st.dialog("Dọn lịch đã tắt thủ công")
 def _confirm_cleanup(api: DashboardApiClient, manual_count: int) -> None:
     st.write(f"Xóa **{manual_count}** bản ghi lịch do người dùng tự tắt khỏi bảng quản lý?")
@@ -250,13 +270,28 @@ def _render_live_schedules(api: DashboardApiClient) -> None:
             disabled=manual_disabled == 0,
         ):
             _confirm_cleanup(api, manual_disabled)
-        if st.button(
-            "Tạm dừng tất cả",
-            key="admin_live_disable_all_btn",
-            icon=":material/pause_circle:",
-            disabled=len(active_rows) == 0,
-        ):
-            _confirm_disable_all(api, len(active_rows))
+        if len(active_rows) > 0:
+            if st.button(
+                "Tạm dừng tất cả",
+                key="admin_live_disable_all_btn",
+                icon=":material/pause_circle:",
+            ):
+                _confirm_disable_all(api, len(active_rows))
+        elif admin_disabled > 0:
+            if st.button(
+                "Bật lại tất cả",
+                key="admin_live_enable_all_btn",
+                type="primary",
+                icon=":material/play_circle:",
+            ):
+                _confirm_enable_all(api, admin_disabled)
+        else:
+            st.button(
+                "Tạm dừng tất cả",
+                key="admin_live_disable_all_btn",
+                icon=":material/pause_circle:",
+                disabled=True,
+            )
 
     render_page_header(
         "Quản lý cập nhật",
@@ -272,6 +307,7 @@ def _render_live_schedules(api: DashboardApiClient) -> None:
         f"~{effective_rpd:.0f} lượt/ngày",
         delta=f"-{saved_pct:.0f}% so với gốc (~{requested_rpd:.0f})" if saved_pct >= 1.0 else "Chu kỳ gốc",
         delta_color="normal" if saved_pct >= 1.0 else "off",
+        delta_arrow="auto" if saved_pct >= 1.0 else "off",
         border=True, height="stretch",
     )
     kpis[3].metric(
@@ -279,6 +315,7 @@ def _render_live_schedules(api: DashboardApiClient) -> None:
         f"{auto_disabled + admin_disabled:,}",
         delta=f"{auto_disabled} tự tắt 7 ngày · {admin_disabled} Admin tắt",
         delta_color="off",
+        delta_arrow="off",
         border=True, height="stretch",
     )
 
@@ -338,6 +375,14 @@ def _render_live_body(api: DashboardApiClient, schedules: list[dict]) -> None:
         st.info("Không có lịch cập nhật nào phù hợp với bộ lọc hiện tại.", icon=":material/info:")
         return
 
+    def _short_place(raw: str | None) -> str:
+        if not raw:
+            return "—"
+        idx = raw.rfind(" (")
+        if idx > 0 and raw.endswith(")"):
+            return raw[:idx]
+        return raw
+
     frame = pd.DataFrame([
         {
             "Tài khoản": (
@@ -345,9 +390,9 @@ def _render_live_body(api: DashboardApiClient, schedules: list[dict]) -> None:
                 if row.get("user_active_live_count") is not None
                 else (row.get("username") or "—")
             ),
-            "Bộ dữ liệu": row.get("place_name") or "—",
+            "Bộ dữ liệu": _short_place(row.get("place_name")),
             "Mã bộ": (row.get("collection_id") or "—")[:8],
-            "Chu kỳ (Gốc → Thực tế)": (
+            "Chu kỳ": (
                 f"{row.get('requested_interval_hours', '—')}g → "
                 + (f"{row['effective_interval_hours']}g" if row.get("effective_interval_hours") is not None else "—")
             ),
@@ -368,6 +413,16 @@ def _render_live_body(api: DashboardApiClient, schedules: list[dict]) -> None:
         on_select="rerun",
         key="admin_live_table",
         alt="Danh sách lịch tự động cập nhật",
+        column_config={
+            "Tài khoản": st.column_config.TextColumn(width="small"),
+            "Bộ dữ liệu": st.column_config.TextColumn(width="medium"),
+            "Mã bộ": st.column_config.TextColumn(width="small"),
+            "Chu kỳ": st.column_config.TextColumn(width="small"),
+            "Trạng thái": st.column_config.TextColumn(width="small"),
+            "Hoạt động gần nhất": st.column_config.TextColumn(width="small"),
+            "Cập nhật gần nhất (UTC+7)": st.column_config.TextColumn(width="medium"),
+            "Lần chạy kế tiếp": st.column_config.TextColumn(width="small"),
+        },
     )
 
     selected_indices = selection.selection.rows if selection and hasattr(selection, "selection") else []

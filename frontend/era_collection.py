@@ -28,7 +28,9 @@ def _matching_collection(api, label, variable, point, start, end, source='land')
             continue
         entry=api.get_collection(row['id'])
         grids=entry.get('grids', [])
-        if len(grids)!=1 or (entry.get('summary', {}).get('quality') or {}).get('issue_count'):
+        quality = entry.get('summary', {}).get('quality') or {}
+        merged = source == 'open_meteo' and entry.get('metadata', {}).get('collected_intervals')
+        if len(grids) != 1 or (quality.get('issue_count') and not merged):
             continue
         result = api.query_collection(row['id'], 'timeseries', dict(variable=canonical,
             start=start, end=end, **grids[0]))

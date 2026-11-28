@@ -133,7 +133,17 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
         event = st.dataframe(
             frame, selection_mode="single-row", on_select="rerun", hide_index=True, width="stretch",
             alt="Danh sách người dùng", key=_TABLE_KEY, placeholder="—",
-            column_config={"Tài khoản": st.column_config.TextColumn(pinned=True)},
+            column_config={
+                "Tài khoản": st.column_config.TextColumn(pinned=True, width="medium"),
+                "ID": st.column_config.NumberColumn(format="#%d", width="small"),
+                "Vai trò": st.column_config.TextColumn(width="small"),
+                "Trạng thái": st.column_config.TextColumn(width="small"),
+                "Hoạt động gần nhất": st.column_config.TextColumn(width="medium"),
+                "Phiên mở": st.column_config.NumberColumn(format="%d", width="small"),
+                "Kho dữ liệu": st.column_config.NumberColumn(format="%d bộ", width="small"),
+                "Lịch Live": st.column_config.NumberColumn(format="%d / 5", width="small"),
+                "Dung lượng": st.column_config.TextColumn(width="small"),
+            },
         )
 
     selected = event.selection.rows

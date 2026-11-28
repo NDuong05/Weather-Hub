@@ -10,7 +10,6 @@ from backend.app.domain.schemas import (
     CompareResponse,
     HeatmapCell,
     HeatmapResponse,
-    Location,
     MapPoint,
     MapResponse,
     StatisticsResponse,

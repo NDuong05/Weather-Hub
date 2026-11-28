@@ -95,6 +95,7 @@ def _get_download_job_service(
         repository=_get_job_repository(user_id, settings_key),
         provider_resolver=partial(get_provider_for_source, user_id=user_id),
         settings=settings,
+        user_id=user_id,
     )
 
 

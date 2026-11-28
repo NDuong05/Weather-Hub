@@ -1,25 +1,93 @@
-"""Additive, immutable collection snapshots alongside the legacy mutable cache.
+"""Collection snapshots and Open-Meteo location merges alongside the legacy cache.
 
 Import writes use the SAME transaction/connection as climate_points. Readers never
 instantiate providers or copy observations from the legacy cache.
 """
+from collections import Counter, defaultdict
 from contextvars import ContextVar
-from datetime import datetime, time, UTC
+from datetime import datetime, time, timedelta, UTC
 from hashlib import sha256
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 import os
 
 from backend.app.storage.climate_repository import ClimateRepository
 from backend.app.domain.time_utils import to_utc_naive, hourly_timestamps
 from backend.app.domain.wind import WIND_COMPONENTS, DERIVED_WIND_UNITS
+from backend.app.domain.cancellation import JobCancelled
+from backend.app.domain.schemas import Location
+
+if TYPE_CHECKING:
+    from backend.app.storage.job_repository import JobRepository
 
 current_collection = ContextVar('immutable_collection', default=None)
 PARSER_VERSION = 'collection-snapshot-v1'
+ACTIVE_STATUSES = {'queued', 'running', 'cancelling'}
+CLEANUP_STATUSES = {'failed', 'cancelled', 'interrupted'}
+GENERIC_PLACES = {'Tọa độ nhập tay', 'Vùng tọa độ', '', None}
+COLLECTION_TABLES = ('collection_observations', 'collection_variables', 'collection_grids',
+                     'collection_artifacts', 'collection_quality_issues')
+
+
+def _jobs_schema(connection, db_path, jobs_path, *, read_only=False):
+    jobs_path = Path(jobs_path)
+    if not jobs_path.is_file():
+        return None
+    if jobs_path.resolve() == db_path.resolve():
+        return 'main'
+    path = jobs_path.resolve().as_uri() + '?mode=ro' if read_only else str(jobs_path.resolve())
+    connection.execute('ATTACH DATABASE ? AS jobs_db', (path,))
+    return 'jobs_db'
+
+
+def _has_table(connection, schema, table):
+    return connection.execute(
+        f"SELECT 1 FROM {schema}.sqlite_master WHERE type='table' AND name=?", (table,),
+    ).fetchone() is not None
+
+
+def _has_job_collection_id(connection, schema):
+    return any(row[1] == 'collection_id' for row in connection.execute(f'PRAGMA {schema}.table_info(download_jobs)'))
+
+
+def _can_cleanup(collection_status, job_status):
+    statuses = {collection_status, job_status}
+    return not statuses & ACTIVE_STATUSES and bool(statuses & CLEANUP_STATUSES)
 
 
 def stamp(value):
     return to_utc_naive(value).isoformat(timespec='microseconds')
+
+
+def _coalesce_intervals(intervals: list[list[str]]) -> list[list[str]]:
+    result = []
+    for start, end in sorted(intervals):
+        if result and datetime.fromisoformat(start) <= datetime.fromisoformat(result[-1][1]) + timedelta(hours=1):
+            result[-1][1] = max(result[-1][1], end)
+        else:
+            result.append([start, end])
+    return result
+
+
+def _entry_intervals(metadata: dict) -> list[list[str]]:
+    return _coalesce_intervals(metadata.get('collected_intervals') or
+                              [[metadata['requested_start_utc'], metadata['requested_end_utc']]])
+
+
+def _collection_name(metadata):
+    names = {'2m_temperature': 'Nhiệt độ', '2m_dewpoint_temperature': 'Điểm sương',
+             'total_precipitation': 'Lượng mưa', '10m_u_component_of_wind': 'Gió thành phần u',
+             '10m_v_component_of_wind': 'Gió thành phần v', 'wind_speed': 'Tốc độ gió',
+             'wind_direction': 'Hướng gió', 'surface_solar_radiation_downwards': 'Bức xạ mặt trời'}
+    canonical = metadata['primary_variable']
+    start, end = (datetime.fromisoformat(metadata[key]) for key in ('requested_start', 'requested_end'))
+    return (f"{names.get(canonical, canonical)} — {metadata['place_name']} — "
+            f"{start:%d/%m/%Y} đến {end:%d/%m/%Y} ({metadata['request_timezone']})")
+
+
+def _location_key(location):
+    return (round(location['latitude'], 4), round(location['longitude'], 4)) if location else None
 
 
 def capture(connection, records):
@@ -88,7 +156,7 @@ class CollectionRepository(ClimateRepository):
                 if name not in columns:
                     c.execute(f'ALTER TABLE collections ADD COLUMN {name} {kind}')
 
-    def create(self, job, request, canonical):
+    def create(self, job, request, canonical, *, staging_target_id=None):
         a = request.requested_start or datetime.combine(request.start_date, time.min, UTC)
         b = request.requested_end or datetime.combine(request.end_date, time(hour=23), UTC)
         metadata = dict(request.model_dump(mode='json'), dataset=job.dataset, source=job.source,
@@ -96,11 +164,9 @@ class CollectionRepository(ClimateRepository):
                         requested_start_utc=stamp(a), requested_end_utc=stamp(b),
                         place_name=request.place_name or ('Tọa độ nhập tay' if request.location else 'Vùng tọa độ'),
                         retrieval_variables=job.retrieval_variables, parser_version=PARSER_VERSION)
-        names = {'2m_temperature':'Nhiệt độ','2m_dewpoint_temperature':'Điểm sương',
-                 'total_precipitation':'Lượng mưa','10m_u_component_of_wind':'Gió thành phần u',
-                 '10m_v_component_of_wind':'Gió thành phần v','wind_speed':'Tốc độ gió',
-                 'wind_direction':'Hướng gió','surface_solar_radiation_downwards':'Bức xạ mặt trời'}
-        metadata['name'] = f"{names.get(canonical,canonical)} — {metadata['place_name']} — {a:%d/%m/%Y} đến {b:%d/%m/%Y} ({request.request_timezone})"
+        metadata['name'] = _collection_name(metadata)
+        if staging_target_id is not None:
+            metadata['staging_target_id'] = staging_target_id
         components = WIND_COMPONENTS if canonical in DERIVED_WIND_UNITS else [canonical]
         from backend.app.services.worker_identity import process_identity
         with self._connect() as c:
@@ -126,38 +192,234 @@ class CollectionRepository(ClimateRepository):
             result['artifacts'] = [dict(r) for r in c.execute('SELECT path,sha256,bytes,imported_at,parser_version FROM collection_artifacts WHERE collection_id=?',(collection_id,))]
             return result
 
-    def delete(self, collection_id, jobs_path):
-        """Remove one finished snapshot and its job in one SQLite transaction.
+    def resolve_open_meteo_grid(self, dataset: str, variable: str, location: Location):
+        with self._connect() as c:
+            return self._resolve_grid(c, dataset, variable, location)
+
+    @staticmethod
+    def _finished_open_meteo(c, dataset=None):
+        sql = """SELECT * FROM collections WHERE status IN ('complete','partial')
+                 AND json_extract(metadata, '$.source')='open_meteo'"""
+        if dataset is not None:
+            sql += " AND json_extract(metadata, '$.dataset')=?"
+        return c.execute(sql + ' ORDER BY created_at,id', () if dataset is None else (dataset,))
+
+    @staticmethod
+    def _grids(c, collection_id):
+        return tuple(sorted({(round(lat, 10), round(lon, 10)) for lat, lon in c.execute(
+            'SELECT latitude,longitude FROM collection_grids WHERE collection_id=?', (collection_id,),
+        )}))
+
+    def find_open_meteo_target(self, dataset: str, location: Location | None, *,
+                               exclude_id: str | None = None,
+                               grid: tuple[float, float] | None = None) -> str | None:
+        location_key = _location_key(location.model_dump() if location else None)
+        with self._connect() as c:
+            for row in self._finished_open_meteo(c, dataset):
+                if row['id'] == exclude_id:
+                    continue
+                if grid is not None:
+                    if tuple(round(value, 10) for value in grid) in self._grids(c, row['id']):
+                        return row['id']
+                elif location_key is not None and _location_key(json.loads(row['metadata']).get('location')) == location_key:
+                    return row['id']
+        return None
+
+    def merge_into_existing(self, source_collection_id: str, target_collection_id: str | None = None, *,
+                            jobs: 'JobRepository | None' = None, prefer_source: bool = True) -> str | None:
+        with self._connect() as c:
+            jobs_schema = _jobs_schema(c, self._db_path, jobs._db_path) if jobs else None
+            c.execute('BEGIN IMMEDIATE')
+            return self._merge_into_existing(c, source_collection_id, target_collection_id, jobs_schema,
+                                             prefer_source=prefer_source)
+
+    def _merge_into_existing(self, c, source_id, target_id, jobs_schema, *, prefer_source=True):
+        source = c.execute('SELECT * FROM collections WHERE id=?', (source_id,)).fetchone()
+        if source is None or source['status'] not in {'complete', 'partial'}:
+            return None
+        source_meta = json.loads(source['metadata'])
+        if source_meta.get('source') != 'open_meteo':
+            return None
+        grids = self._grids(c, source_id)
+        location = _location_key(source_meta.get('location'))
+        matches = []
+        for row in self._finished_open_meteo(c, source_meta['dataset']):
+            if row['id'] == source_id or self._grids(c, row['id']) != grids:
+                continue
+            if grids or (location is not None and _location_key(json.loads(row['metadata']).get('location')) == location):
+                matches.append(row)
+        target = next((row for row in matches if row['id'] == target_id), matches[0] if matches else None)
+        if target is None:
+            if source_meta.pop('staging_target_id', None) is not None:
+                c.execute('UPDATE collections SET metadata=? WHERE id=?',
+                          (json.dumps(source_meta, ensure_ascii=False), source_id))
+            return None
+
+        target_id = target['id']
+        target_meta = json.loads(target['metadata'])
+        if jobs_schema:
+            # Keep the original request details for the surviving job and any legacy staging job.
+            for row, meta in ((source, source_meta), (target, target_meta)):
+                c.execute(f'''UPDATE {jobs_schema}.download_jobs SET place_name=COALESCE(place_name,?),
+                    requested_start=COALESCE(requested_start,?), requested_end=COALESCE(requested_end,?)
+                    WHERE job_id=?''', (meta.get('place_name'), meta['requested_start'],
+                                        meta['requested_end'], row['job_id']))
+            c.execute(f'''UPDATE {jobs_schema}.download_jobs SET collection_id=?, merged=1
+                WHERE job_id=? OR collection_id=?''', (target_id, source['job_id'], source_id))
+
+        conflict = 'DO UPDATE SET unit=excluded.unit, value=excluded.value' if prefer_source else 'DO NOTHING'
+        c.execute(f'''INSERT INTO collection_observations
+            SELECT ?,dataset,variable,grid_latitude,grid_longitude,time_utc,unit,value
+            FROM collection_observations WHERE collection_id=?
+            ON CONFLICT(collection_id,dataset,variable,grid_latitude,grid_longitude,time_utc) {conflict}''',
+                  (target_id, source_id))
+        for table, columns in (
+            ('collection_variables', 'variable,role'), ('collection_grids', 'latitude,longitude'),
+            ('collection_artifacts', 'path,sha256,bytes,imported_at,parser_version'),
+        ):
+            c.execute(f'INSERT OR IGNORE INTO {table} SELECT ?,{columns} FROM {table} WHERE collection_id=?',
+                      (target_id, source_id))
+
+        target_meta['collected_intervals'] = _coalesce_intervals(
+            _entry_intervals(target_meta) + _entry_intervals(source_meta))
+        for side, choose in (('start', min), ('end', max)):
+            field = f'requested_{side}'
+            bounds = choose((target_meta, source_meta), key=lambda m: m[field + '_utc'])
+            for key in (field, field + '_utc', side + '_date'):
+                target_meta[key] = bounds[key]
+        if source_meta.get('place_name') not in GENERIC_PLACES and (
+                prefer_source or target_meta.get('place_name') in GENERIC_PLACES):
+            for key in ('place_name', 'location', 'selected_place'):
+                target_meta[key] = source_meta.get(key)
+        target_meta['retrieval_variables'] = sorted(set(target_meta.get('retrieval_variables', [])) |
+                                                    set(source_meta.get('retrieval_variables', [])))
+        target_meta.pop('staging_target_id', None)
+        target_meta['name'] = _collection_name(target_meta)
+
+        source_summary, target_summary = (json.loads(row['summary']) for row in (source, target))
+        summary = self._summarize(c, target_id, target_meta, None)
+        summary['grid_coordinates_verified'] = all(
+            item.get('grid_coordinates_verified', True) for item in (source_summary, target_summary))
+        summary['quality'] = self._merge_quality(c, source_id, target_id, source_summary, target_summary, summary)
+        c.execute('UPDATE collections SET metadata=?,created_at=? WHERE id=?',
+                  (json.dumps(target_meta, ensure_ascii=False), max(source['created_at'], target['created_at']), target_id))
+        self._finish(c, target_id, summary)
+        for table in COLLECTION_TABLES:
+            c.execute(f'DELETE FROM {table} WHERE collection_id=?', (source_id,))
+        c.execute('DELETE FROM collections WHERE id=?', (source_id,))
+        return target_id
+
+    @staticmethod
+    def _merge_quality(c, source_id, target_id, source_summary, target_summary, summary):
+        reports = [item.get('quality') or {} for item in (source_summary, target_summary)]
+        issues = c.execute('''SELECT payload, SUM(collection_id=?), SUM(collection_id=?)
+            FROM collection_quality_issues WHERE collection_id IN (?,?) GROUP BY payload ORDER BY payload''',
+            (source_id, target_id, source_id, target_id))
+        retained = []
+        counts = Counter()
+        stored_source, stored_target = Counter(), Counter()
+        for payload, source_count, target_count in issues:
+            code = json.loads(payload)['code']
+            stored_source[code] += source_count
+            stored_target[code] += target_count
+            counts[code] += 1
+            if code == 'incomplete_requested_coverage' and not summary['missing_count']:
+                continue
+            if len(retained) < 5000:
+                retained.append((target_id, len(retained), payload))
+        c.execute('DELETE FROM collection_quality_issues WHERE collection_id=?', (target_id,))
+        c.executemany('INSERT INTO collection_quality_issues VALUES (?,?,?)', retained)
+        for report, stored in zip(reports, (stored_source, stored_target)):
+            counts.update(Counter(report.get('issue_counts', {})) - stored)
+        if not summary['missing_count']:
+            counts.pop('incomplete_requested_coverage', None)
+        if not any(reports) and not counts:
+            return None
+        quality = {field: sum(report.get(field, 0) for report in reports) for field in (
+            'rows_read', 'valid_values', 'missing_values', 'invalid_values',
+            'invalid_time_rows', 'duplicate_values', 'missing_hours',
+        )}
+        complete = not counts and not summary['missing_count']
+        return dict(quality, imported_values=summary['imported_values'], issue_count=sum(counts.values()),
+                    issue_counts=dict(counts), status='passed' if complete else 'warnings', complete=complete)
+
+    def cleanup_candidates(self, jobs_path, *, limit=None):
+        """Find eligible snapshots and legacy jobs, including entries outside history limits."""
+        if not self._db_path.is_file():
+            return []
+        with self._connect() as c:
+            schema = _jobs_schema(c, self._db_path, jobs_path, read_only=self._read_only)
+            jobs = 'SELECT NULL AS job_id, NULL AS status, NULL AS collection_id WHERE 0'
+            if schema and _has_table(c, schema, 'download_jobs'):
+                target = 'collection_id' if _has_job_collection_id(c, schema) else 'NULL AS collection_id'
+                jobs = f'SELECT job_id, status, {target} FROM {schema}.download_jobs'
+            collections = 'SELECT id, job_id, status FROM collections' if (
+                _has_table(c, 'main', 'collections')
+            ) else 'SELECT NULL AS id, NULL AS job_id, NULL AS status WHERE 0'
+            failed = tuple(sorted(CLEANUP_STATUSES))
+            active = tuple(sorted(ACTIVE_STATUSES))
+            return c.execute(f"""
+                WITH snapshots AS ({collections}), jobs AS ({jobs})
+                SELECT s.id AS collection_id, s.job_id AS job_id
+                FROM snapshots s LEFT JOIN jobs j ON j.job_id=s.job_id
+                WHERE s.status NOT IN (?, ?, ?) AND COALESCE(j.status, '') NOT IN (?, ?, ?)
+                    AND (s.status IN (?, ?, ?) OR j.status IN (?, ?, ?))
+                UNION ALL
+                SELECT NULL, j.job_id
+                FROM jobs j LEFT JOIN snapshots s ON s.id=COALESCE(j.collection_id,j.job_id) OR s.job_id=j.job_id
+                WHERE s.job_id IS NULL AND j.status IN (?, ?, ?)
+                LIMIT ?
+            """, (*active, *active, *failed, *failed, *failed, -1 if limit is None else limit)).fetchall()
+
+    def delete(self, collection_id, jobs_path, *, cleanup_failed=False, orphan_job_id=None):
+        """Remove one finished snapshot and its associated jobs in one SQLite transaction.
 
         Source files and the shared compatibility cache may serve other collections.
         They are deliberately outside this operation.
         """
         with self._connect() as c:
-            jobs_schema = None
-            if Path(jobs_path).is_file():
-                if Path(jobs_path).resolve() == self._db_path.resolve():
-                    jobs_schema = 'main'
-                else:
-                    c.execute('ATTACH DATABASE ? AS jobs_db', (str(Path(jobs_path).resolve()),))
-                    jobs_schema = 'jobs_db'
+            jobs_schema = _jobs_schema(c, self._db_path, jobs_path)
             c.execute('BEGIN IMMEDIATE')
-            entry = c.execute('SELECT job_id,status FROM collections WHERE id=?', (collection_id,)).fetchone()
-            if entry is None:
-                raise LookupError('Bộ dữ liệu không còn tồn tại.')
-            if entry['status'] in {'queued', 'running', 'cancelling'}:
-                raise ValueError('Không thể xóa bộ dữ liệu đang chờ hoặc đang thu thập.')
-            job_id = entry['job_id']
-            if jobs_schema:
-                job = c.execute(f'SELECT status FROM {jobs_schema}.download_jobs WHERE job_id=?', (job_id,)).fetchone()
-                if job and job['status'] in {'queued', 'running', 'cancelling'}:
-                    raise ValueError('Không thể xóa khi tác vụ vẫn đang chờ hoặc đang chạy.')
-                c.execute(f'DELETE FROM {jobs_schema}.download_quality_issues WHERE job_id=?', (job_id,))
-                c.execute(f'DELETE FROM {jobs_schema}.download_jobs WHERE job_id=?', (job_id,))
+            if cleanup_failed and collection_id is None:
+                job_id = orphan_job_id
+                if c.execute('SELECT 1 FROM collections WHERE job_id=?', (job_id,)).fetchone():
+                    raise ValueError('Tác vụ đã có bộ dữ liệu.')
+                collection_status = None
+            else:
+                entry = c.execute('SELECT job_id,status FROM collections WHERE id=?', (collection_id,)).fetchone()
+                if entry is None:
+                    raise LookupError('Bộ dữ liệu không còn tồn tại.')
+                if entry['status'] in ACTIVE_STATUSES:
+                    raise ValueError('Không thể xóa bộ dữ liệu đang chờ hoặc đang thu thập.')
+                job_id, collection_status = entry
+            has_jobs = jobs_schema and _has_table(c, jobs_schema, 'download_jobs')
+            associated_jobs = []
+            if has_jobs:
+                where, params = 'job_id=?', (job_id,)
+                if collection_id is not None and _has_job_collection_id(c, jobs_schema):
+                    where += ' OR collection_id=?'
+                    params += (collection_id,)
+                associated_jobs = c.execute(
+                    f'SELECT job_id,status FROM {jobs_schema}.download_jobs WHERE {where}', params,
+                ).fetchall()
+            pending_update = collection_id is not None and c.execute('''SELECT 1 FROM collections
+                WHERE status IN ('queued','running','cancelling') AND json_extract(metadata,'$.staging_target_id')=?''',
+                (collection_id,)).fetchone()
+            if pending_update or any(job['status'] in ACTIVE_STATUSES for job in associated_jobs):
+                raise ValueError('Không thể xóa khi tác vụ vẫn đang chờ hoặc đang chạy.')
+            job_status = next((job['status'] for job in associated_jobs if job['job_id'] == job_id), None)
+            if cleanup_failed and not _can_cleanup(collection_status, job_status):
+                raise ValueError('Tác vụ không còn thuộc nhóm cần dọn.')
+            if has_jobs:
+                job_ids = [(job['job_id'],) for job in associated_jobs] or [(job_id,)]
+                if _has_table(c, jobs_schema, 'download_quality_issues'):
+                    c.executemany(f'DELETE FROM {jobs_schema}.download_quality_issues WHERE job_id=?', job_ids)
+                c.executemany(f'DELETE FROM {jobs_schema}.download_jobs WHERE job_id=?', job_ids)
             deleted = {}
-            for table in ['collection_observations', 'collection_variables', 'collection_grids',
-                          'collection_artifacts', 'collection_quality_issues']:
-                deleted[table] = c.execute(f'DELETE FROM {table} WHERE collection_id=?', (collection_id,)).rowcount
-            c.execute('DELETE FROM collections WHERE id=?', (collection_id,))
+            if collection_id is not None:
+                for table in COLLECTION_TABLES:
+                    deleted[table] = c.execute(f'DELETE FROM {table} WHERE collection_id=?', (collection_id,)).rowcount
+                c.execute('DELETE FROM collections WHERE id=?', (collection_id,))
         return dict(collection_id=collection_id, job_id=job_id, deleted=deleted,
                     source_files_preserved=True)
 
@@ -169,6 +431,9 @@ class CollectionRepository(ClimateRepository):
                 return []
             # One connection and batched related rows, rather than reopening SQLite per card.
             rows = c.execute('SELECT * FROM collections ORDER BY created_at DESC,id').fetchall()
+            ids = {r['id'] for r in rows}
+            rows = [r for r in rows if not (r['status'] in ACTIVE_STATUSES and
+                    json.loads(r['metadata']).get('staging_target_id') in ids)]
             rows = [r for r in rows if search.casefold() in (r['metadata']+' '+r['created_at']).casefold()]
             if pinned_ids:
                 pins = set(pinned_ids)
@@ -229,16 +494,27 @@ class CollectionRepository(ClimateRepository):
             c.execute('INSERT OR IGNORE INTO collection_artifacts VALUES (?,?,?,?,?,?)',
                       (collection_id,str(path.resolve()),digest.hexdigest(),path.stat().st_size,datetime.now(UTC).isoformat(),PARSER_VERSION))
 
-    def finish(self, collection_id, issues, quality, error=None):
+    def finish(self, collection_id, issues, quality, error=None, *, publish=True, completion=None):
         entry = self.get(collection_id)
         if entry is None:
             return None
         with self._connect() as c:
+            if completion:
+                # Publish the observations, surviving collection ID and completed job together.
+                jobs, artifact = completion
+                jobs_schema = _jobs_schema(c, self._db_path, jobs._db_path)
+                c.execute('BEGIN IMMEDIATE')
+                if not jobs._complete(c, jobs_schema, collection_id, artifact):
+                    raise JobCancelled('Collection cancelled before publication.')
             summary = self._summarize(c, collection_id, entry['metadata'], quality)
             summary['grid_coordinates_verified'] = not any(i.get('code')=='missing_coordinates' for i in issues)
+            if not publish:
+                return summary
             self._finish(c, collection_id, summary, error)
             c.executemany('INSERT OR REPLACE INTO collection_quality_issues VALUES (?,?,?)',
                           [(collection_id,i,json.dumps(issue,ensure_ascii=False)) for i,issue in enumerate(issues)])
+            if completion:
+                self._merge_into_existing(c, collection_id, None, jobs_schema)
         return summary
 
     @staticmethod
@@ -254,7 +530,7 @@ class CollectionRepository(ClimateRepository):
 
     def missing_refresh_hours(self, entry, latest):
         m = entry['metadata']
-        start, end = datetime.fromisoformat(m['requested_start_utc']), datetime.fromisoformat(m['requested_end_utc'])
+        start, end = map(datetime.fromisoformat, _entry_intervals(m)[-1])
         candidates = hourly_timestamps(end if entry['status'] == 'complete' else start, latest)
         if entry['status'] == 'complete':
             candidates = [hour for hour in candidates if hour > end]
@@ -270,13 +546,16 @@ class CollectionRepository(ClimateRepository):
         return [hour for hour in candidates if stamp(hour) not in available]
 
     def _summarize(self, c, collection_id, metadata, quality):
-        start, end = metadata['requested_start_utc'], metadata['requested_end_utc']
-        expected_hours = len(hourly_timestamps(datetime.fromisoformat(start), datetime.fromisoformat(end)))
+        intervals = _entry_intervals(metadata)
+        expected = [{stamp(hour) for hour in hourly_timestamps(datetime.fromisoformat(start), datetime.fromisoformat(end))}
+                    for start, end in intervals]
+        expected_hours = sum(map(len, expected))
         counts = c.execute('''SELECT variable,COUNT(*) AS count FROM collection_observations
             WHERE collection_id=? GROUP BY variable''', (collection_id,)).fetchall()
         grids = c.execute('SELECT latitude,longitude FROM collection_grids WHERE collection_id=?',
                           (collection_id,)).fetchall()
-        valid = sum(len(self._available_hours(c, collection_id, metadata, grid, start, end)) for grid in grids)
+        valid = sum(len(hours & self._available_hours(c, collection_id, metadata, grid, start, end))
+                    for grid in grids for (start, end), hours in zip(intervals, expected))
         expected = expected_hours * (len(grids) if grids else 1)
         return dict(expected_count=expected, available_count=valid, missing_count=expected-valid,
                     coverage=valid/expected if expected else 0, primary_variable=metadata['primary_variable'],
@@ -303,8 +582,13 @@ class CollectionRepository(ClimateRepository):
             c.executemany('INSERT OR IGNORE INTO collection_grids VALUES (?,?,?)',
                           {(collection_id, record[3], record[4]) for record in observations})
             if stamp(latest) > metadata['requested_end_utc']:
+                if 'collected_intervals' in metadata:
+                    intervals = _entry_intervals(metadata)
+                    intervals[-1][1] = stamp(latest)
+                    metadata['collected_intervals'] = _coalesce_intervals(intervals)
                 metadata.update(requested_end=latest.isoformat(), requested_end_utc=stamp(latest),
                                 end_date=to_utc_naive(latest).date().isoformat())
+                metadata['name'] = _collection_name(metadata)
             summary = self._summarize(c, collection_id, metadata, previous.get('quality'))
             summary['grid_coordinates_verified'] = previous.get('grid_coordinates_verified', True)
             if summary['quality'] is not None:
@@ -326,6 +610,41 @@ def record_artifact(path, db_path):
     context = current_collection.get()
     if context:
         CollectionRepository(db_path).artifact(context[0],path)
+
+
+def consolidate_open_meteo_collections(collections: CollectionRepository, jobs: 'JobRepository | None' = None,
+                                       *, auth_repo=None, user_id: int | None = None) -> int:
+    groups = defaultdict(list)
+    with collections._connect() as c:
+        for row in collections._finished_open_meteo(c):
+            metadata = json.loads(row['metadata'])
+            grids = collections._grids(c, row['id'])
+            location = _location_key(metadata.get('location'))
+            if grids or location is not None:
+                groups[(metadata['dataset'], grids, None if grids else location)].append(row['id'])
+    schedules = {}
+    if auth_repo is not None and user_id is not None:
+        schedules = {item['collection_id']: item for item in
+                     auth_repo.list_live_schedules(int(datetime.now(UTC).timestamp()), user_id=user_id)}
+
+    merged_count = 0
+    for ids in groups.values():
+        if len(ids) < 2:
+            continue
+        target_id = min(ids, key=lambda cid: (not schedules.get(cid, {}).get('enabled'), cid not in schedules))
+        index = ids.index(target_id)
+        # A scheduled survivor can be newer than its duplicates. Fill its older gaps
+        # newest first, then apply newer snapshots in order so the latest values win.
+        older, newer = ids[:index], ids[index + 1:]
+        for duplicate, prefer_source in [(cid, False) for cid in reversed(older)] + [(cid, True) for cid in newer]:
+            if collections.merge_into_existing(duplicate, target_id, jobs=jobs, prefer_source=prefer_source):
+                merged_count += 1
+                if auth_repo is not None and user_id is not None:
+                    auth_repo.delete_live_schedule(user_id, duplicate)
+        if target_id in schedules:
+            target = collections.get(target_id)
+            auth_repo.rename_live_schedule(user_id, target_id, target['metadata']['place_name'])
+    return merged_count
 
 
 def recover_abandoned(collections, jobs):

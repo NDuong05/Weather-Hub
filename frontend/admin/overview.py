@@ -1,5 +1,4 @@
 """System health, operational trends, and the administration audit log."""
-import time
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 
@@ -17,6 +16,16 @@ from .shell import format_bytes, format_vn_time, navigate_admin, render_page_hea
 
 _JOB_SERIES = ("Hoàn tất", "Đang chạy", "Thất bại / Hủy")
 _LIVE_SERIES = ("Đang bật", LIVE_BACKED_OFF, LIVE_AUTO_DISABLED, "Admin đã tắt")
+_ERA_PROVIDER_LABELS = {
+    "default": "ModelAPI.vn",
+    "modelapi": "ModelAPI.vn",
+    "gemini": "Google Gemini",
+    "groq": "Groq",
+    "openrouter": "OpenRouter",
+    "mistral": "Mistral AI",
+    "openai": "OpenAI",
+    "custom": "Custom",
+}
 _AUDIT_ACTIONS = {
     "create_user": "Tạo tài khoản",
     "update_user": "Cập nhật quyền hoặc trạng thái tài khoản",
@@ -25,16 +34,26 @@ _AUDIT_ACTIONS = {
     "delete_user": "Xóa vĩnh viễn tài khoản",
     "cancel_job": "Hủy tác vụ thu thập",
     "delete_collection": "Xóa bộ dữ liệu",
+    "cleanup_failed_collections": "Dọn tác vụ lỗi / hủy",
+    "prune_shared_cache": "Dọn cache Live hết hạn",
+    "clear_shared_cache": "Xóa sạch Shared Cache",
     "disable_live_schedule": "Tắt lịch Live",
     "disable_all_live_schedules": "Tắt hàng loạt lịch Live",
     "cleanup_live_schedules": "Dọn lịch Live",
     "refresh_live_schedule": "Cập nhật ngay lịch Live",
     "enable_live_schedule": "Bật lịch Live",
     "list_audit_logs": "Xem nhật ký quản trị",
+    "update_era_policy": "Cập nhật cấu hình ERA",
+    "update_system_announcement": "Cập nhật thông báo hệ thống",
+    "create_notification": "Đăng thông báo",
+    "update_notification": "Cập nhật trạng thái thông báo",
+    "delete_notification": "Xóa thông báo",
 }
 _AUDIT_TARGETS = {
     "user": "Tài khoản", "job": "Tác vụ", "collection": "Bộ dữ liệu",
-    "live_schedule": "Lịch Live", "audit_log": "Nhật ký",
+    "live_schedule": "Lịch Live", "audit_log": "Nhật ký", "shared_cache": "Cache dùng chung",
+    "system_settings": "Cấu hình hệ thống",
+    "system_notification": "Thông báo hệ thống",
 }
 
 
@@ -52,7 +71,7 @@ def _render_overview(api: DashboardApiClient) -> None:
         return
 
     now = datetime.now(UTC)
-    _render_health(overview)
+    _render_health(api, overview)
     daily_jobs = _daily_jobs(history, to_vietnam_time(now).date())
     _render_kpis(overview, daily_jobs.tail(7), schedules)
     _render_charts(daily_jobs, history, schedules)
@@ -64,7 +83,7 @@ def _render_overview(api: DashboardApiClient) -> None:
         _render_recent_audit(api, overview.get("recent_audit_logs") or [])
 
 
-def _render_health(overview: dict) -> None:
+def _render_health(api: DashboardApiClient, overview: dict) -> None:
     scheduler = overview.get("scheduler_status") or {}
     last_error = scheduler.get("last_error")
     storage = format_bytes(overview.get("total_storage_bytes"))
@@ -83,13 +102,34 @@ def _render_health(overview: dict) -> None:
         else:
             live.badge("Chưa chạy", icon=":material/schedule:", color="orange")
         live.caption(
-            f"Lần quét tới · {format_vn_time(scheduler.get('next_run_at'))}\n\n"
-            f"Lần quét gần nhất · {format_vn_time(scheduler.get('last_tick_at'))}"
+            f"Quét tới · {format_vn_time(scheduler.get('next_run_at'))} · "
+            f"Gần nhất · {format_vn_time(scheduler.get('last_tick_at'))}"
         )
         provider.caption("Nguồn mặc định")
         provider.markdown("**Open-Meteo GFS Global**")
+        era_ai = overview.get("era_ai") or {}
+        if era_ai.get("model"):
+            provider_label = _ERA_PROVIDER_LABELS.get(era_ai.get("provider_preset"), era_ai.get("provider_preset") or "")
+            model_short = era_ai["model"].rsplit("/", 1)[-1]
+            suffix = f" ({provider_label})" if provider_label else ""
+            state = "" if era_ai.get("enabled", True) else " · Đang tắt"
+            provider.caption(f"ERA AI: {model_short}{suffix}{state}")
         storage_cell.caption("Lưu trữ")
         storage_cell.markdown(f"**{storage} · {observations:,} điểm quan trắc**")
+
+        with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+            if st.button("Kiểm tra kết nối", key="admin_ping_services", icon=":material/network_check:"):
+                try:
+                    with st.spinner("Đang kiểm tra kết nối…"):
+                        st.session_state["admin_service_ping"] = api.admin_ping_services()
+                except DashboardApiError as exc:
+                    st.session_state.pop("admin_service_ping", None)
+                    st.error(str(exc))
+            if ping := st.session_state.get("admin_service_ping"):
+                weather, ai = ping["open_meteo"], ping["era_ai"]
+                weather_status = f"{weather['latency_ms']:g} ms" if weather["ok"] else weather["detail"]
+                ai_status = "Sẵn sàng" if ai["ok"] else ai["detail"]
+                st.caption(f"Open-Meteo: {weather_status} · ERA AI: {ai_status}")
 
 
 def _daily_jobs(history: list[dict], today: date) -> pd.DataFrame:
@@ -140,17 +180,16 @@ def _render_kpis(overview: dict, week: pd.DataFrame, schedules: list[dict]) -> N
     )
     storage.metric(
         "Kho dữ liệu & Dung lượng", f"{overview.get('total_collections') or 0:,} bộ",
-        delta=format_bytes(overview.get("total_storage_bytes")), delta_color="off",
+        delta=format_bytes(overview.get("total_storage_bytes")), delta_color="off", delta_arrow="off",
         border=True, height="stretch",
     )
     jobs.metric(
         "Thu thập (7 ngày)", f"{jobs_7d:,} tác vụ", delta=f"{success_rate:.0f}% thành công",
-        delta_color="off", chart_data=daily_counts.tolist(), chart_type="bar",
-        border=True, height="stretch",
+        delta_color="off", delta_arrow="off", border=True, height="stretch",
     )
     live.metric(
-        "Cập nhật tự động (Live)", f"{len(active_live):,} đang bật", delta=live_delta, delta_color="off",
-        border=True, height="stretch",
+        "Cập nhật tự động (Live)", f"{len(active_live):,} đang bật", delta=live_delta,
+        delta_color="off", delta_arrow="off", border=True, height="stretch",
     )
 
 

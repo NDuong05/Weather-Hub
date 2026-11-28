@@ -1,14 +1,16 @@
 """User workflow. Only submitted forms perform collection or data queries."""
 from datetime import date, datetime, timedelta, timezone
+from dataclasses import replace
+from html import escape
 
 from backend.app.core.config import get_settings
 from backend.app.domain.recent_weather import historical_date_bounds, latest_weather_hour
+from backend.app.domain.time_utils import VIETNAM_TIMEZONE
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
-import pandas as pd
 import streamlit as st
 from streamlit.proto.ClientState_pb2 import ClientState
 from streamlit.runtime import Runtime
@@ -18,9 +20,11 @@ from streamlit.runtime.scriptrunner_utils.script_run_context import ThreadState
 from frontend.api_client import DashboardApiClient, DashboardApiError, DEFAULT_TIMEOUT_SECONDS
 from frontend.components.controls import VARIABLES, local_date_range, search_places
 from frontend.appearance import apply_appearance
-from frontend.dashboard import _translate_status
-from frontend.dashboard import _render_job_status, _show_timeseries, _show_heatmap, _show_map, _show_statistics, _show_trend
-from frontend.notifications import notify_error, notify_warning, notify_success, notify_info, notify_job_failures
+from frontend.dashboard import _render_job_status, _translate_status
+from frontend.notifications import (
+    NOTIFICATION_CATEGORIES, NOTIFICATION_LEVELS, notify_error, notify_warning, notify_success,
+    notify_job_failures,
+)
 from frontend.auth import render_login_gate, restore_account
 from frontend.home import render_home
 from frontend.workspace_sidebar import HOME_SECTION, NAVIGATION, render_sidebar, select_section
@@ -33,6 +37,195 @@ def client(source):
         timeout_seconds=float(os.getenv("API_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS))),
         source=source, stored_only=True,
         access_token=st.session_state.get("auth_access_token"))
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _read_system_announcement(base_url: str, _api: DashboardApiClient) -> dict:
+    return _api.get_system_announcement()
+
+
+@st.cache_data(ttl=30, max_entries=4, show_spinner=False, scope="session")
+def _read_system_notifications(base_url: str, access_token: str | None, _api: DashboardApiClient) -> dict:
+    return _api.list_system_notifications()
+
+
+def _mark_system_notifications_read(api: DashboardApiClient) -> None:
+    try:
+        api.mark_notifications_read()
+    except DashboardApiError as exc:
+        st.toast(f"Không đánh dấu được thông báo. {exc}", icon=":material/error:")
+    else:
+        _read_system_notifications.clear(api.base_url, api.access_token, api)
+
+
+def _render_notification_styles(unread_count: int, legacy_dot: bool) -> None:
+    badge_content = ("9+" if unread_count > 9 else str(unread_count)) if unread_count else ""
+    badge_size = (
+        "top:0; right:0; min-width:16px; height:16px; padding:0 3px;"
+        if badge_content else "top:7px; right:7px; width:8px; height:8px;"
+    )
+    badge_css = (
+        '.st-key-era5_system_bell [data-testid="stPopoverButton"]::after {'
+        f"content:'{badge_content}' / ''; position:absolute; {badge_size}"
+        "display:grid; place-items:center; pointer-events:none; border-radius:999px; background:#c92839;"
+        "color:white; font-size:10px; line-height:1; font-weight:700;}"
+        if badge_content or legacy_dot else ""
+    )
+    st.html(f"""<style>
+        [data-testid="stElementContainer"]:has(.st-key-era5_system_bell) {{
+            position:fixed; top:0; left:0; width:0; height:0; margin:0; padding:0; z-index:1001;
+        }}
+        .st-key-era5_system_bell {{
+            position:fixed; top:11px; left:calc(var(--era5-sidebar-width, 0px) + 16px); z-index:1001; width:auto !important;
+        }}
+        .st-key-era5_system_bell [data-testid="stPopoverButton"] {{
+            position:relative; width:38px; height:38px; min-height:38px; padding:0 !important;
+            border-radius:10px; display:inline-flex; align-items:center; justify-content:center;
+            border:1px solid transparent; background:transparent;
+        }}
+        .st-key-era5_system_bell [data-testid="stPopoverButton"]:hover {{
+            background:color-mix(in srgb, var(--text-color,#18332f) 7%, transparent);
+            border-color:color-mix(in srgb, var(--text-color,#18332f) 14%, transparent);
+        }}
+        /* Streamlit 1.67 offsets this row to account for the chevron. */
+        .st-key-era5_system_bell [data-testid="stPopoverButton"] > div {{
+            margin-right:0;
+        }}
+        .st-key-era5_system_bell [data-testid="stPopoverButton"] > div > div[aria-hidden="true"] {{
+            display:none;
+        }}
+        .st-key-era5_system_bell [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] {{
+            position:absolute; width:1px; height:1px; padding:0; overflow:hidden;
+            clip-path:inset(50%); white-space:nowrap;
+        }}
+        .st-key-era5_system_bell [data-testid="stPopoverButton"] [data-testid="stIconMaterial"] {{
+            font-size:1.3rem;
+        }}
+        [data-testid="stPopoverBody"]:has(.st-key-era5_system_notification_panel) {{
+            box-sizing:border-box; width:min(400px, calc(100vw - 24px));
+            min-width:min(360px, calc(100vw - 24px)); max-height:calc(100dvh - 64px);
+            padding:16px; border-radius:16px;
+            box-shadow:0 12px 32px rgb(0 0 0 / 15%);
+        }}
+        .st-key-era5_system_notification_panel [data-testid="stCaptionContainer"],
+        .st-key-era5_system_notification_panel [data-testid="stCaptionContainer"] > p:last-child {{
+            margin-bottom:0;
+        }}
+        .st-key-era5_notification_header strong {{ font-size:1.05rem; }}
+        .st-key-era5_notifications_mark_all button {{ min-height:2rem; padding:0 6px; }}
+        .st-key-era5_notifications_mark_all button p {{ font-size:.78rem; }}
+        .st-key-era5_notification_list {{
+            max-height:320px; overflow:auto; overscroll-behavior:contain;
+        }}
+        .st-key-era5_notification_list .notification-card {{
+            padding:10px 12px; border:1px solid color-mix(in srgb, currentColor 16%, transparent);
+            border-radius:10px; background:color-mix(in srgb, currentColor 3%, transparent);
+            overflow-wrap:anywhere;
+        }}
+        .st-key-era5_notification_list .notification-card + .notification-card {{ margin-top:6px; }}
+        .st-key-era5_notification_list .notification-card[data-unread] {{
+            background:rgb(59 130 246 / 9%);
+        }}
+        .st-key-era5_notification_list .notification-card header {{
+            display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:.90rem;
+        }}
+        .st-key-era5_notification_list .notification-card p {{
+            margin:5px 0; white-space:pre-wrap; font-size:.85rem; line-height:1.4;
+        }}
+        .st-key-era5_notification_list .notification-card time {{
+            font-size:.74rem; opacity:.76;
+        }}
+        .st-key-era5_notification_list .notification-level {{
+            border-radius:999px; background:color-mix(in srgb, var(--notification-accent) 18%, transparent);
+            padding:2px 7px; line-height:1.3; font-weight:600; font-size:.70rem;
+        }}
+        .st-key-era5_notification_list .notification-level.info {{ --notification-accent:#3b82f6; }}
+        .st-key-era5_notification_list .notification-level.warning {{ --notification-accent:#f59e0b; }}
+        .st-key-era5_notification_list .notification-level.maintenance {{ --notification-accent:#ef4444; }}
+        .st-key-era5_notification_list .notification-unread {{
+            width:7px; height:7px; flex:none; border-radius:50%; background:#3b82f6;
+        }}
+        .st-key-era5_notification_empty {{ padding:20px 0; }}
+        .st-key-era5_notification_empty [data-testid="stIconMaterial"] {{ font-size:1.6rem; }}
+        @media (max-width:760px) {{
+            .st-key-era5_system_bell {{ left:56px; }}
+        }}
+        {badge_css}
+    </style>""")
+
+
+def _notification_card(notification: dict, now: datetime) -> str:
+    created = datetime.fromtimestamp(notification["created_at"], VIETNAM_TIMEZONE)
+    age = int((now - created).total_seconds())
+    relative = "Vừa xong"
+    for unit, seconds in (("ngày", 86400), ("giờ", 3600), ("phút", 60)):
+        if age >= seconds:
+            relative = f"{age // seconds} {unit} trước"
+            break
+    unread = notification.get("is_read", notification["category"] != "announcement") is False
+    dot = '<span class="notification-unread" role="img" aria-label="Chưa đọc"></span>' if unread else ""
+    pin = '<span role="img" aria-label="Đã ghim" title="Đã ghim">📌</span>' if notification["pinned"] else ""
+    level = notification["level"]
+    return (
+        f'<article class="notification-card"{" data-unread" if unread else ""}>'
+        f'<header>{dot}<strong>{escape(notification["title"])}</strong>'
+        f'<span class="notification-level {level}">{NOTIFICATION_LEVELS[level]}</span>{pin}</header>'
+        f'<p>{escape(notification["message"])}</p>'
+        f'<time datetime="{created.isoformat()}" title="{created:%H:%M %d/%m/%Y} (UTC+7)">'
+        f'{relative} · {created:%H:%M %d/%m}</time></article>'
+    )
+
+
+@st.fragment
+def _render_system_notifications(api: DashboardApiClient) -> None:
+    announcement = _read_system_announcement(api.base_url, api)
+    message = announcement.get("message", "").strip()
+    if announcement.get("enabled") and message:
+        show, icon = {
+            "info": (st.info, "campaign"), "warning": (st.warning, "warning"),
+            "maintenance": (st.error, "engineering"),
+        }.get(announcement.get("level"), (st.info, "campaign"))
+        show(message, icon=f":material/{icon}:")
+
+    try:
+        feed = _read_system_notifications(api.base_url, api.access_token, api)
+    except DashboardApiError:
+        feed = None
+    unread_count = feed["unread_count"] if feed else 0
+    _render_notification_styles(unread_count, False)
+
+    title = "Thông báo hệ thống"
+    bell_label = f"{title} ({unread_count} chưa đọc)" if unread_count else title
+    with st.popover(bell_label, icon=":material/notifications:", wrap=True, type="tertiary", key="era5_system_bell"):
+        with st.container(key="era5_system_notification_panel", gap="small"):
+            with st.container(
+                key="era5_notification_header", horizontal=True, horizontal_alignment="distribute",
+                vertical_alignment="center", gap="xsmall",
+            ):
+                st.markdown(f"**{title}**")
+                if api.access_token and unread_count:
+                    st.button(
+                        "Đánh dấu đã đọc", key="era5_notifications_mark_all", type="tertiary",
+                        on_click=_mark_system_notifications_read, args=(api,),
+                    )
+            st.caption("Cập nhật và thông báo nền tảng mới nhất")
+            icons = {"announcement": "🔔", "changelog": "📣"}
+            category = st.segmented_control(
+                "Loại thông báo", tuple(NOTIFICATION_CATEGORIES), default="announcement", required=True,
+                format_func=lambda option: f"{icons[option]} {NOTIFICATION_CATEGORIES[option]}",
+                key="era5_notification_category", label_visibility="collapsed", width="stretch",
+            )
+            items = [notice for notice in feed["notifications"] if notice["category"] == category] if feed else []
+            with st.container(key="era5_notification_list", gap="small"):
+                if items:
+                    now = datetime.now(VIETNAM_TIMEZONE)
+                    st.html("".join(_notification_card(notice, now) for notice in items))
+                else:
+                    with st.container(key="era5_notification_empty", horizontal_alignment="center", gap="xsmall"):
+                        st.markdown(":material/notifications:")
+                        st.caption(
+                            "Hiện tại chưa có thông báo nào." if feed is not None else "Không tải được thông báo hệ thống."
+                        )
 
 
 def render_dashboard():
@@ -48,6 +241,8 @@ def render_dashboard():
         st.session_state['ai_chat_open'] = False
     st.session_state.setdefault('auth_admin_username', os.getenv('ADMIN_USERNAME', 'admin').casefold())
     render_sidebar(client(None), guest=guest)
+    notification_api = client(None)
+    _render_system_notifications(replace(notification_api, access_token=None) if guest else notification_api)
     chat_slot = st.empty()
     stage = st.empty()
     if guest and (st.session_state['workflow_section'] != HOME_SECTION
@@ -265,6 +460,7 @@ def submit_collection_job(api, payload, params):
     period = f'{start:%d/%m/%Y}' if start.date() == end.date() else f'{start:%d/%m/%Y} – {end:%d/%m/%Y}'
     st.session_state['workflow_latest_submitted_job'] = dict(
         job_id=job_id, status=response.get('status', 'queued'), collection_id=response.get('collection_id'),
+        merged=bool(response.get('merged')),
         place=payload.get('place_name') or f"{params['latitude']:.4f}, {params['longitude']:.4f}",
         period=period + ' (UTC+7)',
     )
@@ -497,6 +693,13 @@ def _update_job_list(api):
             if completed:
                 from frontend.library import invalidate_reads
                 invalidate_reads()
+                newest = completed[0]
+                st.session_state['latest_collection_id'] = newest.get('collection_id') or newest['job_id']
+                collection_ids = {job.get('collection_id') or job['job_id'] for job in completed}
+                for key in ('stored_result', 'chart_result'):
+                    result = st.session_state.get(key)
+                    if result and result[0] in collection_ids:
+                        st.session_state.pop(key, None)
             if completed or failures:
                 st.session_state['workflow_job_notifications'] = (completed, failures)
             st.session_state['workflow_job_list'] = jobs
@@ -514,7 +717,8 @@ def _update_job_list(api):
                     tracked.discard(latest['job_id'])
                     st.session_state.pop('workflow_latest_submitted_job', None)
                 else:
-                    latest.update(status=match['status'], error=match.get('error'), checked_at=checked_at)
+                    latest.update(status=match['status'], error=match.get('error'), checked_at=checked_at,
+                                  collection_id=match.get('collection_id'), merged=bool(match.get('merged')))
             if _has_active_collection_jobs():
                 next_delay = 2 if any(j.get('source') in {'open_meteo', 'mock'}
                                       for j in jobs if j['status'] in _ACTIVE_JOB_STATUSES) else 5
@@ -564,7 +768,12 @@ def _render_collection_jobs(api, polling):
     completed, failures = st.session_state.pop('workflow_job_notifications', ([], []))
     for job in completed:
         name = job.get('collection_name')
-        notify_success(f'Đã hoàn tất thu thập: {name}' if name else 'Đã hoàn tất thu thập dữ liệu.')
+        if job.get('merged'):
+            place = job.get('place_name') or name
+            notify_success(f'Đã gộp dữ liệu mới vào bộ hiện có: {place}' if place else
+                           'Đã gộp dữ liệu mới vào bộ hiện có.')
+        else:
+            notify_success(f'Đã hoàn tất thu thập: {name}' if name else 'Đã hoàn tất thu thập dữ liệu.')
     if failures:
         notify_job_failures(failures)
     jobs = st.session_state.get("workflow_job_list", [])

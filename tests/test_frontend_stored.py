@@ -1,3 +1,8 @@
+from datetime import date, time
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
 from frontend.api_client import DashboardApiClient
 from frontend import dashboard
 
@@ -40,3 +45,33 @@ def test_build_client_uses_database_only_by_default(monkeypatch):
     monkeypatch.setattr(dashboard.st, "session_state", {"stored_source": "era5"})
     client = dashboard.build_client()
     assert isinstance(client, DashboardApiClient) and client.stored_only and client.source == "era5"
+
+
+@pytest.mark.parametrize('prefix', ['stored', 'chart'])
+def test_disjoint_collection_filters_default_to_latest_interval(prefix):
+    app = AppTest.from_string(f"""
+from frontend.library import render_filters
+
+entry = {{
+    'metadata': {{
+        'primary_variable': '2m_temperature',
+        'requested_start': '2025-10-01T00:00:00+07:00',
+        'requested_end': '2026-11-26T23:00:00+07:00',
+        'collected_intervals': [
+            ['2025-09-30T17:00:00', '2025-10-02T16:00:00'],
+            ['2026-11-24T22:00:00', '2026-11-26T16:00:00'],
+        ],
+    }},
+    'variables': [{{'variable': '2m_temperature'}}],
+    'grids': [{{'latitude': 21.0, 'longitude': 105.75}}],
+}}
+render_filters(entry, 'merged', charts={prefix == 'chart'})
+""").run()
+
+    assert not app.exception
+    start = app.date_input(key=f'{prefix}_range_start_merged')
+    assert start.value == date(2026, 11, 25)
+    assert start.min == date(2025, 10, 1)
+    assert app.date_input(key=f'{prefix}_range_end_merged').value == date(2026, 11, 26)
+    assert app.time_input(key=f'{prefix}_hour_start_merged').value == time(5)
+    assert app.time_input(key=f'{prefix}_hour_end_merged').value == time(23)

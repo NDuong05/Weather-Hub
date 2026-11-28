@@ -22,6 +22,8 @@ _ADMIN_NAV = {
     "accounts": ("Quản lý người dùng", "manage_accounts"),
     "collections": ("Quản lý thu thập", "cloud_download"),
     "live-schedules": ("Quản lý cập nhật", "sync"),
+    "notifications": ("Quản lý thông báo", "notifications"),
+    "system": ("Cấu hình AI", "smart_toy"),
 }
 _BRIDGE = st.components.v2.component(
     "era5_admin_session_bridge",
@@ -172,11 +174,11 @@ def render_page_header(
     action_render: Callable[[], None] | None = None,
 ) -> None:
     with st.container(key="admin_page_header"):
-        intro, toolbar = st.columns([3, 2], vertical_alignment="center")
+        intro, toolbar = st.columns([2.1, 2.9], vertical_alignment="center")
         intro.header(title, anchor=False)
         intro.caption(subtitle)
         with toolbar.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
-            st.caption(f"{format_vn_time(time.time())} (UTC+7)")
+            st.caption(f"{format_vn_time(time.time())} (UTC+7)", width="content")
             st.button("Làm mới", key="admin_page_refresh", icon=":material/refresh:", on_click=on_refresh)
             if action_render is not None:
                 action_render()
@@ -241,6 +243,8 @@ def main() -> None:
     from .collections import _render_collections
     from .live_schedules import _render_live_schedules
     from .overview import _render_overview
+    from .notifications_page import _render_notifications_page
+    from .system import _render_system
     from .users import _render_accounts
 
     apply_appearance()
@@ -303,12 +307,16 @@ def main() -> None:
         .st-key-admin_login_view [data-testid="stForm"] {
             background:var(--admin-surface); border-color:var(--admin-border);
         }
-        :is(.st-key-admin_login_view, .st-key-admin_page_header, [data-testid="stDialog"])
+        :is(.st-key-admin_login_view, .st-key-admin_workspace, [data-testid="stDialog"])
         :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"]):enabled,
         .st-key-admin_handoff_view [data-testid="stBaseLinkButton-primary"] {
             background:var(--admin-primary); border-color:var(--admin-primary); color:var(--admin-primary-ink);
         }
-        :is(.st-key-admin_login_view, .st-key-admin_page_header, [data-testid="stDialog"], .st-key-admin_handoff_view)
+        :is(.st-key-admin_login_view, .st-key-admin_workspace, [data-testid="stDialog"])
+        :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"]):enabled :is(p, span) {
+            color:var(--admin-primary-ink);
+        }
+        :is(.st-key-admin_login_view, .st-key-admin_workspace, [data-testid="stDialog"], .st-key-admin_handoff_view)
         :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"],
             [data-testid="stBaseLinkButton-primary"]):hover {
             background:var(--admin-primary-hover); border-color:var(--admin-primary-hover);
@@ -337,7 +345,7 @@ def main() -> None:
             padding-block:.25rem .85rem;
             border-bottom:1px solid var(--admin-border);
         }
-        .st-key-admin_page_header p {color:var(--admin-muted)}
+        .st-key-admin_page_header [data-testid="stCaptionContainer"] p {color:var(--admin-muted)}
         .st-key-admin_workspace :is(.st-key-admin_health, [class*="st-key-admin_panel_"]) {
             background:var(--admin-surface); border-color:var(--admin-border); border-radius:.75rem;
         }
@@ -432,6 +440,12 @@ def main() -> None:
         elif section == "live-schedules":
             with st.container(key="admin_live_view"):
                 _render_live_schedules(api)
+        elif section == "system":
+            with st.container(key="admin_system_view"):
+                _render_system(api)
+        elif section == "notifications":
+            with st.container(key="admin_notifications_view"):
+                _render_notifications_page(api)
         else:
             with st.container(key="admin_overview_view"):
                 _render_overview(api)
