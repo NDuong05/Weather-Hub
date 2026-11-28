@@ -11,6 +11,7 @@ from .shell import (
     format_idle_duration,
     format_vn_time,
     navigate_admin,
+    render_kpi,
     render_page_header,
     vietnam_datetime,
 )
@@ -299,25 +300,32 @@ def _render_live_schedules(api: DashboardApiClient) -> None:
         action_render=_header_actions,
     )
 
-    kpis = st.columns(4, gap="small")
-    kpis[0].metric("Đang chạy chuẩn", f"{normal_active:,}", border=True, height="stretch")
-    kpis[1].metric("Đang tự giãn (Backoff)", f"{backed_off_count:,}", border=True, height="stretch")
-    kpis[2].metric(
-        "Tải Open-Meteo ước tính",
-        f"~{effective_rpd:.0f} lượt/ngày",
-        delta=f"-{saved_pct:.0f}% so với gốc (~{requested_rpd:.0f})" if saved_pct >= 1.0 else "Chu kỳ gốc",
-        delta_color="normal" if saved_pct >= 1.0 else "off",
-        delta_arrow="auto" if saved_pct >= 1.0 else "off",
-        border=True, height="stretch",
-    )
-    kpis[3].metric(
-        "Đã dừng (Hệ thống / Admin)",
-        f"{auto_disabled + admin_disabled:,}",
-        delta=f"{auto_disabled} tự tắt 7 ngày · {admin_disabled} Admin tắt",
-        delta_color="off",
-        delta_arrow="off",
-        border=True, height="stretch",
-    )
+    running, backed_off, load, stopped = st.columns(4, gap="small")
+    with running:
+        render_kpi(
+            "live_running", "green", "Đang chạy chuẩn", f"{normal_active:,}",
+            filters={"admin_live_view_mode": "Đang bật"},
+        )
+    with backed_off:
+        render_kpi(
+            "live_backoff", "amber", "Đang tự giãn (Backoff)", f"{backed_off_count:,}",
+            filters={"admin_live_view_mode": LIVE_BACKED_OFF},
+        )
+    with load:
+        render_kpi(
+            "live_load", "blue", "Tải Open-Meteo ước tính", f"~{effective_rpd:.0f} lượt/ngày",
+            delta=f"-{saved_pct:.0f}% so với gốc (~{requested_rpd:.0f})" if saved_pct >= 1.0 else "Chu kỳ gốc",
+            delta_color="normal" if saved_pct >= 1.0 else "off",
+            delta_arrow="auto" if saved_pct >= 1.0 else "off",
+        )
+    with stopped:
+        render_kpi(
+            "live_stopped", "red", "Đã dừng (Hệ thống / Admin)", f"{auto_disabled + admin_disabled:,}",
+            filters={"admin_live_view_mode": "Hệ thống / Admin tắt"},
+            delta=f"{auto_disabled} tự tắt 7 ngày · {admin_disabled} Admin tắt",
+            delta_color="off",
+            delta_arrow="off",
+        )
 
     _render_live_body(api, schedules)
 
@@ -331,7 +339,6 @@ def _render_live_body(api: DashboardApiClient, schedules: list[dict]) -> None:
         view_mode = st.segmented_control(
             "Chế độ xem",
             options=_VIEW_MODES,
-            default=st.session_state.get("admin_live_view_mode", "Cần quản lý"),
             key="admin_live_view_mode",
         ) or "Cần quản lý"
         search_col, interval_col = st.columns((2, 1), gap="small", vertical_alignment="bottom")

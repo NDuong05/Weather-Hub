@@ -123,7 +123,7 @@ def test_admin_overview_users_and_live_schedule_fields(admin_api):
     assert current["enabled"] and current["user_is_active"]
     assert current["idle_seconds"] >= 0 and current["last_active_at"] <= now
     assert current["user_active_live_count"] == 2
-    assert datetime.fromisoformat(current["next_refresh_at"]) == datetime.fromtimestamp(now + 3 * 3600, UTC)
+    assert datetime.fromisoformat(current["next_refresh_at"]) == datetime.fromtimestamp((now // 3600) * 3600 + 3 * 3600, UTC)
     immediately = datetime.fromisoformat(schedules["not_refreshed"]["next_refresh_at"])
     assert now <= immediately.timestamp() <= time.time()
 

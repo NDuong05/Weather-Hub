@@ -618,7 +618,8 @@ class AuthRepository:
                     last = datetime.fromisoformat(last_refresh)
                     if last.tzinfo is None:
                         last = last.replace(tzinfo=UTC)
-                    next_refresh = last.astimezone(UTC) + timedelta(hours=state["effective_interval_hours"])
+                    floored_hour = last.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+                    next_refresh = floored_hour + timedelta(hours=state["effective_interval_hours"])
             result.append({
                 **{field: row[field] for field in fields}, **state,
                 "idle_seconds": max(0, int(now - row["activity_at"])),

@@ -10,7 +10,7 @@ from backend.app.ai.db_tools import GUIDES
 from backend.app.ai.project_knowledge import normalize
 from frontend.api_client import DashboardApiClient, DashboardApiError
 
-from .shell import format_bytes, render_page_header
+from .shell import format_bytes, render_kpi, render_page_header
 
 
 _PROVIDER_PRESETS = {
@@ -145,17 +145,22 @@ def _render_era_control_card(api: DashboardApiClient) -> None:
     policy, summary = control["policy"], control["summary"]
     effective = control.get("effective", {})
     active_model = effective.get("model")
-    kpis = st.columns(4, gap="small")
-    kpis[0].metric("Lượt hỏi 24h", summary["total_24h"], border=True, height="stretch")
-    kpis[1].metric("Lỗi 24h", summary["error_count_24h"], border=True, height="stretch")
-    kpis[2].metric("Độ trễ TB (ms)", summary["avg_latency_ms_24h"], border=True, height="stretch")
-    if "effective" in control:
-        kpis[3].metric(
-            "Model đang dùng", active_model.rsplit("/", 1)[-1] if active_model else "—",
-            help=active_model, border=True, height="stretch",
-        )
-    else:
-        kpis[3].metric("Trạng thái", "Đang bật" if policy["enabled"] else "Đang tắt", border=True, height="stretch")
+    requests, errors, latency, model_kpi = st.columns(4, gap="small")
+    with requests:
+        render_kpi("era_requests", "blue", "Lượt hỏi 24h", summary["total_24h"])
+    with errors:
+        error_count = summary["error_count_24h"]
+        render_kpi("era_errors", "red" if error_count > 0 else "green", "Lỗi 24h", error_count)
+    with latency:
+        render_kpi("era_latency", "amber", "Độ trễ TB (ms)", summary["avg_latency_ms_24h"])
+    with model_kpi:
+        if "effective" in control:
+            render_kpi(
+                "era_model", "green", "Model đang dùng", active_model.rsplit("/", 1)[-1] if active_model else "—",
+                help=active_model,
+            )
+        else:
+            render_kpi("era_model", "green", "Trạng thái", "Đang bật" if policy["enabled"] else "Đang tắt")
 
     if st.session_state.pop("admin_era_reset_key_fields", False):
         st.session_state.pop("admin_era_api_key", None)
@@ -320,16 +325,6 @@ def _render_era_control_form(api: DashboardApiClient, control: dict, policy: dic
         else:
             status = connection_status.success if result["ok"] else connection_status.error
             status(f'{result["detail"]} · {result["latency_ms"]} ms')
-
-    if users := summary["by_user"]:
-        with st.expander("Tài khoản sử dụng ERA nhiều nhất"):
-            st.dataframe(
-                pd.DataFrame(users[:5]).rename(columns={
-                    "username": "Tài khoản", "count_24h": "Lượt hỏi 24h", "count_7d": "Lượt hỏi 7 ngày",
-                    "error_count_24h": "Lỗi 24h",
-                }),
-                hide_index=True, width="stretch", alt="Tài khoản sử dụng ERA nhiều nhất", key="admin_era_usage",
-            )
 
 
 def _refresh_era_fields(message: str, *keys: str) -> None:

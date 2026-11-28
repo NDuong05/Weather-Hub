@@ -8,7 +8,7 @@ from frontend.api_client import DashboardApiClient, DashboardApiError
 from frontend.components.charts import variable_label
 from frontend.dashboard import _translate_status
 
-from .shell import format_vn_time, render_page_header, vietnam_datetime
+from .shell import format_vn_time, render_kpi, render_page_header, vietnam_datetime
 
 
 ALL_USERS = "Tất cả người dùng"
@@ -272,31 +272,34 @@ def _render_collections(api: DashboardApiClient) -> None:
     avg_cov = sum(coverages) / len(coverages) if coverages else None
     success_rate = (completed / total * 100.0) if total else 0.0
 
-    kpis = st.columns(4, gap="small")
-    kpis[0].metric(
-        "Tổng tác vụ", f"{total:,}",
-        delta=f"{running} đang chạy" if running else "Không có tác vụ treo",
-        delta_color="normal" if running else "off",
-        border=True, height="stretch",
-    )
-    kpis[1].metric(
-        "Tỷ lệ hoàn tất", f"{success_rate:.1f}%",
-        delta=f"{completed:,}/{total:,} tác vụ",
-        delta_color="off",
-        border=True, height="stretch",
-    )
-    kpis[2].metric(
-        "Thất bại / Gián đoạn", f"{failed:,}",
-        delta="Cần kiểm tra" if failed else "Ổn định",
-        delta_color="inverse" if failed else "off",
-        border=True, height="stretch",
-    )
-    kpis[3].metric(
-        "Tổng điểm quan trắc", f"{total_imported:,}",
-        delta=f"Độ phủ TB {avg_cov:.1f}%" if avg_cov is not None else "Chưa có dữ liệu",
-        delta_color="off",
-        border=True, height="stretch",
-    )
+    total_card, success_card, failed_card, points_card = st.columns(4, gap="small")
+    with total_card:
+        render_kpi(
+            "collections_total", "blue", "Tổng tác vụ", f"{total:,}",
+            filters={"admin_history_status": ALL_STATUSES},
+            delta=f"{running} đang chạy" if running else "Không có tác vụ treo",
+            delta_color="normal" if running else "off",
+        )
+    with success_card:
+        render_kpi(
+            "collections_completed", "green", "Tỷ lệ hoàn tất", f"{success_rate:.1f}%",
+            filters={"admin_history_status": "Hoàn tất"},
+            delta=f"{completed:,}/{total:,} tác vụ",
+            delta_color="off",
+        )
+    with failed_card:
+        render_kpi(
+            "collections_failed", "red", "Thất bại / Gián đoạn", f"{failed:,}",
+            filters={"admin_history_status": "Thất bại"},
+            delta="Cần kiểm tra" if failed else "Ổn định",
+            delta_color="inverse" if failed else "off",
+        )
+    with points_card:
+        render_kpi(
+            "collections_points", "blue", "Tổng điểm quan trắc", f"{total_imported:,}",
+            delta=f"Độ phủ TB {avg_cov:.1f}%" if avg_cov is not None else "Chưa có dữ liệu",
+            delta_color="off",
+        )
 
     with st.container(border=True, key="admin_collections_card", gap="small"):
         st.markdown("**Danh sách tác vụ thu thập**")
@@ -339,7 +342,6 @@ def _render_collections_body(api: DashboardApiClient, users: list[dict], history
         status = st.segmented_control(
             "Trạng thái",
             options=status_choices,
-            default=st.session_state.get("admin_history_status", ALL_STATUSES),
             key="admin_history_status",
         ) or ALL_STATUSES
 

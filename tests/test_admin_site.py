@@ -224,7 +224,6 @@ def test_system_renders_and_saves_era_control_and_broadcast(admin_app, admin_ses
     assert [metrics[label] for label in ("Lượt hỏi 24h", "Lỗi 24h", "Độ trễ TB (ms)", "Trạng thái")] == [
         "4", "1", "26.5", "Đang bật",
     ]
-    assert admin_app.dataframe[0].value["Tài khoản"].tolist() == ["an"]
     assert admin_app.selectbox(key="admin_era_provider").value == "modelapi"
     assert admin_app.selectbox(key="admin_era_model").value == "gpt-6-luna"
     assert admin_app.selectbox(key="admin_era_reasoning").value == "low"

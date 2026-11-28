@@ -11,7 +11,10 @@ from frontend.api_client import DashboardApiClient, DashboardApiError
 
 from .collections import ALL_STATUSES
 from .live_schedules import open_live_schedules
-from .shell import format_bytes, format_idle_duration, format_vn_time, navigate_admin, render_page_header, vietnam_datetime
+from .shell import (
+    format_bytes, format_idle_duration, format_vn_time, navigate_admin,
+    render_kpi, render_page_header, vietnam_datetime,
+)
 
 
 _REGULAR_ROLE = "Người dùng"
@@ -45,15 +48,90 @@ def _render_accounts(api: DashboardApiClient, current_user: dict) -> None:
     now = datetime.now(UTC)
     recently_active = sum((idle := _idle_seconds(account, now)) is not None and idle < INACTIVE_AFTER_SECONDS
                           for account in users)
-    metrics = (
-        ("Tổng tài khoản", len(users)),
-        ("Hoạt động (7 ngày)", recently_active),
-        ("Phiên đang mở", sum(account.get("active_sessions") or 0 for account in users)),
-        ("Đã vô hiệu hóa", sum(not account.get("is_active", True) for account in users)),
-    )
-    for card, (label, value) in zip(st.columns(4, gap="small"), metrics):
-        card.metric(label, f"{value:,}", border=True, height="stretch")
+    total, active, sessions, disabled = st.columns(4, gap="small")
+    with total:
+        render_kpi(
+            "users_total", "blue", "Tổng tài khoản", f"{len(users):,}",
+            filters={"admin_user_status": "Tất cả", "admin_user_role": "Tất cả", "admin_user_search": ""},
+        )
+    with active:
+        render_kpi(
+            "users_active", "green", "Hoạt động (7 ngày)", f"{recently_active:,}",
+            filters={"admin_user_status": "Hoạt động"},
+        )
+    with sessions:
+        open_sessions = sum(account.get("active_sessions") or 0 for account in users)
+        render_kpi("users_sessions", "amber", "Phiên đang mở", f"{open_sessions:,}")
+    with disabled:
+        disabled_users = sum(not account.get("is_active", True) for account in users)
+        render_kpi(
+            "users_disabled", "red", "Đã vô hiệu hóa", f"{disabled_users:,}",
+            filters={"admin_user_status": "Đã khóa"},
+        )
     _user_directory(api, current_user, users)
+    _render_era_usage_ranking(api)
+
+
+def _search_era_user(username: str) -> None:
+    st.session_state["admin_user_search"] = username
+    st.session_state["admin_user_status"] = "Tất cả"
+    st.session_state["admin_user_role"] = "Tất cả"
+
+
+def _render_era_usage_ranking(api: DashboardApiClient) -> None:
+    try:
+        era_data = api.admin_get_era_control()
+    except (DashboardApiError, AttributeError):
+        return
+    usage_users = (era_data.get("summary") or {}).get("by_user") or []
+    if not usage_users:
+        return
+    top_users = usage_users[:8]
+    max_7d = max((int(item.get("count_7d") or 0) for item in top_users), default=1) or 1
+    rows = []
+    for item in top_users:
+        c24 = int(item.get("count_24h") or 0)
+        c7d = int(item.get("count_7d") or 0)
+        err24 = int(item.get("error_count_24h") or 0)
+        err_rate = round(err24 * 100.0 / c24, 1) if c24 > 0 else 0.0
+        rows.append({
+            "Tài khoản": item.get("username") or "—",
+            "Lượt hỏi 24h": c24,
+            "Lượt hỏi 7 ngày": c7d,
+            "Lỗi 24h": err24,
+            "Tỷ lệ lỗi 24h": err_rate,
+        })
+    with st.expander("Tài khoản sử dụng ERA nhiều nhất", expanded=True):
+        event = st.dataframe(
+            pd.DataFrame(rows),
+            hide_index=True,
+            width="stretch",
+            alt="Tài khoản sử dụng ERA nhiều nhất",
+            key="admin_era_usage",
+            on_select="rerun",
+            selection_mode="single-row",
+            column_config={
+                "Tài khoản": st.column_config.TextColumn("Tài khoản", width="medium"),
+                "Lượt hỏi 24h": st.column_config.NumberColumn("Lượt hỏi 24h", format="%d", width="small"),
+                "Lượt hỏi 7 ngày": st.column_config.ProgressColumn(
+                    "Lượt hỏi 7 ngày", min_value=0, max_value=max_7d, format="%d lượt", width="medium",
+                ),
+                "Lỗi 24h": st.column_config.NumberColumn("Lỗi 24h", format="%d", width="small"),
+                "Tỷ lệ lỗi 24h": st.column_config.NumberColumn("Tỷ lệ lỗi 24h", format="%.1f%%", width="small"),
+            },
+        )
+        selected_rows = getattr(getattr(event, "selection", None), "rows", None) or []
+        if selected_rows:
+            chosen = rows[selected_rows[0]]["Tài khoản"]
+            st.button(
+                f"Tìm kiếm {chosen}",
+                key="admin_era_search_user",
+                icon=":material/search:",
+                on_click=_search_era_user,
+                args=(chosen,),
+            )
+        else:
+            st.caption("Tick chọn một tài khoản để tìm kiếm nhanh ở bảng phía trên.")
 
 
 def _last_activity(account: dict):
@@ -90,13 +168,14 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
         "Nhiều bộ dữ liệu nhất": lambda account: account.get("collections_count") or 0,
         "Mới tạo nhất": lambda account: _timestamp(account.get("created_at")),
     }
+    st.session_state.setdefault("admin_user_status", "Tất cả")
     with st.container(key="admin_panel_user_directory", border=True):
         search, status_field, role_field, sort_field = st.columns([1.35, 1.4, .9, 1.2], gap="small")
         query = search.text_input(
             "Tìm tài khoản", placeholder="Tên đăng nhập hoặc #ID", key="admin_user_search",
         ).strip().casefold()
         status = status_field.segmented_control(
-            "Trạng thái", ("Tất cả", "Hoạt động", "Đã khóa"), default="Tất cả", required=True,
+            "Trạng thái", ("Tất cả", "Hoạt động", "Đã khóa"), required=True,
             key="admin_user_status", wrap=True,
         )
         role = role_field.selectbox("Vai trò", ("Tất cả", _REGULAR_ROLE, _ADMIN_ROLE), key="admin_user_role")

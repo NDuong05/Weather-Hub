@@ -4,7 +4,7 @@ import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
-from typing import Callable
+from typing import Callable, Literal
 
 import streamlit as st
 
@@ -166,6 +166,35 @@ def format_idle_duration(idle_seconds: int | None) -> str:
     return "Vừa xong"
 
 
+def render_kpi(
+    key: str,
+    tone: Literal["green", "amber", "red", "blue"],
+    label: str,
+    value: str | int | float | None,
+    *,
+    filters: dict[str, str] | None = None,
+    section: str | None = None,
+    delta: str | int | float | None = None,
+    delta_color: Literal["normal", "inverse", "off"] = "normal",
+    delta_arrow: Literal["auto", "off"] = "auto",
+    delta_description: str | None = None,
+    help: str | None = None,
+) -> None:
+    with st.container(key=f"admin_kpi_tone_{tone}_{key}", height="stretch"):
+        st.metric(
+            label, value, delta=delta, delta_color=delta_color, delta_arrow=delta_arrow,
+            delta_description=delta_description, help=help, border=True, height="stretch",
+        )
+        if section is not None:
+            if st.button(f"Mở {label}", key=f"admin_kpi_action_{key}", help=help, width="stretch"):
+                navigate_admin(section, **(filters or {}))
+        elif filters is not None:
+            st.button(
+                " ", key=f"admin_kpi_action_{key}", on_click=st.session_state.update, args=(filters,),
+                help=f"Lọc theo {label}", width="stretch",
+            )
+
+
 def render_page_header(
     title: str,
     subtitle: str,
@@ -262,6 +291,16 @@ def main() -> None:
         }
         body {
             --admin-accent:#0f766e;
+            --admin-kpi-green:#059669;
+            --admin-kpi-amber:#d97706;
+            --admin-kpi-red:#dc2626;
+            --admin-kpi-blue:#0f766e;
+            --kpi-tint:13%;
+            --kpi-border:52%;
+            --admin-accent-soft:rgba(15, 118, 110, 0.08);
+            --admin-accent-tint:rgba(15, 118, 110, 0.04);
+            --admin-accent-border:rgba(15, 118, 110, 0.34);
+            --admin-shadow:0 2px 10px rgba(15, 43, 70, 0.04);
             --admin-primary:#0f766e;
             --admin-primary-hover:#115e59;
             --admin-primary-ink:#fff;
@@ -279,9 +318,19 @@ def main() -> None:
             --admin-hub-ink:#fff;
         }
         body:has(.era5-shell[data-theme="dark"], .admin-wordmark[data-theme="dark"]) {
-            --admin-accent:#60a5fa;
-            --admin-primary:#60a5fa;
-            --admin-primary-hover:#93c5fd;
+            --admin-accent:#38bdf8;
+            --admin-kpi-green:#34d399;
+            --admin-kpi-amber:#fbbf24;
+            --admin-kpi-red:#f87171;
+            --admin-kpi-blue:#38bdf8;
+            --kpi-tint:16%;
+            --kpi-border:54%;
+            --admin-accent-soft:rgba(56, 189, 248, 0.13);
+            --admin-accent-tint:rgba(56, 189, 248, 0.055);
+            --admin-accent-border:rgba(56, 189, 248, 0.38);
+            --admin-shadow:0 4px 14px rgba(0, 0, 0, 0.24);
+            --admin-primary:#38bdf8;
+            --admin-primary-hover:#7dd3fc;
             --admin-primary-ink:#0b1220;
             --admin-surface:#202124;
             --admin-border:#3c414a;
@@ -328,9 +377,14 @@ def main() -> None:
             line-height:1.2;
         }
         .st-key-admin_workspace [data-testid="stMetric"] {
-            background:var(--admin-surface);
+            background:linear-gradient(180deg, var(--admin-accent-tint) 0%, var(--admin-surface) 48%);
             border-color:var(--admin-border);
             border-radius:.75rem;
+            box-shadow:var(--admin-shadow);
+            transition:border-color .18s ease, box-shadow .18s ease;
+        }
+        .st-key-admin_workspace [data-testid="stMetric"]:hover {
+            border-color:var(--admin-accent-border);
         }
         .st-key-admin_workspace [data-testid="stMetricLabel"] {
             color:var(--admin-muted); font-weight:600;
@@ -341,17 +395,123 @@ def main() -> None:
             font-weight:700;
             font-variant-numeric:tabular-nums;
         }
+        [class*="st-key-admin_kpi_tone_green_"] {--admin-accent:var(--admin-kpi-green)}
+        [class*="st-key-admin_kpi_tone_amber_"] {--admin-accent:var(--admin-kpi-amber)}
+        [class*="st-key-admin_kpi_tone_red_"] {--admin-accent:var(--admin-kpi-red)}
+        [class*="st-key-admin_kpi_tone_blue_"] {--admin-accent:var(--admin-kpi-blue)}
+        [class*="st-key-admin_kpi_tone_"] {
+            position:relative;
+            --admin-accent-tint:color-mix(in srgb, var(--admin-accent) var(--kpi-tint), transparent);
+            --admin-accent-border:color-mix(in srgb, var(--admin-accent) var(--kpi-border), transparent);
+        }
+        [class*="st-key-admin_kpi_tone_"] [class*="st-key-admin_kpi_action_"] {
+            position:absolute;
+            inset:0;
+            z-index:2;
+            opacity:0;
+        }
+        [class*="st-key-admin_kpi_action_"] button {
+            position:absolute;
+            inset:0;
+            width:100%;
+            height:100%;
+            cursor:pointer;
+        }
+        .st-key-admin_workspace [class*="st-key-admin_kpi_tone_"] [data-testid="stMetric"] {
+            border-color:var(--admin-accent-border);
+        }
+        [class*="st-key-admin_kpi_tone_"]:has(button:focus-visible) [data-testid="stMetric"] {
+            outline:2px solid var(--admin-accent);
+            outline-offset:2px;
+        }
         .st-key-admin_page_header {
-            padding-block:.25rem .85rem;
+            padding:.35rem 0 .9rem .95rem;
+            border-left:4px solid var(--admin-accent);
             border-bottom:1px solid var(--admin-border);
+            border-radius:2px 0 0 2px;
+            background:linear-gradient(90deg, var(--admin-accent-soft) 0%, transparent 55%);
         }
         .st-key-admin_page_header [data-testid="stCaptionContainer"] p {color:var(--admin-muted)}
-        .st-key-admin_workspace :is(.st-key-admin_health, [class*="st-key-admin_panel_"]) {
-            background:var(--admin-surface); border-color:var(--admin-border); border-radius:.75rem;
+        .st-key-admin_workspace :is(.st-key-admin_health, [class*="st-key-admin_panel_"], .st-key-admin_live_inspector) {
+            background:var(--admin-surface);
+            border-color:var(--admin-border);
+            border-radius:.75rem;
+            box-shadow:var(--admin-shadow);
+        }
+        .st-key-admin_workspace [data-testid="stBaseButton-secondary"]:enabled:hover {
+            border-color:var(--admin-accent-border);
+            background:var(--admin-accent-soft);
+            color:var(--admin-accent);
+        }
+        .st-key-admin_workspace [data-testid="stTabs"] button[aria-selected="true"] {
+            color:var(--admin-accent) !important;
+            border-bottom-color:var(--admin-accent) !important;
+        }
+        .st-key-admin_workspace [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
+            background-color:var(--admin-accent) !important;
+        }
+        .st-key-admin_workspace [data-testid="stSegmentedControl"] button[aria-pressed="true"],
+        .st-key-admin_workspace [data-testid="stPills"] button[aria-pressed="true"] {
+            border-color:var(--admin-accent) !important;
+            background:var(--admin-accent-soft) !important;
+            color:var(--admin-accent) !important;
+        }
+        .st-key-admin_workspace :is(input, textarea, [data-baseweb="select"] > div):focus-within {
+            border-color:var(--admin-accent) !important;
+            box-shadow:0 0 0 1px var(--admin-accent-border) !important;
         }
         .st-key-admin_health {margin-top:.15rem}
         .st-key-admin_health [data-testid="stCaptionContainer"] p {color:var(--admin-muted)}
-        .st-key-admin_panel_audit [data-testid="stText"] span {white-space:pre-wrap; overflow-wrap:anywhere}
+        :is(.st-key-admin_panel_attention, .st-key-admin_panel_audit) {
+            container-type:inline-size;
+        }
+        :is(.st-key-admin_attention_heading, .st-key-admin_audit_heading) {
+            display:grid;
+            grid-template-columns:minmax(0, 1fr) auto;
+            align-items:center;
+            min-height:2.5rem;
+            column-gap:.5rem;
+        }
+        :is(.st-key-admin_attention_heading, .st-key-admin_audit_heading) h3 {
+            font-size:clamp(1rem, 5.5cqi, 1.75rem);
+        }
+        .st-key-admin_audit_scroll {
+            position:relative;
+            min-height:max-content;
+            overflow-y:auto;
+            padding-bottom:2px;
+        }
+        /* The first three cards size the viewport. Older cards extend its scroll area. */
+        .st-key-admin_audit_scroll > :has(> .st-key-admin_audit_more) {
+            position:absolute;
+            inset:calc(100% + .5rem) 0 auto;
+        }
+        .st-key-admin_audit_scroll [class*="st-key-admin_audit_card_"] {
+            padding:.5rem .75rem;
+            border-color:var(--admin-border);
+        }
+        .st-key-admin_audit_scroll [class*="st-key-admin_audit_entry_heading_"] {
+            display:grid;
+            grid-template-columns:minmax(0, 1fr) auto;
+            align-items:start;
+        }
+        .st-key-admin_audit_scroll [data-testid="stText"] {
+            font-size:.88rem;
+            line-height:1.3;
+        }
+        .st-key-admin_audit_scroll [data-testid="stText"] span {
+            white-space:pre-wrap;
+            overflow-wrap:anywhere;
+        }
+        .st-key-admin_audit_scroll [data-testid="stCaptionContainer"] {
+            opacity:1;
+        }
+        .st-key-admin_audit_scroll [data-testid="stCaptionContainer"] p {
+            color:var(--admin-muted);
+            white-space:nowrap;
+            text-align:right;
+            margin:0;
+        }
         :is(.st-key-admin_accounts_view, .st-key-admin_history) [data-testid="stDataFrame"] {
             outline:1px solid var(--admin-border); outline-offset:-1px; border-radius:.65rem;
         }
