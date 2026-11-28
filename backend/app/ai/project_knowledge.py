@@ -56,7 +56,7 @@ CARDS = [
     dict(id='roadmap',title='Kế hoạch, kiểm thử và giới hạn nghiệm thu',
          keywords='kế hoạch đợt giai đoạn phase hoàn thiện đồ án seminar báo cáo demo kiểm thử test thiếu sót hạn chế nghiệm thu phát triển',
          summary='Kế hoạch tách các đợt hoàn thiện, đợt 5 dành cho Agent, đợt 6 nghiệm thu/cập nhật báo cáo. Có test offline cô lập dữ liệu, chặn truy cập thông tin xác thực và yêu cầu mạng ra ngoài. AppTest và kiểm tra Chromium được thực hiện riêng. Kết quả fixture không chứng minh nghiệm thu mọi hội thoại hay mọi nguồn thật. Không tự tuyên bố tất cả đợt đã hoàn tất hoặc mọi bộ dữ liệu đã lưu đều đã được kiểm chứng. Đọc kế hoạch và báo cáo nghiệm thu hiện hành trước khi chốt phạm vi còn thiếu; không dùng số lượng test ghi trong tài liệu cũ như số lần chạy mới.',
-         references=[('docs/KE_HOACH_HOAN_THIEN_DO_AN.md','## 9'),('docs/DOT_5_AGENT_VA_CHAT.md','## Kiểm tra')]),
+         references=[('README.md','## 4. Hướng dẫn sử dụng')]),
 ]
 
 
