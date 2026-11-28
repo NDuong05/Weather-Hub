@@ -56,7 +56,7 @@ CARDS = [
     dict(id='roadmap',title='Kế hoạch, kiểm thử và giới hạn nghiệm thu',
          keywords='kế hoạch đợt giai đoạn phase hoàn thiện đồ án seminar báo cáo demo kiểm thử test thiếu sót hạn chế nghiệm thu phát triển',
          summary='Kế hoạch tách các đợt hoàn thiện, đợt 5 dành cho Agent, đợt 6 nghiệm thu/cập nhật báo cáo. Có test offline cô lập dữ liệu, chặn truy cập thông tin xác thực và yêu cầu mạng ra ngoài. AppTest và kiểm tra Chromium được thực hiện riêng. Kết quả fixture không chứng minh nghiệm thu mọi hội thoại hay mọi nguồn thật. Không tự tuyên bố tất cả đợt đã hoàn tất hoặc mọi bộ dữ liệu đã lưu đều đã được kiểm chứng. Đọc kế hoạch và báo cáo nghiệm thu hiện hành trước khi chốt phạm vi còn thiếu; không dùng số lượng test ghi trong tài liệu cũ như số lần chạy mới.',
-         references=[('docs/KE_HOACH_HOAN_THIEN_DO_AN.md','## 9'),('docs/DOT_5_AGENT_VA_CHAT.md','## Kiểm tra')]),
+         references=[('README.md','## 4. Hướng dẫn sử dụng')]),
 ]
 
 
@@ -85,10 +85,12 @@ def _source(path,anchor):
     return dict(path=path,line=index+1,excerpt='\n'.join(lines[index:index+20])[:1500])
 
 
-def search_project_knowledge(query,limit=2):
+def search_project_knowledge(query, limit=2, *, cards=None):
     tokens=set(re.findall(r'[a-z0-9_]+',normalize(query))) - {'la','gi','cua','du','an','nay','the','nao','toi','ban','cho','va','ve','tai','sao'}
     ranked=[]
-    for card in CARDS:
+    for card in CARDS if cards is None else cards:
+        if not card.get('is_active', True):
+            continue
         words=set(re.findall(r'[a-z0-9_]+',normalize(card['keywords']+' '+card['title'])))
         score=len(tokens & words)
         if score:
@@ -96,7 +98,10 @@ def search_project_knowledge(query,limit=2):
     ranked.sort(key=lambda pair:pair[0],reverse=True)
     entries=[]
     for _,card in ranked[:limit]:
-        sources=[s for path,anchor in card['references'] if (s:=_source(path,anchor))]
+        references = card.get('references') or []
+        sources = [source for path, anchor in references if (source := _source(path, anchor))]
+        if not sources and (not references or card.get('customized')):
+            sources = [dict(path=f"Kiến thức quản trị · {card['title']}", line=0, excerpt=card['summary'][:1500])]
         if sources:
             entries.append(dict(id=card['id'],title=card['title'],summary=card['summary'],sources=sources))
     return dict(status='ok' if entries else 'no_data',data=entries,

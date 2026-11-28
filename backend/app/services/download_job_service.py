@@ -1,6 +1,7 @@
 from uuid import uuid4
 from threading import RLock
 from collections.abc import Callable
+from contextlib import nullcontext
 from time import monotonic
 
 from backend.app.domain.schemas import (
@@ -22,7 +23,8 @@ from backend.app.providers.base import ClimateDataProvider
 from backend.app.storage.job_repository import JobRepository
 from backend.app.domain.quality import QualityCollector, current_quality
 from backend.app.storage.collection_repository import CollectionRepository, current_collection, recover_abandoned
-from backend.app.domain.cancellation import current_cancellation, check_cancelled
+from backend.app.domain.cancellation import JobCancelled, current_cancellation, check_cancelled
+from backend.app.services.live_refresh_service import collection_lock
 
 
 # One collection executes at a time in this process; this is not a distributed queue.
@@ -41,16 +43,18 @@ class JobPersistenceError(Exception):
 class DownloadJobService:
     def __init__(self, provider: ClimateDataProvider, repository: JobRepository, *,
                  provider_resolver: Callable[[DataSource], ClimateDataProvider] | None = None,
-                 settings: Settings | None = None) -> None:
+                 settings: Settings | None = None, user_id: int | None = None) -> None:
         self._provider = provider
         self._repository = repository
         self._provider_resolver = provider_resolver
         self._settings = settings
+        self._user_id = user_id
         self.collections = CollectionRepository(settings.climate_data_db_path) if settings else None
         if self.collections:
             recover_abandoned(self.collections, self._repository)
 
     def create_job(self, request: DownloadRequest) -> DownloadCreateResponse:
+        existing_target = None
         if self._settings is not None:
             source = request.source or configured_source(self._settings)
             if configured_source(self._settings) == "open_meteo" and source in {"land", "era5"}:
@@ -70,8 +74,20 @@ class DownloadJobService:
             variables = (sorted({spec.cds_name for name, spec in ERA5_VARIABLES.items()
                                  if name not in DERIVED_WIND_UNITS}) if source in {"land", "open_meteo"} or (source == "era5" and request.all_variables) else
                          list(WIND_COMPONENTS) if variable in DERIVED_WIND_UNITS else [variable])
+            dataset = source_dataset(source, self._settings)
+            if self.collections and source == 'open_meteo' and request.location:
+                existing_target = self.collections.find_open_meteo_target(dataset, request.location)
+                if existing_target is None:
+                    grid = self.collections.resolve_open_meteo_grid(dataset, variable, request.location)
+                    cache = getattr(self._provider, '_shared_cache', None)
+                    if grid is None and cache is not None:
+                        mapped = cache.lookup_grid(dataset, request.location)
+                        if mapped is not None:
+                            grid = (mapped.latitude, mapped.longitude)
+                    if grid is not None:
+                        existing_target = self.collections.find_open_meteo_target(dataset, None, grid=grid)
             job = self._repository.create(
-                job_id=str(uuid4()), request=request, dataset=source_dataset(source, self._settings),
+                job_id=str(uuid4()), request=request, dataset=dataset,
                 retrieval_variables=variables,
             )
         else:
@@ -79,24 +95,30 @@ class DownloadJobService:
                 raise ValueError("Source-aware collection requires configured provider resolution.")
             job = self._repository.create(job_id=str(uuid4()), request=request)
         if self.collections:
-            self.collections.create(job, request, variable)
+            self.collections.create(job, request, variable, staging_target_id=existing_target)
         return DownloadCreateResponse(job_id=job.job_id, status=job.status,
-                                      collection_id=job.job_id if self.collections else None)
+                                      collection_id=(existing_target or job.job_id) if self.collections else None,
+                                      merged=bool(existing_target))
 
     def get_job(self, job_id: str) -> DownloadJob:
         job = self._repository.get(job_id)
         if job is None:
             raise JobNotFoundError(f"Download job '{job_id}' was not found.")
-        entry = self.collections.get(job_id) if self.collections else None
+        entry = None
+        if self.collections:
+            target_cid = job.collection_id or job_id
+            entry = self.collections.get(target_cid)
+            if entry is None and target_cid != job_id:
+                entry = self.collections.get(job_id)
         if entry:
-            job.collection_id = job_id
             metadata = entry['metadata']
             job = DownloadJob.model_validate({
                 **job.model_dump(),
+                'collection_id': entry['id'],
                 'collection_name': metadata.get('name'),
-                'place_name': metadata.get('place_name'),
-                'requested_start': metadata.get('requested_start'),
-                'requested_end': metadata.get('requested_end'),
+                'place_name': job.place_name if job.place_name is not None else metadata.get('place_name'),
+                'requested_start': job.requested_start or metadata.get('requested_start'),
+                'requested_end': job.requested_end or metadata.get('requested_end'),
             })
         return job
 
@@ -171,8 +193,9 @@ class DownloadJobService:
         except Exception as exc:
             raise JobPersistenceError("Download job could not be marked running.") from exc
 
-        snapshot_token = current_collection.set((job_id, job.dataset) if job.collection_id else None)
-        if job.collection_id:
+        has_snapshot = self.collections is not None and job.collection_id is not None
+        snapshot_token = current_collection.set((job_id, job.dataset) if has_snapshot else None)
+        if has_snapshot:
             self.collections.running(job_id)
         try:
             if self._provider_resolver is not None:
@@ -207,12 +230,12 @@ class DownloadJobService:
                         raise ValueError("Provider returned a different dataset than the recorded collection source.")
                     if artifact is None or variable == job.variable:
                         artifact = downloaded
-                    if job.collection_id:
+                    if has_snapshot:
                         self.collections.artifact(job_id, downloaded.file_path)
                 if collector is not None and (collector.report.rows_read or collector.report.issue_count) and not collector.report.imported_values:
                     raise ValueError("No valid observations were imported; original files were preserved.")
-                if job.collection_id:
-                    summary = self._finish_collection(job_id, collector)
+                if has_snapshot:
+                    summary = self._finish_collection(job_id, collector, publish=job.source != 'open_meteo')
                     if bundle and any(not summary['counts_by_variable'].get(v) for v in variables):
                         raise ValueError('ERA5 collection is missing one or more requested variables.')
                     if summary['available_count'] == 0:
@@ -234,27 +257,45 @@ class DownloadJobService:
             if self.get_job(job_id).status in {'cancelling', 'cancelled'}:
                 self._finish_cancelled(job_id)
                 return
-            if job.collection_id:
+            if has_snapshot:
                 self._finish_collection(job_id, None, error=self._safe_error(exc))
             self._mark_failed_or_raise(job_id=job_id, error=self._safe_error(exc))
             return
         finally:
             current_collection.reset(snapshot_token)
 
-        if job.collection_id:
+        if has_snapshot and job.source != 'open_meteo':
             self._finish_collection(job_id, None)
 
         try:
+            if has_snapshot and job.source == 'open_meteo':
+                entry = self.collections.get(job_id)
+                grid = next(iter(entry['grids']), None)
+                target = self.collections.find_open_meteo_target(
+                    job.dataset, job.location, exclude_id=job_id,
+                    grid=(grid['latitude'], grid['longitude']) if grid else None,
+                )
+                with collection_lock(self._user_id, target) if target else nullcontext():
+                    self._finish_collection(job_id, None, completion=(self._repository, artifact))
+                return
             self._repository.mark_completed(job_id=job_id, artifact=artifact)
             if self.get_job(job_id).status in {'cancelling','cancelled'}:
                 self._finish_cancelled(job_id)
+        except JobCancelled:
+            self._finish_cancelled(job_id)
         except Exception as exc:
+            if has_snapshot and job.source == 'open_meteo':
+                stored = self._repository.get(job_id)
+                if stored and stored.status in {'cancelling', 'cancelled'}:
+                    self._finish_cancelled(job_id)
+                    return
+                self._finish_collection(job_id, None, error=self._safe_error(exc))
             self._mark_failed_or_raise(
                 job_id=job_id,
                 error=f"Download job could not persist completion metadata: {self._safe_error(exc)}",
             )
 
-    def _finish_collection(self, job_id, collector, error=None):
+    def _finish_collection(self, job_id, collector, error=None, *, publish=True, completion=None):
         if collector:
             self._repository.save_quality(job_id, collector.finish(failed=bool(error)))
         job = self._repository.get(job_id)
@@ -265,11 +306,12 @@ class DownloadJobService:
             if len(issues) >= page['total']:
                 break
             offset = len(issues)
-        summary = self.collections.finish(job_id, issues, job.quality.model_dump(mode='json') if job.quality else None, error)
-        if job.quality and summary and job.quality.imported_values != summary['imported_values']:
+        summary = self.collections.finish(job_id, issues, job.quality.model_dump(mode='json') if job.quality else None,
+                                          error, publish=publish, completion=completion)
+        if not completion and job.quality and summary and job.quality.imported_values != summary['imported_values']:
             job.quality.imported_values = summary['imported_values']
             self._repository.save_quality(job_id, job.quality)
-            summary = self.collections.finish(job_id, issues, job.quality.model_dump(mode='json'), error)
+            summary = self.collections.finish(job_id, issues, job.quality.model_dump(mode='json'), error, publish=publish)
         return summary
 
     def _safe_error(self, exc: Exception) -> str:

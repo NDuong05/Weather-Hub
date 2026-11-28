@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from frontend.api_client import DEFAULT_TIMEOUT_SECONDS, DashboardApiClient, DashboardApiError
-from frontend.notifications import notify_error, notify_warning, notify_success
+from frontend.notifications import notify_error, notify_success
 from frontend.live_updates import (
     completion_events, follow_window, latest_synced_date, matching_states, revision_key,
 )
@@ -19,7 +19,6 @@ from frontend.components.charts import (
     timeseries_figure,
     timeseries_frame,
 )
-from frontend.components.controls import render_filter_controls
 
 
 def build_client() -> DashboardApiClient:

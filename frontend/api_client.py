@@ -15,6 +15,14 @@ DEFAULT_TIMEOUT_SECONDS = 180.0
 _sessions = local()
 
 
+class AdminCollectionHistory(list[dict[str, Any]]):
+    """Display rows with cleanup availability from the full history."""
+
+    def __init__(self, rows: list[dict[str, Any]], cleanup_available: bool | None):
+        super().__init__(rows)
+        self.cleanup_available = cleanup_available
+
+
 class _PooledSession(requests.Session):
     def request(self, *args, **kwargs):
         try:
@@ -76,9 +84,107 @@ class DashboardApiClient:
     def admin_overview(self) -> dict[str, Any]:
         return self._get("/api/v1/auth/admin/overview")
 
+    def admin_get_era_control(self) -> dict[str, Any]:
+        return self._get("/api/v1/auth/admin/era-control")
+
+    def admin_update_era_control(
+        self, enabled: bool, hourly_limit: int, *, provider_preset: str | None = None,
+        base_url: str | None = None, model: str | None = None, reasoning_effort: str | None = None,
+        api_key_override: str | None = None, clear_api_key: bool = False, allow_db_tools: bool | None = None,
+        allow_ui_actions: bool | None = None, admin_note: str | None = None,
+        max_output_tokens: int | None = None, timeout_seconds: int | None = None,
+        system_prompt_override: str | None = None, guides_override: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        optional = {
+            "provider_preset": provider_preset, "base_url": base_url, "model": model,
+            "reasoning_effort": reasoning_effort, "api_key_override": api_key_override,
+            "max_output_tokens": max_output_tokens, "timeout_seconds": timeout_seconds,
+            "clear_api_key": True if clear_api_key else None, "allow_db_tools": allow_db_tools,
+            "allow_ui_actions": allow_ui_actions, "admin_note": admin_note,
+            "system_prompt_override": system_prompt_override, "guides_override": guides_override,
+        }
+        return self._write("put", "/api/v1/auth/admin/era-control", {
+            "enabled": enabled, "hourly_limit": hourly_limit,
+            **{name: value for name, value in optional.items() if value is not None},
+        })
+
+    def admin_test_era_connection(self, **payload: Any) -> dict[str, Any]:
+        return self._post("/api/v1/auth/admin/era-control/test", {k: v for k, v in payload.items() if v is not None})
+
+    def admin_list_era_knowledge(self) -> list[dict[str, Any]]:
+        return self._get("/api/v1/auth/admin/era-knowledge")["cards"]
+
+    def admin_create_era_knowledge(
+        self, *, title: str, keywords: str, summary: str, is_active: bool = True,
+    ) -> dict[str, Any]:
+        return self._post("/api/v1/auth/admin/era-knowledge", {
+            "title": title, "keywords": keywords, "summary": summary, "is_active": is_active,
+        })
+
+    def admin_update_era_knowledge(
+        self, card_id: str, *, title: str, keywords: str, summary: str, is_active: bool = True,
+    ) -> dict[str, Any]:
+        return self._write("put", f"/api/v1/auth/admin/era-knowledge/{card_id}", {
+            "title": title, "keywords": keywords, "summary": summary, "is_active": is_active,
+        })
+
+    def admin_delete_era_knowledge(self, card_id: str) -> dict[str, Any]:
+        return self._delete(f"/api/v1/auth/admin/era-knowledge/{card_id}")
+
+    def get_system_announcement(self) -> dict[str, Any]:
+        try:
+            return self._read("/api/v1/system/announcement", timeout=min(self.timeout_seconds, 2.0))
+        except DashboardApiError:
+            return {"enabled": False}
+
+    def admin_update_announcement(self, enabled: bool, level: str, message: str) -> dict[str, Any]:
+        return self._write("put", "/api/v1/auth/admin/announcement", {
+            "enabled": enabled, "level": level, "message": message,
+        })
+
+    def list_system_notifications(self) -> dict[str, Any]:
+        return self._read(
+            "/api/v1/system/notifications", timeout=min(self.timeout_seconds, 2.0), headers=self._auth_headers(),
+        )
+
+    def mark_notifications_read(self, notification_ids: list[int] | None = None) -> dict[str, Any]:
+        return self._post("/api/v1/system/notifications/read", {"notification_ids": notification_ids})
+
+    def admin_list_notifications(self) -> list[dict[str, Any]]:
+        return self._get("/api/v1/auth/admin/notifications")["notifications"]
+
+    def admin_create_notification(
+        self, *, title: str, message: str, level: str = "info", category: str = "announcement", pinned: bool = False,
+    ) -> dict[str, Any]:
+        return self._post("/api/v1/auth/admin/notifications", {
+            "title": title, "message": message, "level": level, "category": category, "pinned": pinned,
+        })
+
+    def admin_update_notification(
+        self, notification_id: int, *, is_active: bool | None = None, pinned: bool | None = None,
+    ) -> dict[str, Any]:
+        changes = {key: value for key, value in {"is_active": is_active, "pinned": pinned}.items() if value is not None}
+        return self._patch(f"/api/v1/auth/admin/notifications/{notification_id}", changes)
+
+    def admin_delete_notification(self, notification_id: int) -> dict[str, Any]:
+        return self._delete(f"/api/v1/auth/admin/notifications/{notification_id}")
+
+    def admin_prune_shared_cache(self) -> dict[str, Any]:
+        return self._post("/api/v1/auth/admin/shared-cache/prune", {})
+
+    def admin_clear_shared_cache(self) -> dict[str, Any]:
+        return self._delete("/api/v1/auth/admin/shared-cache")
+
+    def admin_ping_services(self) -> dict[str, Any]:
+        return self._post("/api/v1/auth/admin/health/ping", {})
+
     def admin_collection_history(self, user_id: int | None = None) -> list[dict[str, Any]]:
         params = {"user_id": user_id} if user_id is not None else None
-        return self._get("/api/v1/auth/admin/collection-history", params=params)["history"]
+        result = self._get("/api/v1/auth/admin/collection-history", params=params)
+        return AdminCollectionHistory(result["history"], result.get("cleanup_available"))
+
+    def admin_cleanup_failed_collections(self) -> dict[str, Any]:
+        return self._delete("/api/v1/auth/admin/collections/cleanup-failed")
 
     def admin_live_schedules(self) -> list[dict[str, Any]]:
         return self._get("/api/v1/auth/admin/live-schedules")["schedules"]
@@ -101,6 +207,12 @@ class DashboardApiClient:
 
     def admin_disable_all_live_schedules(self, user_id: int | None = None) -> dict[str, Any]:
         path = "/api/v1/auth/admin/live-schedules/disable-all"
+        if user_id is not None:
+            path += f"?user_id={user_id}"
+        return self._post(path, {})
+
+    def admin_enable_all_live_schedules(self, user_id: int | None = None) -> dict[str, Any]:
+        path = "/api/v1/auth/admin/live-schedules/enable-all"
         if user_id is not None:
             path += f"?user_id={user_id}"
         return self._post(path, {})
@@ -253,9 +365,14 @@ class DashboardApiClient:
                 raise DashboardApiError("Hãy chọn nguồn dữ liệu cho truy vấn database.")
             path = path.replace("/api/v1/climate/", "/api/v1/stored/climate/", 1)
             params = {**(params or {}), "source": self.source}
+        return self._read(path, params=params, timeout=self.timeout_seconds, headers=self._auth_headers())
+
+    def _read(
+        self, path: str, *, timeout: float, params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         try:
-            request_options = {"params": params, "timeout": self.timeout_seconds}
-            headers = self._auth_headers()
+            request_options = {"params": params, "timeout": timeout}
             if headers is not None:
                 request_options["headers"] = headers
             response = self._session().get(self._url(path), **request_options)

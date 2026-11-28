@@ -110,7 +110,53 @@ render_ai_chat(DashboardApiClient())
     app.button(key='ai_chat_toggle').click().run()
     assert app.session_state['ai_chat_unread'] is False
     assert any(x.value=='Kết quả đã kiểm tra' for x in app.text)
+    assert 'ai_chat_stream_id' not in app.session_state
     assert len(submitted)==1 and not app.chat_input[0].disabled
+    assert not app.exception
+
+
+def test_new_reply_renders_exact_markdown_without_waiting_in_apptest(monkeypatch):
+    import frontend.ai_chat as chat
+
+    answer = '**Kết quả**\n\n- Ngày đầu\n- Ngày cuối\n\n| Biến | Giá trị |\n| --- | --- |\n| Mưa | `4 mm` |'
+    future = Future()
+    future.set_result(dict(answer=answer, evidence=[], answer_kind='data'))
+
+    def unexpected_stream(*args):
+        pytest.fail('AppTest should render the final Markdown directly')
+
+    monkeypatch.setattr(chat.st, 'write_stream', unexpected_stream)
+    app = AppTest.from_string('''
+from frontend.ai_chat import render_ai_chat
+from frontend.api_client import DashboardApiClient
+render_ai_chat(DashboardApiClient())
+''').run()
+    app.button(key='ai_chat_toggle').click().run()
+    app.session_state['ai_chat_pending'] = (future, 0)
+    app.run()
+    assert not app.exception
+    assert [element.value for element in app.markdown if element.value == answer] == [answer]
+    assert 'ai_chat_stream_id' not in app.session_state and 'ai_chat_pending' not in app.session_state
+    app.button(key='ai_chat_expand').click().run()
+    assert not app.exception
+    assert [element.value for element in app.markdown if element.value == answer] == [answer]
+
+
+def test_empty_chat_uses_three_context_chips_instead_of_starter_cards():
+    app = AppTest.from_string('''
+from frontend.ai_chat import render_ai_chat
+from frontend.api_client import DashboardApiClient
+render_ai_chat(DashboardApiClient())
+''').run()
+    app.button(key='ai_chat_toggle').click().run()
+    assert sum(button.key.startswith('ai_suggestion_') for button in app.button if button.key) == 3
+    app.session_state['ai_chat_selected'] = 'fixture-selection'
+    app.session_state['ai_chat_selected_name'] = 'Đà Nẵng'
+    app.run()
+    keys = [button.key for button in app.button if button.key]
+    assert 'ai_chat_unselect' in keys
+    assert sum(key.startswith('era_selected_prompt_') for key in keys) == 3
+    assert not any(key.startswith('ai_suggestion_') for key in keys)
     assert not app.exception
 
 

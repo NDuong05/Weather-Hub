@@ -20,8 +20,14 @@ _OPEN_METEO_CACHE_LOCK = Lock()
 
 
 @lru_cache
-def _get_shared_open_meteo_cache(db_path: Path) -> SharedOpenMeteoCache:
+def _build_shared_open_meteo_cache(db_path: Path) -> SharedOpenMeteoCache:
     return SharedOpenMeteoCache(db_path)
+
+
+def _get_shared_open_meteo_cache(db_path: Path) -> SharedOpenMeteoCache:
+    # lru_cache can otherwise initialize two instances on concurrent misses.
+    with _OPEN_METEO_CACHE_LOCK:
+        return _build_shared_open_meteo_cache(db_path)
 
 
 def _build_provider_for_source(
@@ -33,9 +39,7 @@ def _build_provider_for_source(
     if source == "land":
         return ERA5LandTimeseriesProvider(settings=settings, repository=repository)
     if source == "open_meteo":
-        # lru_cache can otherwise run its initializer more than once on a concurrent miss.
-        with _OPEN_METEO_CACHE_LOCK:
-            shared_cache = _get_shared_open_meteo_cache(base_settings.data_dir / "cache" / "shared_open_meteo.sqlite3")
+        shared_cache = _get_shared_open_meteo_cache(base_settings.data_dir / "cache" / "shared_open_meteo.sqlite3")
         return OpenMeteoProvider(settings, repository, shared_cache=shared_cache, singleflight=_OPEN_METEO_SINGLEFLIGHT)
     if source == "mock":
         return MockClimateProvider(data_dir=settings.data_dir, repository=repository)

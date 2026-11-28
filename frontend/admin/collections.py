@@ -8,7 +8,7 @@ from frontend.api_client import DashboardApiClient, DashboardApiError
 from frontend.components.charts import variable_label
 from frontend.dashboard import _translate_status
 
-from .shell import format_vn_time, render_page_header, vietnam_datetime
+from .shell import format_vn_time, render_kpi, render_page_header, vietnam_datetime
 
 
 ALL_USERS = "Tất cả người dùng"
@@ -150,6 +150,25 @@ def _confirm_delete_collection(api: DashboardApiClient, job: dict) -> None:
             st.rerun()
 
 
+@st.dialog("Xác nhận dọn tác vụ lỗi / hủy")
+def _confirm_cleanup_failed_collections(api: DashboardApiClient) -> None:
+    st.warning(
+        "Xóa vĩnh viễn các tác vụ thất bại, đã hủy hoặc gián đoạn trên toàn hệ thống, "
+        "cùng bộ dữ liệu và lịch Live liên quan."
+    )
+    with st.container(horizontal=True, gap="small"):
+        if st.button("Xác nhận dọn tác vụ", key="admin_cleanup_failed_confirm", type="primary"):
+            try:
+                result = api.admin_cleanup_failed_collections()
+            except DashboardApiError as exc:
+                st.error(str(exc))
+            else:
+                st.toast(f"Đã dọn {result['deleted']:,} tác vụ lỗi / hủy.", icon=":material/check_circle:")
+                st.rerun()
+        if st.button("Hủy", key="admin_cleanup_failed_cancel"):
+            st.rerun()
+
+
 def _render_collection_inspector(api: DashboardApiClient, job: dict) -> None:
     with st.container(border=True, key="admin_collection_inspector"):
         title = job.get("place_name") or "Chưa ghi nhận địa điểm"
@@ -220,9 +239,25 @@ def _render_collections(api: DashboardApiClient) -> None:
         st.error(str(exc))
         return
 
+    cleanup_available = getattr(history, "cleanup_available", None)
+    if cleanup_available is None:
+        cleanup_available = any(
+            {job.get("status"), job.get("collection_status")} & {"failed", "cancelled", "interrupted"}
+            and not {job.get("status"), job.get("collection_status")} & {"queued", "running", "cancelling"}
+            for job in history
+        )
+
+    def render_cleanup_action():
+        if st.button(
+            "Dọn tác vụ lỗi / hủy", key="admin_cleanup_failed", icon=":material/cleaning_services:",
+            disabled=not cleanup_available,
+        ):
+            _confirm_cleanup_failed_collections(api)
+
     render_page_header(
         "Quản lý thu thập",
         "Giám sát tác vụ thu thập, độ phủ dữ liệu và chất lượng kho khí tượng (UTC+7).",
+        action_render=render_cleanup_action,
     )
 
     total = len(history)
@@ -237,33 +272,45 @@ def _render_collections(api: DashboardApiClient) -> None:
     avg_cov = sum(coverages) / len(coverages) if coverages else None
     success_rate = (completed / total * 100.0) if total else 0.0
 
-    kpis = st.columns(4, gap="small")
-    kpis[0].metric(
-        "Tổng tác vụ", f"{total:,}",
-        delta=f"{running} đang chạy" if running else "Không có tác vụ treo",
-        delta_color="normal" if running else "off",
-        border=True, height="stretch",
-    )
-    kpis[1].metric(
-        "Tỷ lệ hoàn tất", f"{success_rate:.1f}%",
-        delta=f"{completed:,}/{total:,} tác vụ",
-        delta_color="off",
-        border=True, height="stretch",
-    )
-    kpis[2].metric(
-        "Thất bại / Gián đoạn", f"{failed:,}",
-        delta="Cần kiểm tra" if failed else "Ổn định",
-        delta_color="inverse" if failed else "off",
-        border=True, height="stretch",
-    )
-    kpis[3].metric(
-        "Tổng điểm quan trắc", f"{total_imported:,}",
-        delta=f"Độ phủ TB {avg_cov:.1f}%" if avg_cov is not None else "Chưa có dữ liệu",
-        delta_color="off",
-        border=True, height="stretch",
-    )
+    total_card, success_card, failed_card, points_card = st.columns(4, gap="small")
+    with total_card:
+        render_kpi(
+            "collections_total", "blue", "Tổng tác vụ", f"{total:,}",
+            filters={"admin_history_status": ALL_STATUSES},
+            delta=f"{running} đang chạy" if running else "Không có tác vụ treo",
+            delta_color="normal" if running else "off",
+        )
+    with success_card:
+        render_kpi(
+            "collections_completed", "green", "Tỷ lệ hoàn tất", f"{success_rate:.1f}%",
+            filters={"admin_history_status": "Hoàn tất"},
+            delta=f"{completed:,}/{total:,} tác vụ",
+            delta_color="off",
+        )
+    with failed_card:
+        render_kpi(
+            "collections_failed", "red", "Thất bại / Gián đoạn", f"{failed:,}",
+            filters={"admin_history_status": "Thất bại"},
+            delta="Cần kiểm tra" if failed else "Ổn định",
+            delta_color="inverse" if failed else "off",
+        )
+    with points_card:
+        render_kpi(
+            "collections_points", "blue", "Tổng điểm quan trắc", f"{total_imported:,}",
+            delta=f"Độ phủ TB {avg_cov:.1f}%" if avg_cov is not None else "Chưa có dữ liệu",
+            delta_color="off",
+        )
 
-    _render_collections_body(api, users, history)
+    with st.container(border=True, key="admin_collections_card", gap="small"):
+        st.markdown("**Danh sách tác vụ thu thập**")
+        _render_collections_body(api, users, history)
+
+    from .system import _render_shared_cache_card
+    try:
+        cache = api.admin_overview().get("shared_cache")
+    except DashboardApiError:
+        cache = None
+    _render_shared_cache_card(api, cache)
 
 
 @st.fragment
@@ -282,15 +329,12 @@ def _render_collections_body(api: DashboardApiClient, users: list[dict], history
         st.session_state["admin_history_status"] = ALL_STATUSES
 
     with st.container(key="admin_history_filter"):
-        row1_search, row1_user, row1_source, row1_time = st.columns((2, 1.2, 1, 1), gap="small")
+        row1_search, row1_user, row1_time = st.columns((2, 1.2, 1), gap="small")
         query = row1_search.text_input(
             "Tìm kiếm", placeholder="Địa điểm, tài khoản hoặc mã tác vụ", key="admin_history_search",
         ).strip().casefold()
         username = row1_user.selectbox(
             "Người dùng", (ALL_USERS, *sorted(usernames, key=str.casefold)), key="admin_history_user",
-        )
-        source_filter = row1_source.selectbox(
-            "Nguồn dữ liệu", ("Tất cả", "Open-Meteo", "ERA5", "Giả lập"), key="admin_history_source",
         )
         time_filter = row1_time.selectbox(
             "Thời gian tạo", tuple(_TIME_RANGES.keys()), key="admin_history_time",
@@ -298,7 +342,6 @@ def _render_collections_body(api: DashboardApiClient, users: list[dict], history
         status = st.segmented_control(
             "Trạng thái",
             options=status_choices,
-            default=st.session_state.get("admin_history_status", ALL_STATUSES),
             key="admin_history_status",
         ) or ALL_STATUSES
 
@@ -309,8 +352,6 @@ def _render_collections_body(api: DashboardApiClient, users: list[dict], history
     rows = []
     for job in history:
         if username != ALL_USERS and job.get("username") != username:
-            continue
-        if source_filter != "Tất cả" and _source_label(job.get("source")) != source_filter:
             continue
         if cutoff is not None:
             created = vietnam_datetime(job.get("created_at"))
@@ -343,12 +384,19 @@ def _render_collections_body(api: DashboardApiClient, users: list[dict], history
         st.info("Chưa có lịch sử thu thập phù hợp.", icon=":material/info:")
         return
 
+    def _short_place(raw: str | None) -> str:
+        if not raw:
+            return "—"
+        idx = raw.rfind(" (")
+        if idx > 0 and raw.endswith(")"):
+            return raw[:idx]
+        return raw
+
     frame = pd.DataFrame([
         {
             "Tài khoản": job.get("username") or "—",
-            "Địa điểm": job.get("place_name") or "—",
+            "Địa điểm": _short_place(job.get("place_name")),
             "Khoảng dữ liệu": _format_date_range(job.get("start_date"), job.get("end_date")),
-            "Biến & Nguồn": _variables_summary(job),
             "Độ phủ (%)": _coverage_percent(job),
             "Điểm dữ liệu": int(job.get("imported_values") or 0),
             "Trạng thái": _display_status(job),
@@ -379,8 +427,15 @@ def _render_collections_body(api: DashboardApiClient, users: list[dict], history
             key="admin_history_table",
             alt="Danh sách tác vụ thu thập",
             column_config={
-                "Độ phủ (%)": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%"),
-                "Điểm dữ liệu": st.column_config.NumberColumn(format="%d"),
+                "Tài khoản": st.column_config.TextColumn(width="small"),
+                "Địa điểm": st.column_config.TextColumn(width="medium"),
+                "Khoảng dữ liệu": st.column_config.TextColumn(width="medium"),
+                "Độ phủ (%)": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%", width="small"),
+                "Điểm dữ liệu": st.column_config.NumberColumn(format="%d", width="small"),
+                "Trạng thái": st.column_config.TextColumn(width="small"),
+                "Thời lượng": st.column_config.TextColumn(width="small"),
+                "Tạo lúc (UTC+7)": st.column_config.TextColumn(width="medium"),
+                "Live": st.column_config.TextColumn(width="small"),
             },
         )
 

@@ -33,8 +33,16 @@ def adaptive_backoff(
     return LiveRefreshPolicy(True, interval, interval > requested_interval_hours, None)
 
 
+def next_refresh_timestamp(last_refreshed_at: str | None, effective_interval_hours: int) -> float | None:
+    if last_refreshed_at is None:
+        return None
+    last = datetime.fromisoformat(last_refreshed_at)
+    floored_hour = (int(last.timestamp()) // 3600) * 3600
+    return float(floored_hour + effective_interval_hours * 3600)
+
+
 def refresh_due(schedule, now):
     if not schedule["enabled"]:
         return False
-    last = schedule["last_refreshed_at"]
-    return last is None or now - datetime.fromisoformat(last).timestamp() >= schedule["effective_interval_hours"] * 3600
+    due_at = next_refresh_timestamp(schedule["last_refreshed_at"], schedule["effective_interval_hours"])
+    return due_at is None or now >= due_at

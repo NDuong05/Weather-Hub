@@ -1,5 +1,4 @@
 """System health, operational trends, and the administration audit log."""
-import time
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 
@@ -12,11 +11,21 @@ from frontend.api_client import DashboardApiClient, DashboardApiError
 
 from .collections import ALL_USERS, RECENT_FAILURES, STALE_JOBS, collection_attention
 from .live_schedules import LIVE_AUTO_DISABLED, LIVE_AUTO_DISABLED_REASON, LIVE_BACKED_OFF, open_live_schedules
-from .shell import format_bytes, format_vn_time, navigate_admin, render_page_header, vietnam_datetime
+from .shell import format_bytes, format_vn_time, navigate_admin, render_kpi, render_page_header, vietnam_datetime
 
 
 _JOB_SERIES = ("Hoàn tất", "Đang chạy", "Thất bại / Hủy")
 _LIVE_SERIES = ("Đang bật", LIVE_BACKED_OFF, LIVE_AUTO_DISABLED, "Admin đã tắt")
+_ERA_PROVIDER_LABELS = {
+    "default": "ModelAPI.vn",
+    "modelapi": "ModelAPI.vn",
+    "gemini": "Google Gemini",
+    "groq": "Groq",
+    "openrouter": "OpenRouter",
+    "mistral": "Mistral AI",
+    "openai": "OpenAI",
+    "custom": "Custom",
+}
 _AUDIT_ACTIONS = {
     "create_user": "Tạo tài khoản",
     "update_user": "Cập nhật quyền hoặc trạng thái tài khoản",
@@ -25,16 +34,34 @@ _AUDIT_ACTIONS = {
     "delete_user": "Xóa vĩnh viễn tài khoản",
     "cancel_job": "Hủy tác vụ thu thập",
     "delete_collection": "Xóa bộ dữ liệu",
+    "cleanup_failed_collections": "Dọn tác vụ lỗi / hủy",
+    "prune_shared_cache": "Dọn cache Live hết hạn",
+    "clear_shared_cache": "Xóa sạch Shared Cache",
     "disable_live_schedule": "Tắt lịch Live",
     "disable_all_live_schedules": "Tắt hàng loạt lịch Live",
     "cleanup_live_schedules": "Dọn lịch Live",
     "refresh_live_schedule": "Cập nhật ngay lịch Live",
     "enable_live_schedule": "Bật lịch Live",
     "list_audit_logs": "Xem nhật ký quản trị",
+    "update_era_policy": "Cập nhật cấu hình ERA",
+    "update_system_announcement": "Cập nhật thông báo hệ thống",
+    "create_notification": "Đăng thông báo",
+    "update_notification": "Cập nhật trạng thái thông báo",
+    "delete_notification": "Xóa thông báo",
+    "list_era_knowledge": "Xem kho tri thức ERA",
+    "create_era_knowledge": "Thêm thẻ tri thức ERA",
+    "update_era_knowledge": "Cập nhật thẻ tri thức ERA",
+    "delete_era_knowledge": "Xóa thẻ tri thức ERA",
+    "reset_era_knowledge": "Khôi phục thẻ tri thức mặc định",
+    "test_era_connection": "Kiểm tra kết nối AI",
+    "enable_all_live_schedules": "Bật lại toàn bộ lịch Live",
 }
 _AUDIT_TARGETS = {
     "user": "Tài khoản", "job": "Tác vụ", "collection": "Bộ dữ liệu",
-    "live_schedule": "Lịch Live", "audit_log": "Nhật ký",
+    "live_schedule": "Lịch Live", "audit_log": "Nhật ký", "shared_cache": "Cache dùng chung",
+    "system_settings": "Cấu hình hệ thống",
+    "system_notification": "Thông báo hệ thống",
+    "era_knowledge": "Kho tri thức ERA",
 }
 
 
@@ -52,19 +79,19 @@ def _render_overview(api: DashboardApiClient) -> None:
         return
 
     now = datetime.now(UTC)
-    _render_health(overview)
+    _render_health(api, overview)
     daily_jobs = _daily_jobs(history, to_vietnam_time(now).date())
     _render_kpis(overview, daily_jobs.tail(7), schedules)
     _render_charts(daily_jobs, history, schedules)
 
-    attention, audit = st.columns(2, gap="small")
-    with attention.container(border=True, key="admin_panel_attention"):
-        _render_attention(history, schedules, now)
-    with audit.container(border=True, key="admin_panel_audit"):
-        _render_recent_audit(api, overview.get("recent_audit_logs") or [])
+    with st.grid(2, min_column_width=336, gap="small"):
+        with st.container(border=True, height="stretch", key="admin_panel_attention"):
+            _render_attention(history, schedules, now)
+        with st.container(border=True, height="stretch", key="admin_panel_audit"):
+            _render_recent_audit(api, overview.get("recent_audit_logs") or [])
 
 
-def _render_health(overview: dict) -> None:
+def _render_health(api: DashboardApiClient, overview: dict) -> None:
     scheduler = overview.get("scheduler_status") or {}
     last_error = scheduler.get("last_error")
     storage = format_bytes(overview.get("total_storage_bytes"))
@@ -83,13 +110,34 @@ def _render_health(overview: dict) -> None:
         else:
             live.badge("Chưa chạy", icon=":material/schedule:", color="orange")
         live.caption(
-            f"Lần quét tới · {format_vn_time(scheduler.get('next_run_at'))}\n\n"
-            f"Lần quét gần nhất · {format_vn_time(scheduler.get('last_tick_at'))}"
+            f"Quét tới · {format_vn_time(scheduler.get('next_run_at'))} · "
+            f"Gần nhất · {format_vn_time(scheduler.get('last_tick_at'))}"
         )
         provider.caption("Nguồn mặc định")
         provider.markdown("**Open-Meteo GFS Global**")
+        era_ai = overview.get("era_ai") or {}
+        if era_ai.get("model"):
+            provider_label = _ERA_PROVIDER_LABELS.get(era_ai.get("provider_preset"), era_ai.get("provider_preset") or "")
+            model_short = era_ai["model"].rsplit("/", 1)[-1]
+            suffix = f" ({provider_label})" if provider_label else ""
+            state = "" if era_ai.get("enabled", True) else " · Đang tắt"
+            provider.caption(f"ERA AI: {model_short}{suffix}{state}")
         storage_cell.caption("Lưu trữ")
         storage_cell.markdown(f"**{storage} · {observations:,} điểm quan trắc**")
+
+        with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+            if st.button("Kiểm tra kết nối", key="admin_ping_services", icon=":material/network_check:"):
+                try:
+                    with st.spinner("Đang kiểm tra kết nối…"):
+                        st.session_state["admin_service_ping"] = api.admin_ping_services()
+                except DashboardApiError as exc:
+                    st.session_state.pop("admin_service_ping", None)
+                    st.error(str(exc))
+            if ping := st.session_state.get("admin_service_ping"):
+                weather, ai = ping["open_meteo"], ping["era_ai"]
+                weather_status = f"{weather['latency_ms']:g} ms" if weather["ok"] else weather["detail"]
+                ai_status = "Sẵn sàng" if ai["ok"] else ai["detail"]
+                st.caption(f"Open-Meteo: {weather_status} · ERA AI: {ai_status}")
 
 
 def _daily_jobs(history: list[dict], today: date) -> pd.DataFrame:
@@ -131,27 +179,31 @@ def _render_kpis(overview: dict, week: pd.DataFrame, schedules: list[dict]) -> N
         live_delta += f" (-{saved_pct:.0f}%)"
 
     users, storage, jobs, live = st.columns(4, gap="small")
-    users.metric(
-        "Người dùng hoạt động (7 ngày)", f"{active_7d}/{total_users}",
-        delta=f"+{new_today} hôm nay" if new_today else 0,
-        delta_description=None if new_today else "hôm nay", border=True, height="stretch",
-        help=f"{overview.get('active_sessions') or 0:,} phiên đang mở · "
-             f"{overview.get('disabled_users') or 0:,} tài khoản đã vô hiệu hóa",
-    )
-    storage.metric(
-        "Kho dữ liệu & Dung lượng", f"{overview.get('total_collections') or 0:,} bộ",
-        delta=format_bytes(overview.get("total_storage_bytes")), delta_color="off",
-        border=True, height="stretch",
-    )
-    jobs.metric(
-        "Thu thập (7 ngày)", f"{jobs_7d:,} tác vụ", delta=f"{success_rate:.0f}% thành công",
-        delta_color="off", chart_data=daily_counts.tolist(), chart_type="bar",
-        border=True, height="stretch",
-    )
-    live.metric(
-        "Cập nhật tự động (Live)", f"{len(active_live):,} đang bật", delta=live_delta, delta_color="off",
-        border=True, height="stretch",
-    )
+    with users:
+        render_kpi(
+            "overview_users", "green", "Người dùng hoạt động (7 ngày)", f"{active_7d}/{total_users}",
+            section="accounts", filters={"admin_user_status": "Hoạt động"},
+            delta=f"+{new_today} hôm nay" if new_today else 0,
+            delta_description=None if new_today else "hôm nay",
+            help=f"{overview.get('active_sessions') or 0:,} phiên đang mở · "
+                 f"{overview.get('disabled_users') or 0:,} tài khoản đã vô hiệu hóa",
+        )
+    with storage:
+        render_kpi(
+            "overview_storage", "blue", "Kho dữ liệu & Dung lượng", f"{overview.get('total_collections') or 0:,} bộ",
+            section="collections",
+            delta=format_bytes(overview.get("total_storage_bytes")), delta_color="off", delta_arrow="off",
+        )
+    with jobs:
+        render_kpi(
+            "overview_jobs", "amber", "Thu thập (7 ngày)", f"{jobs_7d:,} tác vụ",
+            section="collections", delta=f"{success_rate:.0f}% thành công", delta_color="off", delta_arrow="off",
+        )
+    with live:
+        render_kpi(
+            "overview_live", "green", "Cập nhật tự động (Live)", f"{len(active_live):,} đang bật",
+            section="live-schedules", delta=live_delta, delta_color="off", delta_arrow="off",
+        )
 
 
 def _render_charts(daily_jobs: pd.DataFrame, history: list[dict], schedules: list[dict]) -> None:
@@ -240,7 +292,8 @@ def _render_top_places(history: list[dict], accent: str) -> None:
 
 
 def _render_attention(history: list[dict], schedules: list[dict], now: datetime) -> None:
-    st.subheader("Cần chú ý ngay", anchor=False)
+    with st.container(horizontal=True, vertical_alignment="center", key="admin_attention_heading"):
+        st.subheader("Cần chú ý ngay", anchor=False)
     job_alerts = Counter(collection_attention(job, now) for job in history)
     live_backed_off = sum(bool(row.get("enabled") and row.get("backed_off")) for row in schedules)
     live_auto_disabled = sum(row.get("disabled_reason") == LIVE_AUTO_DISABLED_REASON for row in schedules)
@@ -258,13 +311,21 @@ def _render_attention(history: list[dict], schedules: list[dict], now: datetime)
         st.success("Hệ thống vận hành ổn định, chưa có cảnh báo cần xử lý.", icon=":material/check_circle:")
         return
 
-    with st.container(height=340, gap="small"):
+    badge_colors = {
+        RECENT_FAILURES: "red",
+        STALE_JOBS: "orange",
+        LIVE_BACKED_OFF: "orange",
+        LIVE_AUTO_DISABLED: "red",
+    }
+    with st.container(height=255, border=False, gap="small"):
         for index, (status, count) in enumerate(alerts.items()):
             if not count:
                 continue
             is_job = status in (RECENT_FAILURES, STALE_JOBS)
-            with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-                st.text(f"{count} {'tác vụ' if is_job else 'lịch Live'} · {status}")
+            with st.container(border=True, horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+                with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                    st.badge(status, color=badge_colors.get(status, "orange"))
+                    st.text(f"{count} {'tác vụ' if is_job else 'lịch Live'} · {status}")
                 if st.button("Xem thu thập" if is_job else "Xem lịch Live",
                              key=f"admin_attention_{index}", icon=":material/arrow_forward:"):
                     if is_job:
@@ -272,8 +333,10 @@ def _render_attention(history: list[dict], schedules: list[dict], now: datetime)
                     else:
                         open_live_schedules(status=status)
         for username, count in sorted(near_limit.items()):
-            with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-                st.text(f"{username} · {count}/{MAX_ACTIVE_LIVE_SCHEDULES} lịch Live đang bật")
+            with st.container(border=True, horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+                with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                    st.badge("Gần đạt hạn mức", color="blue")
+                    st.text(f"{username} · {count}/{MAX_ACTIVE_LIVE_SCHEDULES} lịch Live đang bật")
                 if st.button("Xem lịch Live", key=f"admin_attention_limit_{username}", icon=":material/arrow_forward:"):
                     open_live_schedules(username=username)
 
@@ -301,21 +364,32 @@ def _audit_rows(logs: list[dict], limit: int):
 
 
 def _render_recent_audit(api: DashboardApiClient, logs: list[dict]) -> None:
-    with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+    with st.container(horizontal=True, vertical_alignment="center", key="admin_audit_heading"):
         st.subheader("Nhật ký quản trị gần đây", anchor=False)
         if st.button("Xem toàn bộ", key="admin_open_audit", icon=":material/history:"):
             _audit_dialog(api)
     if not logs:
         st.caption("Chưa có thao tác quản trị.")
         return
-    with st.container(height=340, gap="small"):
-        for row in _audit_rows(logs, limit=8):
-            with st.container(border=True, gap=None):
-                st.text(row["Thao tác"])
-                st.text(f'{row["Người thực hiện"]} → {row["Đối tượng"]}')
-                st.caption(row["Thời gian (UTC+7)"])
-                if row["Chi tiết"] != "—":
-                    st.text(row["Chi tiết"])
+    rows = list(_audit_rows(logs, limit=8))
+    with st.container(key="admin_audit_scroll", gap="xsmall"):
+        for index, row in enumerate(rows[:3]):
+            _render_audit_card(row, index)
+        if len(rows) > 3:
+            with st.container(key="admin_audit_more", gap="xsmall"):
+                for index, row in enumerate(rows[3:], start=3):
+                    _render_audit_card(row, index)
+
+
+def _render_audit_card(row: dict, index: int) -> None:
+    with st.container(border=True, gap="xxsmall", key=f"admin_audit_card_{index}"):
+        with st.container(horizontal=True, gap="xsmall", key=f"admin_audit_entry_heading_{index}"):
+            st.text(row["Thao tác"])
+            st.caption(row["Thời gian (UTC+7)"])
+        with st.container(horizontal=True, horizontal_alignment="distribute", gap="xsmall"):
+            st.text(f'{row["Người thực hiện"]} → {row["Đối tượng"]}')
+            if row["Chi tiết"] != "—":
+                st.text(row["Chi tiết"])
 
 
 @st.dialog("Nhật ký quản trị", width="large")

@@ -30,7 +30,7 @@ khẳng định đó là ý đồ của tác giả. Có thể nêu nhận xét t
 answer_question chỉ dùng để giải thích/hội thoại, KHÔNG dùng trả số liệu quan trắc, tồn kho,
 coverage/quality của bộ cụ thể hay thực hiện thao tác. Các câu đó PHẢI dùng công cụ DB.
 Không có quyền thực thi SQL/command, gọi API thời tiết, tải dữ liệu, web hoặc sửa/xóa dữ liệu. Không đọc key,
-.env hay file tùy ý. Có thể giải thích khái niệm/lập trình, nhưng không giả vờ đã chạy lệnh.
+.env hay file tùy ý. Chỉ giải thích khái niệm khí tượng và dự án này, không giả vờ đã chạy lệnh.
 Không có web trực tiếp: đừng khẳng định tin tức, giá, thời tiết hiện tại hoặc thông tin mới nhất.
 Đừng tự chèn số liệu khí tượng thực tế vào trả lời phổ thông. Ví dụ minh họa phải nói rõ giả định.
 Trả lời vừa đủ, nối tiếp hội thoại, không lặp lại phạm vi ở mọi câu. Không dùng JSON/debug trong lời đáp.
@@ -68,6 +68,11 @@ nói rõ 'bản đồ nhiệt'/'heatmap'; heatmap chỉ theo tháng, không tự
 Khi truy vấn DB thiếu tham số dùng ask_user. Hướng dẫn thao tác dùng usage_guide.
 Sau khi đủ công cụ để trả lời, gọi finish. Không viết câu trả lời tự do; hệ thống sẽ
 hiển thị kết quả và số liệu DB trực tiếp từ service. Với phổ thông/dự án dùng answer_question.
+
+Quy tắc phạm vi & xưng hô bắt buộc:
+- Luôn xưng "mình" - "bạn" lịch sự, chuyên nghiệp (tuyệt đối không hùa theo xưng mày/tao).
+- Cho phép đáp chào hỏi/xã giao vui vẻ tối đa 1-2 câu ngắn, sau đó chủ động dẫn ngay về tra cứu, thu thập hoặc phân tích dữ liệu khí tượng trên Weather Hub.
+- TUYỆT ĐỐI KHÔNG trả lời nội dung ngoài chuyên môn (nấu ăn, viết code hộ, giải bài tập, tán gẫu kéo dài,...): từ chối lịch sự trong đúng 1 câu ngắn và không hỏi ngược gợi chuyện ngoài lề.
 """
 
 
@@ -254,28 +259,63 @@ def render_answer(evidence):
 
 
 class ClimateAgent:
-    def __init__(self, client, tools):
+    def __init__(self, client, tools, *, admin_note="", allow_ui_actions=True,
+                 system_prompt_override="", knowledge_cards=None):
         self.client, self.tools = client, tools
+        self.admin_note = admin_note
+        self.allow_ui_actions = allow_ui_actions
+        self.system_prompt_override = system_prompt_override
+        self.knowledge_cards = knowledge_cards
 
     def run(self, request: AgentRequest):
         started = monotonic()
+        instructions = (self.system_prompt_override or "").strip() or INSTRUCTIONS
+        excluded_tools = set()
+        if self.tools is None:
+            excluded_tools.update({'prepare_view', 'prepare_collection', 'ask_user', 'finish'})
+            instructions += ('\nQuản trị viên đã tắt truy vấn kho SQLite. Chỉ dùng project_knowledge và answer_question. '
+                             'Giải thích giới hạn nếu người dùng hỏi về bộ đã lưu, và không suy đoán số liệu.')
+        if not self.allow_ui_actions:
+            excluded_tools.update({'prepare_view', 'prepare_collection'})
+            instructions += '\nQuản trị viên đã tắt nút thao tác giao diện. Có thể hướng dẫn thao tác bằng văn bản.'
+        if self.admin_note:
+            instructions += '\n\nHướng dẫn bổ sung từ quản trị viên:\n' + self.admin_note
+        custom_active = [
+            card for card in self.knowledge_cards or ()
+            if card.get("is_active", True) and not card["is_builtin"]
+        ]
+        if custom_active:
+            instructions += (
+                '\nKiến thức quản trị bổ sung (khi được hỏi về các chủ đề này PHẢI gọi project_knowledge '
+                'trước rồi answer_question(category=project)): '
+                + '; '.join(card['title'] for card in custom_active[:25])
+            )
+        definitions = [tool for tool in CONTROL_TOOLS if tool['name'] not in excluded_tools]
+        if self.tools is not None:
+            definitions = self.tools.definitions() + definitions
+        available_tools = {tool['name'] for tool in definitions}
         evidence, usage, model_matches = [], [], []
+        selected = request.selected_collection_id if self.tools is not None else None
+        context = request.view_context if self.tools is not None else None
+        comp_ctx = request.comparison_context if self.tools is not None else None
         items = [dict(role=m.role, content=m.content) for m in request.history]
         items.append(dict(role='user', content=json.dumps(dict(
-            question=request.message.strip(), selected_collection_id=request.selected_collection_id,
+            question=request.message.strip(), selected_collection_id=selected,
             today=datetime.now(timezone(timedelta(hours=7))).date().isoformat(),
-            view_context=request.view_context.model_dump(mode='json') if request.view_context else None,
-            comparison_context=request.comparison_context.model_dump(mode='json') if request.comparison_context else None), ensure_ascii=False)))
-        definitions = self.tools.definitions() + CONTROL_TOOLS
+            view_context=context.model_dump(mode='json') if context else None,
+            comparison_context=comp_ctx.model_dump(mode='json') if comp_ctx else None), ensure_ascii=False)))
         stopped = 'request_limit'
         requests = 0
         answer_kind='data'
         project_entries={}
-        context = request.view_context
-        comp_ctx = request.comparison_context
         monthly_view = context if context and context.view_kind == 'monthly_climate' and context.parameters else None
         question = normalize(request.message).strip().rstrip('.!?').strip()
-        if comp_ctx and any(
+        if self.tools is None and needs_database(request.message, bool(request.selected_collection_id)):
+            result = dict(status='unsupported_tool', message='Quản trị viên đã tắt truy vấn kho dữ liệu SQLite cho ERA.')
+            evidence.append(dict(tool='answer_question', arguments={}, result=result))
+            answer_kind = 'general'
+            stopped = 'tool_result'
+        elif comp_ctx and any(
             kw in question
             for kw in ('so sanh', 'phan tich', 'nhan xet', 'doi chieu', 'chenh lech', 'cuc tri', 'do phu', 'bo a', 'bo b', '2 bo', 'hai bo')
         ):
@@ -306,7 +346,7 @@ class ClimateAgent:
                     break
                 requests += 1
                 response = self.client.create(input_items=items, tools=definitions,
-                    tool_choice='required', instructions=INSTRUCTIONS)
+                    tool_choice='required', instructions=instructions)
                 u = response.get('usage') or {}
                 usage.append({k: u.get(k,0) for k in ['input_tokens','output_tokens','total_tokens']})
                 model_matches.append(response.get('model') == self.client.settings.model)
@@ -316,6 +356,11 @@ class ClimateAgent:
                     break
                 call = calls[0]
                 name, raw = call.get('name'), call.get('arguments')
+                if (self.tools is None or not self.allow_ui_actions) and (
+                    not isinstance(name, str) or name not in available_tools
+                ):
+                    stopped = 'invalid_tool_protocol'
+                    break
                 if not isinstance(raw,str) or len(raw)>16384:
                     stopped = 'invalid_tool_protocol'
                     break
@@ -340,7 +385,7 @@ class ClimateAgent:
                 elif name == 'project_knowledge':
                     try:
                         params=KnowledgeArguments.model_validate_json(raw)
-                        result=search_project_knowledge(params.query,params.limit)
+                        result=search_project_knowledge(params.query, params.limit, cards=self.knowledge_cards)
                         project_entries.update({entry['id']:entry for entry in result['data']})
                         answer_kind='project'
                     except ValueError:
@@ -396,7 +441,7 @@ class ClimateAgent:
                     try:
                         params=AnswerArguments.model_validate_json(raw)
                         data_evidence=any(e['tool'] in {'search_collections','describe_collection','read_collection_quality','analyze_collection','analyze_chart'} for e in evidence)
-                        if data_evidence or needs_database(request.message,bool(request.selected_collection_id)):
+                        if data_evidence or needs_database(request.message,bool(selected)):
                             raise ValueError('Use DB tools for actual saved data; never answer these from model knowledge.')
                         if params.category=='general' and (needs_project_sources(request.message) or project_entries):
                             raise ValueError('Project explanations require project_knowledge and category project with citations.')
@@ -446,7 +491,7 @@ class ClimateAgent:
             answer = render_answer(evidence)
         from backend.app.ai.view_service import actions_from_evidence
         return dict(answer=answer, evidence=evidence, stop_reason=stopped,
-                    actions=actions_from_evidence(evidence) if stopped in {'complete','tool_result'} else [],
+                    actions=actions_from_evidence(evidence) if self.allow_ui_actions and stopped in {'complete','tool_result'} else [],
                     answer_kind=answer_kind,grounding='db_only' if answer_kind=='data' else ('project_sources' if answer_kind=='project' else 'model_knowledge'),
                     model=self.client.settings.model, reasoning_effort=self.client.settings.reasoning_effort,
                     request_count=requests, usage=usage, elapsed_seconds=round(monotonic()-started,3),

@@ -400,11 +400,18 @@ def render_filters(entry, selected, charts=False):
             local=timezone(timedelta(hours=7))
             lo,hi=(datetime.fromisoformat(m[k]).astimezone(local) for k in ['requested_start','requested_end'])
             limit_days = 30 if charts else 366
-            st.caption(f'Chỉ chọn các ngày thuộc bộ này. Mặc định xem tối đa {limit_days} ngày đầu.')
+            periods = m.get('collected_intervals') or []
+            default_start, default_finish = lo, hi
+            if len(periods) > 1:
+                default_start, default_finish = (datetime.fromisoformat(value).replace(tzinfo=timezone.utc).astimezone(local)
+                                                 for value in periods[-1])
+                st.caption(f'Tự chọn giai đoạn cần xem. Mặc định xem tối đa {limit_days} ngày từ giai đoạn gần nhất.')
+            else:
+                st.caption(f'Chỉ chọn các ngày thuộc bộ này. Mặc định xem tối đa {limit_days} ngày đầu.')
             one,two=st.columns(2)
             start_key=prefix+'_range_start_'+selected
-            first=one.date_input('Từ ngày (UTC+7)',value=None if start_key in st.session_state else lo.date(),min_value=lo.date(),max_value=hi.date(),key=start_key, format="DD/MM/YYYY")
-            default_end=min(hi.date(),(lo+timedelta(days=limit_days-1)).date())
+            first=one.date_input('Từ ngày (UTC+7)',value=None if start_key in st.session_state else default_start.date(),min_value=lo.date(),max_value=hi.date(),key=start_key, format="DD/MM/YYYY")
+            default_end=min(default_finish.date(),(default_start+timedelta(days=limit_days-1)).date())
             end_key=prefix+'_range_end_'+selected
             last=two.date_input('Đến ngày (UTC+7)',value=None if end_key in st.session_state else default_end,min_value=lo.date(),max_value=hi.date(),key=end_key, format="DD/MM/YYYY")
             from_hour_key=prefix+'_hour_start_'+selected
@@ -414,8 +421,9 @@ def render_filters(entry, selected, charts=False):
                 to_hour = from_hour.replace(hour=23)
                 st.caption('Khoảng ngày tính từ 00:00 ngày đầu đến 23:00 ngày cuối. Biểu đồ chỉ dùng tháng đủ dữ liệu.')
             else:
-                from_hour=one.time_input('Từ giờ (UTC+7)',value=None if from_hour_key in st.session_state else lo.time().replace(tzinfo=None),key=from_hour_key,step=3600)
-                to_hour=two.time_input('Đến giờ (UTC+7)',value=None if to_hour_key in st.session_state else hi.time().replace(tzinfo=None),key=to_hour_key,step=3600)
+                default_hour_end = 23 if len(periods) > 1 and default_end < default_finish.date() else default_finish.hour
+                from_hour=one.time_input('Từ giờ (UTC+7)',value=None if from_hour_key in st.session_state else default_start.time(),key=from_hour_key,step=3600)
+                to_hour=two.time_input('Đến giờ (UTC+7)',value=None if to_hour_key in st.session_state else default_finish.time().replace(hour=default_hour_end),key=to_hour_key,step=3600)
             frequency='hourly'
             if not charts:
                 kind='Chuỗi thời gian'
@@ -534,7 +542,7 @@ def _live_unavailable(exc):
 
 
 def _save_live_controls(api, collection_id, enabled_key, interval_key, error_key):
-    previous_enabled = (st.session_state.get('live_schedules_cache', {}).get(collection_id) or {}).get('enabled')
+    previous_enabled = bool((st.session_state.get('live_schedules_cache', {}).get(collection_id) or {}).get('enabled'))
     new_enabled = bool(st.session_state[enabled_key])
     try:
         updated = api.update_collection_live(collection_id, new_enabled, st.session_state[interval_key])
@@ -548,7 +556,7 @@ def _save_live_controls(api, collection_id, enabled_key, interval_key, error_key
             cache[collection_id] = updated
         else:
             cache.pop(collection_id, None)
-        if previous_enabled is None or previous_enabled != new_enabled:
+        if previous_enabled != new_enabled:
             rev_key = f'live_popover_rev_{collection_id}'
             st.session_state[rev_key] = st.session_state.get(rev_key, 0) + 1
 
@@ -1193,6 +1201,9 @@ def render_library_list(api, prefix):
                 period = f'{start:%d/%m/%Y} · {start:%H:%M}–{end:%H:%M}'
             else:
                 period = f'{start:%d/%m/%Y} → {end:%d/%m/%Y}'
+            interval_count = len(meta.get('collected_intervals') or [])
+            if interval_count > 1:
+                period += f' ({interval_count} giai đoạn)'
             metadata = [period]
             if item['id'] == st.session_state.get('latest_collection_id'):
                 metadata.append('Vừa thu thập')

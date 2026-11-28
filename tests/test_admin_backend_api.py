@@ -1,16 +1,22 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+import json
 import sqlite3
 import time
+from unittest.mock import MagicMock
+from urllib.error import URLError
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.api import auth as auth_api
 from backend.app.core.config import get_settings
 from backend.app.core.user_settings import get_settings_for_user
 from backend.app.domain.live_refresh import MAX_ACTIVE_LIVE_SCHEDULES
-from backend.app.domain.schemas import DownloadRequest, Location
+from backend.app.domain.schemas import ClimatePoint, DownloadRequest, Location
 from backend.app.main import create_app
+from backend.app.providers.dependencies import _get_shared_open_meteo_cache
 from backend.app.services import live_refresh_service
 from backend.app.services.dependencies import _get_auth_repository, get_auth_service
 from backend.app.storage.collection_repository import CollectionRepository
@@ -117,7 +123,7 @@ def test_admin_overview_users_and_live_schedule_fields(admin_api):
     assert current["enabled"] and current["user_is_active"]
     assert current["idle_seconds"] >= 0 and current["last_active_at"] <= now
     assert current["user_active_live_count"] == 2
-    assert datetime.fromisoformat(current["next_refresh_at"]) == datetime.fromtimestamp(now + 3 * 3600, UTC)
+    assert datetime.fromisoformat(current["next_refresh_at"]) == datetime.fromtimestamp((now // 3600) * 3600 + 3 * 3600, UTC)
     immediately = datetime.fromisoformat(schedules["not_refreshed"]["next_refresh_at"])
     assert now <= immediately.timestamp() <= time.time()
 
@@ -143,6 +149,115 @@ def test_admin_overview_users_and_live_schedule_fields(admin_api):
     scheduler = overview["scheduler_status"]
     assert scheduler["running"] and scheduler["interval_seconds"] == 60
     assert datetime.fromisoformat(scheduler["started_at"]) < datetime.fromisoformat(scheduler["next_run_at"])
+
+
+def test_admin_shared_cache_stats_prune_and_clear(admin_api):
+    client, admin, repository = admin_api
+    _, member = register(client, "cache_member")
+    path = get_settings().data_dir / "cache" / "shared_open_meteo.sqlite3"
+    cache = _get_shared_open_meteo_cache(path)
+    now = int(time.time())
+    cutoff = START.date() + timedelta(days=1)
+    for hours, age in [(0, 5000), (24, 3600), (25, 600)]:
+        cache.write_range(
+            "gfs", POINT, POINT, {VARIABLE: [ClimatePoint(time=START + timedelta(hours=hours), value=299)]},
+            {VARIABLE: "K"}, historical_cutoff_date=cutoff, now=now - age,
+        )
+    metrics = {"cache_hits": 2, "gap_fills": 1, "cache_misses": 1, "http_calls": 3, "singleflight_deduped": 1}
+    for event, count in metrics.items():
+        for _ in range(count):
+            cache.record_event(event)
+
+    shared_cache = f"{ADMIN}/shared-cache"
+    assert client.post(f"{shared_cache}/prune", headers=member).status_code == 403
+    assert client.delete(shared_cache, headers=member).status_code == 403
+    stats = client.get(f"{ADMIN}/overview", headers=admin).json()["shared_cache"]
+    assert stats == {"total_rows": 3, "unique_grids": 1, "db_bytes": path.stat().st_size,
+                     "historical_rows": 1, "live_rows": 2, **metrics}
+
+    pruned = client.post(f"{shared_cache}/prune", headers=admin).json()
+    assert pruned == {"deleted": 1, "stats": {**stats, "total_rows": 2, "live_rows": 1}}
+    assert cache.lookup_grid("gfs", POINT) == POINT
+    assert client.post(f"{shared_cache}/prune", headers=admin).json()["deleted"] == 0
+
+    cleared = client.delete(shared_cache, headers=admin).json()
+    assert cleared == {"deleted": 2, "stats": {
+        **dict.fromkeys(stats, 0), "db_bytes": path.stat().st_size,
+    }}
+    assert cache.lookup_grid("gfs", POINT) is None
+    assert client.get(f"{ADMIN}/overview", headers=admin).json()["shared_cache"] == cleared["stats"]
+    logs = repository.list_audit_logs()
+    assert [row["action"] for row in logs] == ["clear_shared_cache", "prune_shared_cache", "prune_shared_cache"]
+    assert [json.loads(row["detail"])["deleted"] for row in logs] == [2, 0, 1]
+
+
+@pytest.mark.parametrize("reachable", [True, False])
+def test_admin_ping_services(admin_api, monkeypatch, reachable):
+    client, admin, _ = admin_api
+    _, member = register(client, "ping_member")
+    monkeypatch.setenv("AI_API_KEY", "fixture-ai-secret" if reachable else " ")
+    response = MagicMock()
+    response.__enter__.return_value.status = 200
+    probe = MagicMock(return_value=response, side_effect=None if reachable else URLError("offline"))
+    monkeypatch.setattr(auth_api, "urlopen", probe)
+    path = f"{ADMIN}/health/ping"
+    assert client.post(path, headers=member).status_code == 403
+    probe.assert_not_called()
+
+    result = client.post(path, headers=admin)
+    assert result.status_code == 200
+    probe.assert_called_once_with(
+        "https://api.open-meteo.com/v1/forecast?latitude=21.02&longitude=105.84&hourly=temperature_2m&forecast_days=1",
+        timeout=5,
+    )
+    payload = result.json()
+    assert payload["open_meteo"]["ok"] is reachable
+    assert payload["era_ai"]["ok"] is payload["era_ai"]["configured"] is reachable
+    for service in payload.values():
+        assert service["latency_ms"] >= 0
+        assert service["detail"]
+    assert "fixture-ai-secret" not in result.text
+
+
+def test_admin_cleanup_failed_collections_across_users(admin_api):
+    client, admin, repository = admin_api
+    first, member = register(client, "cleanup_first")
+    second, _ = register(client, "cleanup_second")
+    legacy, _ = register(client, "cleanup_legacy")
+    seed_job(first, "failed_job", status="failed", collection_id="failed_snapshot")
+    seed_job(legacy, "orphan", status="cancelled")
+    seed_job(second, "interrupted_job", status="interrupted", collection_id="interrupted_snapshot")
+    seed_job(first, "only_snapshot", status="failed", collection_id="only_snapshot")
+    seed_job(first, "complete", status="completed", collection_id="complete")
+    for status in ("running", "queued", "cancelling"):
+        seed_job(first, status, status=status, collection_id=status,
+                 source="mock" if status == "cancelling" else "open_meteo")
+    with CollectionRepository(get_settings_for_user(first).climate_data_db_path)._connect() as connection:
+        connection.execute("UPDATE collections SET status='interrupted' WHERE id='running'")
+    with closing(sqlite3.connect(get_settings_for_user(first).job_metadata_db_path)) as connection, connection:
+        connection.execute("DELETE FROM download_jobs WHERE job_id='only_snapshot'")
+    repository.enable_live_schedule(first, "failed_snapshot", "Hà Nội", 1, int(time.time()))
+    repository.enable_live_schedule(first, "complete", "Hà Nội", 1, int(time.time()))
+
+    path = f"{ADMIN}/collections/cleanup-failed"
+    assert client.delete(path, headers=member).status_code == 403
+    assert client.get(f"{ADMIN}/collection-history", headers=admin).json()["cleanup_available"] is True
+    result = client.delete(path, headers=admin)
+    assert result.status_code == 200, result.text
+    assert result.json() == {"deleted": 4}
+    assert client.delete(path, headers=admin).json() == {"deleted": 0}
+
+    payload = client.get(f"{ADMIN}/collection-history", headers=admin).json()
+    assert payload["cleanup_available"] is False
+    assert {row["job_id"] for row in payload["history"]} == {"running", "queued", "cancelling", "complete"}
+    for user_id, collection_id in [(first, "failed_snapshot"), (first, "only_snapshot"),
+                                   (second, "interrupted_snapshot")]:
+        settings = get_settings_for_user(user_id)
+        assert CollectionRepository(settings.climate_data_db_path, read_only=True).get(collection_id) is None
+    assert [row["collection_id"] for row in repository.list_live_schedules(int(time.time()))] == ["complete"]
+    logs = repository.list_audit_logs()
+    assert [row["action"] for row in logs] == ["cleanup_failed_collections", "cleanup_failed_collections"]
+    assert [json.loads(row["detail"])["deleted"] for row in logs] == [0, 4]
 
 
 def test_admin_collection_history_joins_scoped_snapshots_and_preserves_orphan_jobs(admin_api):
@@ -392,3 +507,534 @@ def test_scheduler_health_records_last_tick_and_recovers_after_error(admin_api, 
     health = live_refresh_service.get_scheduler_health()
     assert health["last_tick_at"] == datetime.fromtimestamp(now + 1, UTC).isoformat()
     assert health["last_refreshed_count"] == 0 and health["last_error"] is None
+
+
+def test_era_policy_limits_regular_users_logs_outcomes_and_allows_admin_testing(admin_api):
+    from backend.app.api.agent import get_agent
+    from fastapi import HTTPException
+
+    client, admin, repository = admin_api
+    user_id, user = register(client, "era_user")
+    _, other = register(client, "other_era_user")
+    control = f"{ADMIN}/era-control"
+    agent = MagicMock()
+    agent.run.side_effect = [
+        {"completed": False, "stop_reason": "timeout"},
+        {"completed": True},
+        HTTPException(502, "provider failure"),
+        {"completed": True},
+    ]
+    client.app.dependency_overrides[get_agent] = lambda: agent
+
+    def chat(headers):
+        return client.post("/api/v1/agent/chat", headers=headers, json={"message": "Xin chào ERA"})
+
+    assert client.get(control, headers=admin).json()["policy"] == {"enabled": True, "hourly_limit": 20}
+    assert client.get(control).status_code == 401
+    assert client.get(control, headers=user).status_code == 403
+    assert client.put(control, headers=user, json={"enabled": True, "hourly_limit": 1}).status_code == 403
+    for invalid in (-1, 501):
+        assert client.put(control, headers=admin, json={"enabled": True, "hourly_limit": invalid}).status_code == 422
+
+    for enabled in (False, True):
+        policy = {"enabled": enabled, "hourly_limit": 1}
+        assert client.put(control, headers=admin, json=policy).json()["policy"] == policy
+        status = client.get("/api/v1/agent/status", headers=user).json()
+        assert status["era_enabled"] is enabled and status["hourly_limit"] == 1
+        if not enabled:
+            response = chat(admin)
+            assert response.status_code == 503
+            assert response.json()["detail"] == "Trợ lý ERA đang được quản trị viên tạm tắt để bảo trì."
+            agent.run.assert_not_called()
+
+    assert chat(user).json()["stop_reason"] == "timeout"
+    blocked = chat(user)
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"] == "Bạn đã đạt giới hạn 1 câu hỏi ERA trong 1 giờ. Vui lòng thử lại sau."
+    assert chat(other).status_code == 200
+    assert chat(admin).status_code == 502
+    assert chat(admin).status_code == 200
+    assert agent.run.call_count == 4
+    assert repository.count_user_era_requests_since(user_id, int(time.time()) - 3600) == 1
+    summary = client.get(control, headers=admin).json()["summary"]
+    assert (summary["total_24h"], summary["total_7d"], summary["error_count_24h"]) == (4, 4, 2)
+    assert summary["avg_latency_ms_24h"] >= 0
+    assert {row["username"]: (row["count_24h"], row["error_count_24h"]) for row in summary["by_user"]} == {
+        "fixture_admin": (2, 1), "era_user": (1, 1), "other_era_user": (1, 0),
+    }
+    with closing(sqlite3.connect(get_settings().auth_db_path)) as db:
+        assert db.execute("SELECT error FROM era_usage_logs WHERE ok = 0 ORDER BY id").fetchall() == [
+            ("timeout",), ("HTTPException",),
+        ]
+
+    unlimited = {"enabled": True, "hourly_limit": 0}
+    assert client.put(control, headers=admin, json=unlimited).json()["policy"] == unlimited
+    agent.run.side_effect = None
+    agent.run.return_value = {"completed": True}
+    assert [chat(user).status_code for _ in range(2)] == [200, 200]
+    audit = next(row for row in repository.list_audit_logs(10) if row["action"] == "update_era_policy")
+    assert json.loads(audit["detail"]) == unlimited
+
+
+def test_era_training_overrides_apply_in_chat_and_reset_to_defaults(admin_api, monkeypatch):
+    from backend.app.ai.agent import INSTRUCTIONS
+    from backend.app.ai.db_tools import GUIDES
+    from backend.app.ai.responses_client import ResponsesClient
+
+    client, admin, repository = admin_api
+    control = f"{ADMIN}/era-control"
+    legacy = {"enabled": True, "hourly_limit": 20}
+    defaults = client.get(control, headers=admin).json()
+    assert defaults["defaults"] == {"system_prompt": INSTRUCTIONS, "guides": GUIDES}
+    assert defaults["policy"] == legacy
+
+    for invalid in (
+        {"system_prompt_override": "a" * 12001},
+        {"guides_override": {"unknown": "a"}},
+        {"guides_override": {"collect": "a" * 2001}},
+    ):
+        assert client.put(control, headers=admin, json={**legacy, **invalid}).status_code == 422
+
+    prompt = "Trả lời câu hỏi bằng tiếng Việt."
+    guide = "Mở trang Biểu đồ để xem dữ liệu đã lưu."
+    saved = client.put(control, headers=admin, json={
+        **legacy, "system_prompt_override": f"  {prompt}  ",
+        "guides_override": {"charts": f"  {guide}  ", "collect": GUIDES["collect"], "quality": "  "},
+    })
+    assert saved.status_code == 200
+    assert saved.json()["policy"]["system_prompt_override"] == prompt
+    assert saved.json()["policy"]["guides_override"] == {"charts": guide}
+
+    seen = []
+
+    def respond(provider, **request):
+        seen.append(request["instructions"])
+        return {"output": [{
+            "type": "function_call", "call_id": "guide", "name": "usage_guide", "arguments": '{"topic":"charts"}',
+        }]}
+
+    monkeypatch.setattr(ResponsesClient, "create", respond)
+
+    def chat():
+        response = client.post("/api/v1/agent/chat", headers=admin, json={"message": "Cách mở biểu đồ?"})
+        assert response.status_code == 200
+        return response.json()["answer"]
+
+    assert chat() == guide
+    assert seen[-1] == prompt
+
+    restored = client.put(control, headers=admin, json={
+        **legacy, "system_prompt_override": INSTRUCTIONS, "guides_override": {"charts": ""},
+    })
+    assert restored.json()["policy"] == legacy
+    assert repository.get_effective_era_overrides()["system_prompt_override"] == ""
+    assert repository.get_effective_era_overrides()["guides_override"] == {}
+    assert chat() == GUIDES["charts"]
+    assert seen[-1] == INSTRUCTIONS
+
+
+def test_era_knowledge_card_lifecycle_and_chat_grounding(admin_api, monkeypatch):
+    from backend.app.ai.project_knowledge import CARDS, search_project_knowledge
+    from backend.app.ai.responses_client import ResponsesClient
+
+    client, admin, repository = admin_api
+    _, member = register(client, "knowledge_member")
+    endpoint = f"{ADMIN}/era-knowledge"
+    payload = {"title": "  Quy trình Zircon  ", "keywords": "zircon", "summary": "Mở mục quản lý Zircon."}
+    assert client.get(endpoint).status_code == 401
+    for method, path, kwargs in (
+        ("GET", endpoint, {}), ("POST", endpoint, {"json": payload}),
+        ("PUT", f"{endpoint}/architecture", {"json": payload}), ("DELETE", f"{endpoint}/architecture", {}),
+    ):
+        assert client.request(method, path, headers=member, **kwargs).status_code == 403
+    assert client.post(endpoint, headers=admin, json={**payload, "summary": " "}).status_code == 422
+
+    def cards():
+        return client.get(endpoint, headers=admin).json()["cards"]
+
+    builtin = cards()
+    assert [card["id"] for card in builtin] == [card["id"] for card in CARDS]
+    assert all(card["is_builtin"] and card["is_active"] and not card["customized"] for card in builtin)
+
+    created = client.post(endpoint, headers=admin, json=payload)
+    assert created.status_code == 201
+    card = created.json()
+    card_id = card["id"]
+    assert card_id.startswith("custom_") and len(card_id) == 15
+    assert card["title"] == "Quy trình Zircon" and card["references"] == []
+    assert card["customized"] and not card["is_builtin"]
+    assert cards()[0] == card
+
+    ref = {"path": "Kiến thức quản trị · Quy trình Zircon", "line": 0}
+    matches = search_project_knowledge("zircon", cards=repository.get_active_era_knowledge_cards())["data"]
+    assert matches[0]["sources"] == [{**ref, "excerpt": payload["summary"]}]
+
+    calls = iter([
+        ("project_knowledge", {"query": "zircon"}),
+        ("answer_question", {"category": "project", "answer": payload["summary"], "source_ids": [card_id]}),
+    ])
+
+    def respond(provider, **request):
+        assert "PHẢI gọi project_knowledge" in request["instructions"]
+        assert request["instructions"].endswith(card["title"])
+        name, arguments = next(calls)
+        return {"output": [{
+            "type": "function_call", "call_id": name, "name": name, "arguments": json.dumps(arguments),
+        }]}
+
+    monkeypatch.setattr(ResponsesClient, "create", respond)
+    chat = client.post("/api/v1/agent/chat", headers=member, json={"message": "Giải thích Zircon"})
+    assert chat.status_code == 200
+    answer = chat.json()
+    assert answer["answer"] == payload["summary"] and answer["grounding"] == "project_sources"
+    assert answer["evidence"][-1]["result"]["data"]["sources"][0]["references"] == [ref]
+
+    custom_path = f"{endpoint}/{card_id}"
+    updated = client.put(custom_path, headers=admin, json={**payload, "title": "Zircon cập nhật", "is_active": False})
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "Zircon cập nhật" and not updated.json()["is_active"]
+    assert search_project_knowledge("zircon", cards=repository.get_active_era_knowledge_cards())["data"] == []
+    assert card_id not in {card["id"] for card in repository.get_active_era_knowledge_cards()}
+    assert client.delete(custom_path, headers=admin).status_code == 200
+    assert client.put(custom_path, headers=admin, json=payload).status_code == 404
+    assert client.delete(custom_path, headers=admin).status_code == 404
+
+    builtin_path = f"{endpoint}/{builtin[0]['id']}"
+    assert client.delete(builtin_path, headers=admin).status_code == 404
+    overridden = client.put(builtin_path, headers=admin, json={**payload, "is_active": False})
+    assert overridden.status_code == 200
+    assert overridden.json()["is_builtin"] and overridden.json()["customized"]
+    assert overridden.json()["references"] == builtin[0]["references"]
+    assert not overridden.json()["is_active"]
+    assert client.delete(builtin_path, headers=admin).status_code == 200
+    assert cards() == builtin
+    assert {row["action"] for row in repository.list_audit_logs(30)} >= {
+        "list_era_knowledge", "create_era_knowledge", "update_era_knowledge", "delete_or_reset_era_knowledge",
+    }
+
+
+def test_era_runtime_settings_are_applied_and_credentials_stay_private(admin_api, monkeypatch):
+    import httpx
+
+    from backend.app.ai.responses_client import ResponsesClient
+    from backend.app.api import agent as agent_api
+
+    client, admin, repository = admin_api
+    _, member = register(client, "runtime_era_user")
+    monkeypatch.setenv("AI_API_KEY", "fixture-environment-key")
+    monkeypatch.setenv("AI_MODEL", "env-model")
+    monkeypatch.setenv("AI_BASE_URL", "https://environment.example/v1")
+    monkeypatch.setenv("AI_MAX_OUTPUT_TOKENS", "512")
+    monkeypatch.setenv("AI_TIMEOUT_SECONDS", "95")
+    monkeypatch.setenv("AI_REASONING_EFFORT", "medium")
+    build_tools = MagicMock(side_effect=AssertionError("SQLite tools must stay disabled"))
+    monkeypatch.setattr(agent_api, "build_database_tools", build_tools)
+    control = f"{ADMIN}/era-control"
+    secret = "sk-fixture-private-8Sdk"
+    payload = {
+        "enabled": True, "hourly_limit": 0, "provider_preset": "openrouter",
+        "model": "openai/test-model", "reasoning_effort": "high", "api_key_override": secret,
+        "allow_db_tools": False, "allow_ui_actions": False, "admin_note": "Hãy trả lời ngắn gọn.",
+    }
+    saved = client.put(control, headers=admin, json=payload)
+    assert saved.status_code == 200 and secret not in saved.text
+    policy = saved.json()["policy"]
+    assert policy["has_api_key_override"] is True and policy["api_key_masked"] == "sk-...8Sdk"
+    assert "api_key_override" not in policy
+    assert saved.json()["effective"] == {
+        "base_url": "https://openrouter.ai/api/v1", "model": "openai/test-model",
+        "reasoning_effort": "high", "max_output_tokens": 1024, "timeout_seconds": 25,
+        "configured": True, "key_source": "admin_override",
+    }
+    assert client.get(control, headers=admin).json()["policy"] == policy
+    assert secret not in json.dumps(repository.list_audit_logs(10))
+    assert repository.get_effective_era_overrides()["api_key_override"] == secret
+
+    updated = client.put(control, headers=admin, json={**payload, "max_output_tokens": 4096, "timeout_seconds": 45})
+    assert updated.status_code == 200
+    assert updated.json()["effective"]["max_output_tokens"] == 4096
+    assert updated.json()["effective"]["timeout_seconds"] == 45
+
+    agent_status = client.get("/api/v1/agent/status", headers=member)
+    assert secret not in agent_status.text
+    status = agent_status.json()
+    assert status["model"] == "openai/test-model" and status["api_key_masked"] == "sk-...8Sdk"
+    assert status["allow_db_tools"] is status["allow_ui_actions"] is False
+    assert "stored_climate_data" not in status["capabilities"]
+
+    def respond(provider, **request):
+        assert provider.settings.api_key.get_secret_value() == secret
+        assert provider.settings.reasoning_effort == "high"
+        assert provider.settings.max_output_tokens == 4096
+        assert provider.settings.timeout_seconds == 45
+        assert provider.provider_preset == "openrouter"
+        assert request["instructions"].endswith(payload["admin_note"])
+        assert {tool["name"] for tool in request["tools"]} == {"project_knowledge", "answer_question"}
+        assert json.loads(request["input_items"][-1]["content"])["selected_collection_id"] is None
+        return {"model": provider.settings.model, "output": [{
+            "type": "function_call", "call_id": "call_1", "name": "answer_question",
+            "arguments": '{"category":"general","answer":"Xin chào!","source_ids":[]}',
+        }]}
+
+    monkeypatch.setattr(ResponsesClient, "create", respond)
+    chat = client.post("/api/v1/agent/chat", headers=member,
+                       json={"message": "Xin chào ERA", "selected_collection_id": "private-collection"})
+    assert chat.status_code == 200
+    assert chat.json()["answer"] == "Xin chào!" and chat.json()["actions"] == []
+    assert chat.json()["allow_ui_actions"] is False
+    stored_data_chat = client.post("/api/v1/agent/chat", headers=member, json={"message": "Dữ liệu của tôi"})
+    assert stored_data_chat.json()["request_count"] == 0
+    assert "đã tắt truy vấn" in stored_data_chat.json()["answer"]
+    build_tools.assert_not_called()
+
+    probe = f"{control}/test"
+    assert client.post(probe).status_code == 401
+    assert client.post(probe, headers=member).status_code == 403
+    requests = []
+
+    def provider_models(request):
+        requests.append(request)
+        assert request.method == "GET" and request.url == "https://openrouter.ai/api/v1/models"
+        assert request.headers["Authorization"] == f"Bearer {secret}"
+        assert request.extensions["timeout"]["read"] == 5
+        return httpx.Response(200 if len(requests) == 1 else 401, text=secret)
+
+    http_client = httpx.Client
+    monkeypatch.setattr(auth_api.httpx, "Client",
+                        lambda **options: http_client(transport=httpx.MockTransport(provider_models), **options))
+    for code in (200, 401):
+        response = client.post(probe, headers=admin)
+        assert response.status_code == 200 and secret not in response.text
+        result = response.json()
+        assert result["ok"] is (code == 200) and result["detail"].startswith(f"HTTP {code}")
+        assert result["model"] == "openai/test-model" and isinstance(result["latency_ms"], int)
+
+    legacy = {"enabled": True, "hourly_limit": 5}
+    kept = client.put(control, headers=admin, json={**legacy, "api_key_override": None}).json()
+    assert kept["policy"]["allow_db_tools"] is False and kept["has_api_key_override"] is True
+    cleared = client.put(control, headers=admin, json={
+        **legacy, "provider_preset": "default", "model": "", "reasoning_effort": "",
+        "api_key_override": "", "clear_api_key": True,
+    }).json()
+    assert cleared["api_key_masked"] == "" and cleared["has_api_key_override"] is False
+    assert cleared["effective"]["key_source"] == "environment"
+    assert cleared["effective"]["model"] == "gpt-6-luna"
+    assert cleared["effective"]["reasoning_effort"] == "low"
+    assert cleared["effective"]["base_url"] == "https://modelapi.vn/v1"
+    assert repository.get_effective_era_overrides()["api_key_override"] == ""
+    monkeypatch.setenv("AI_API_KEY", "")
+    missing_key = client.post(probe, headers=admin).json()
+    assert missing_key["ok"] is False and "API Key" in missing_key["detail"]
+    assert len(requests) == 2
+
+    for invalid in ({"base_url": "http://plain.example/v1"}, {"admin_note": "x" * 501},
+                    {"reasoning_effort": "maximum"}, {"provider_preset": "unknown"},
+                    {"max_output_tokens": 255}, {"max_output_tokens": 4097}):
+        response = client.put(control, headers=admin, json={**legacy, "api_key_override": secret, **invalid})
+        assert response.status_code == 422 and secret not in response.text
+
+
+def test_gemini_transport_preserves_tool_continuation():
+    import httpx
+
+    from backend.app.ai.config import AISettings, PROVIDER_BASE_URLS
+    from backend.app.ai.responses_client import ResponsesClient
+
+    requests = []
+    call = {"id": "call_1", "type": "function", "function": {"name": "project_knowledge", "arguments": "{}"},
+            "extra_content": {"google": {"thought_signature": "signature"}}}
+
+    def provider(request):
+        assert request.url == PROVIDER_BASE_URLS["gemini"] + "/chat/completions"
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "model": "gemini-2.5-flash", "choices": [{"message": {"role": "assistant", "tool_calls": [call]}}],
+            "usage": {"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12},
+        })
+
+    settings = AISettings(base_url=PROVIDER_BASE_URLS["gemini"], model="gemini-2.5-flash",
+                          api_key="fixture-key", reasoning_effort="medium")
+    client = ResponsesClient(settings, transport=httpx.MockTransport(provider), provider_preset="gemini")
+    tools = [{"type": "function", "name": "project_knowledge", "description": "Search",
+              "parameters": {"type": "object"}}]
+    items = [{"role": "user", "content": "Xin chào"}]
+    first = client.create(input_items=items, tools=tools, tool_choice="required", instructions="Instructions")
+    assert first["output"][1] == {
+        "type": "function_call", "call_id": "call_1", "name": "project_knowledge", "arguments": "{}",
+    }
+    assert first["usage"]["input_tokens"] == 9
+    client.create(input_items=items + first["output"] + [
+        {"type": "function_call_output", "call_id": "call_1", "output": "source"},
+    ], tools=tools, tool_choice="required", instructions="Instructions")
+    assert requests[0]["reasoning_effort"] == "medium"
+    assert requests[1]["messages"][-2:] == [
+        {"role": "assistant", "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call_1", "content": "source"},
+    ]
+
+
+def test_era_quota_reserves_a_single_slot_under_concurrent_writes(admin_api):
+    client, _, repository = admin_api
+    user_id, _ = register(client, "concurrent_user")
+    now = int(time.time())
+
+    def reserve(_):
+        return repository.reserve_era_request(user_id, "concurrent_user", hourly_limit=1, now=now)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        slots = [slot for slot in pool.map(reserve, range(4)) if slot is not None]
+    assert len(slots) == 1
+    assert repository.get_era_usage_summary(now)["total_24h"] == 0
+    repository.finish_era_request(slots[0], latency_ms=90, ok=True, error=None)
+    repository.record_era_usage(user_id, "concurrent_user", latency_ms=30, ok=False, now=now - 86400)
+    repository.record_era_usage(None, "Guest", latency_ms=120, ok=True, now=now - 7 * 86400)
+    repository.record_era_usage(None, "Guest", latency_ms=120, ok=True, now=now - 7 * 86400 - 1)
+    summary = repository.get_era_usage_summary(now)
+    assert (summary["total_24h"], summary["total_7d"], summary["avg_latency_ms_24h"]) == (2, 3, 60)
+    assert summary["error_count_24h"] == 1
+    assert reserve(None) is None
+    assert repository.reserve_era_request(user_id, "concurrent_user", hourly_limit=1, now=now + 3601) is not None
+
+
+def test_system_announcement_public_read_admin_write_and_safe_fallback(admin_api, monkeypatch):
+    from backend.app.api import routes
+
+    client, admin, repository = admin_api
+    _, user = register(client, "broadcast_user")
+    public = "/api/v1/system/announcement"
+    update = f"{ADMIN}/announcement"
+    default = {"enabled": False, "level": "info", "message": ""}
+    assert client.get(public).json() == default
+    payload = {"enabled": True, "level": "maintenance", "message": "Bảo trì lúc 22:00"}
+    assert client.put(update, json=payload).status_code == 401
+    assert client.put(update, headers=user, json=payload).status_code == 403
+    assert client.put(update, headers=admin, json={**payload, "level": "invalid"}).status_code == 422
+    updated = client.put(update, headers=admin, json=payload)
+    assert updated.status_code == 200
+    assert updated.json() == {**payload, "updated_at": updated.json()["updated_at"]}
+    assert isinstance(updated.json()["updated_at"], int)
+    assert client.get(public).json() == updated.json()
+    assert client.get(public, headers=user).json() == updated.json()
+    assert json.loads(repository.get_system_setting("system_announcement")) == updated.json()
+    audit = next(row for row in repository.list_audit_logs(10) if row["action"] == "update_system_announcement")
+    assert json.loads(audit["detail"]) == payload
+    assert client.put(update, headers=admin, json={**payload, "enabled": False}).status_code == 200
+    assert client.get(public).json()["enabled"] is False
+
+    monkeypatch.setattr(routes, "get_auth_service", MagicMock(side_effect=sqlite3.OperationalError("unavailable")))
+    assert client.get(public).json() == default
+    monkeypatch.setenv("AUTH_ENABLED", "false")
+    get_settings.cache_clear()
+    assert client.get(public).json() == default
+    status = client.get("/api/v1/agent/status").json()
+    assert status["era_enabled"] is True and status["hourly_limit"] == 20
+
+
+def test_admin_notification_lifecycle_and_audit(admin_api):
+    client, admin, repository = admin_api
+    _, user = register(client, "notification_reader")
+    endpoint = f"{ADMIN}/notifications"
+    public = "/api/v1/system/notifications"
+    payload = {"title": " Bảo trì ", "message": " Hệ thống sẽ cập nhật lúc 22:00. ",
+               "level": "maintenance", "category": "announcement", "pinned": True}
+    assert client.get(endpoint).status_code == 401
+    assert client.get(endpoint, headers=user).status_code == 403
+    assert client.post(endpoint, headers=user, json=payload).status_code == 403
+    for invalid in ({"title": " "}, {"message": ""}, {"level": "urgent"}, {"category": "unknown"}):
+        assert client.post(endpoint, headers=admin, json={**payload, **invalid}).status_code == 422
+
+    response = client.post(endpoint, headers=admin, json=payload)
+    assert response.status_code == 201
+    created = response.json()
+    assert created == {
+        **payload, "title": "Bảo trì", "message": "Hệ thống sẽ cập nhật lúc 22:00.",
+        "id": created["id"], "created_at": created["created_at"], "author_username": "fixture_admin",
+        "is_active": True,
+    }
+    assert isinstance(created["created_at"], int)
+    assert client.get(endpoint, headers=admin).json() == {"notifications": [{**created, "read_count": 0}]}
+    assert client.get(public).json() == {"notifications": [created], "unread_count": 1}
+
+    item = f"{endpoint}/{created['id']}"
+    assert client.patch(item, headers=user, json={"is_active": False}).status_code == 403
+    assert client.delete(item, headers=user).status_code == 403
+    hidden = client.patch(item, headers=admin, json={"is_active": False, "pinned": False})
+    assert hidden.status_code == 200
+    assert hidden.json() == {**created, "is_active": False, "pinned": False}
+    assert client.get(public).json() == {"notifications": [], "unread_count": 0}
+    assert client.get(endpoint, headers=admin).json() == {"notifications": [{**hidden.json(), "read_count": 0}]}
+    assert client.patch(item, headers=admin, json={"is_active": True}).json()["is_active"] is True
+    assert client.delete(item, headers=admin).json() == {"status": "deleted"}
+    assert client.delete(item, headers=admin).status_code == 404
+    assert client.patch(item, headers=admin, json={"pinned": True}).status_code == 404
+    assert client.get(endpoint, headers=admin).json() == {"notifications": []}
+
+    logs = [row for row in repository.list_audit_logs(10) if row["target_type"] == "system_notification"]
+    assert [row["action"] for row in logs] == [
+        "delete_notification", "update_notification", "update_notification", "create_notification",
+    ]
+    assert {row["target_id"] for row in logs} == {str(created["id"])}
+    assert {row["actor_username"] for row in logs} == {"fixture_admin"}
+    assert json.loads(logs[2]["detail"]) == {"is_active": False, "pinned": False}
+
+
+def test_notification_reads_are_per_user_idempotent_and_cascade(admin_api):
+    client, admin, repository = admin_api
+    user_id, user = register(client, "notification_reader")
+    _, other = register(client, "other_reader")
+    public = "/api/v1/system/notifications"
+    mark = f"{public}/read"
+    first = repository.create_notification(title="Đầu tiên", message="Nội dung", pinned=True, now=100)
+    second = repository.create_notification(title="Thứ hai", message="Nội dung", category="changelog", now=200)
+    third = repository.create_notification(title="Thứ ba", message="Nội dung", now=200)
+    hidden = repository.create_notification(title="Đã ẩn", message="Nội dung", now=300)
+    repository.update_notification(hidden["id"], is_active=False)
+
+    guest = client.get(public).json()
+    assert guest == {"notifications": [first, third, second], "unread_count": 2}
+    assert client.post(mark, json={}).status_code == 401
+    assert client.get(public, headers={"Authorization": "Bearer wrong-token"}).status_code == 401
+    feed = client.get(public, headers=user)
+    assert feed.headers["Cache-Control"] == "private, no-store"
+    assert feed.json() == {
+        "notifications": [{**notice, "is_read": False} for notice in guest["notifications"]], "unread_count": 3,
+    }
+    selection = {"notification_ids": [first["id"], first["id"], hidden["id"], 999]}
+    assert client.post(mark, headers=user, json={"notification_ids": [2**63]}).status_code == 422
+    assert client.post(mark, headers=user, json={"notification_ids": []}).json() == {"marked": 0}
+    assert client.post(mark, headers=user, json=selection).json() == {"marked": 1}
+    assert client.post(mark, headers=user, json=selection).json() == {"marked": 0}
+    updated = client.get(public, headers=user).json()
+    assert updated["unread_count"] == 2
+    assert [row["is_read"] for row in updated["notifications"]] == [True, False, False]
+    assert client.get(public, headers=other).json()["unread_count"] == 3
+    assert client.post(mark, headers=user, json={}).json() == {"marked": 2}
+    assert client.post(mark, headers=user, json={"notification_ids": None}).json() == {"marked": 0}
+    assert client.get(public, headers=user).json()["unread_count"] == 0
+    assert client.get(public).json() == guest
+    assert client.post(mark, headers=other, json={"notification_ids": [first["id"]]}).json() == {"marked": 1}
+
+    def read_counts():
+        return {row["id"]: row["read_count"] for row in client.get(
+            f"{ADMIN}/notifications", headers=admin,
+        ).json()["notifications"]}
+
+    assert read_counts() == {first["id"]: 2, second["id"]: 1, third["id"]: 1, hidden["id"]: 0}
+    assert client.delete(f"{ADMIN}/notifications/{first['id']}", headers=admin).status_code == 200
+    assert client.delete(f"{AUTH}/users/{user_id}", headers=admin).status_code == 200
+    assert read_counts() == {second["id"]: 0, third["id"]: 0, hidden["id"]: 0}
+    with repository._connect() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM notification_reads").fetchone()[0] == 0
+
+
+def test_notification_badge_counts_active_items_beyond_the_feed_limit(admin_api):
+    client, admin, repository = admin_api
+    for index in range(52):
+        repository.create_notification(title=f"Thông báo {index}", message="Nội dung", now=index)
+    endpoint = "/api/v1/system/notifications"
+    feed = client.get(endpoint, headers=admin).json()
+    assert len(repository.list_notifications()) == len(feed["notifications"]) == 50
+    assert feed["unread_count"] == client.get(endpoint).json()["unread_count"] == 52
+    assert len(client.get(f"{ADMIN}/notifications", headers=admin).json()["notifications"]) == 52
+    assert client.post(f"{endpoint}/read", headers=admin, json={}).json() == {"marked": 52}
+    assert client.get(endpoint, headers=admin).json()["unread_count"] == 0

@@ -11,7 +11,7 @@ from frontend import admin_site
 from frontend.admin import shell
 from frontend.admin.collections import RECENT_FAILURES, STALE_JOBS
 from frontend.admin.live_schedules import LIVE_AUTO_DISABLED
-from frontend.api_client import DashboardApiClient, DashboardApiError
+from frontend.api_client import AdminCollectionHistory, DashboardApiClient, DashboardApiError
 
 
 @pytest.fixture
@@ -37,6 +37,8 @@ def admin_session(monkeypatch):
     monkeypatch.setattr(DashboardApiClient, "list_users", lambda api: [])
     monkeypatch.setattr(DashboardApiClient, "admin_collection_history", lambda api: [])
     monkeypatch.setattr(DashboardApiClient, "admin_live_schedules", lambda api: [])
+    monkeypatch.setattr(DashboardApiClient, "admin_list_notifications", lambda api: [])
+    monkeypatch.setattr(DashboardApiClient, "admin_list_era_knowledge", lambda api: [])
     monkeypatch.setattr(DashboardApiClient, "admin_overview", lambda api: {
         "total_users": 1, "active_users": 1, "disabled_users": 0, "admin_users": 1, "new_today": 0,
     })
@@ -143,6 +145,447 @@ def test_admin_login_opens_dashboard_and_writes_browser_session(admin_app, admin
     assert data["session"] == {
         "access_token": admin_session["access_token"], "expires_at": admin_session["expires_at"],
     }
+
+
+def test_system_shared_cache_metrics_prune_and_clear(admin_app, admin_session, monkeypatch):
+    stats = {
+        "unique_grids": 2, "total_rows": 40, "db_bytes": 2048,
+        "cache_hits": 3, "gap_fills": 2, "cache_misses": 1, "singleflight_deduped": 4,
+    }
+
+    def prune():
+        stats["total_rows"] -= 5
+        return {"deleted": 5, "stats": stats}
+
+    def clear():
+        stats.update(dict.fromkeys(stats.keys() - {"db_bytes"}, 0))
+        return {"deleted": 35, "stats": stats}
+
+    prune_cache = Mock(side_effect=prune)
+    clear_cache = Mock(side_effect=clear)
+    monkeypatch.setattr(DashboardApiClient, "admin_overview", lambda api: {"shared_cache": stats})
+    monkeypatch.setattr(DashboardApiClient, "admin_get_era_control", Mock(side_effect=DashboardApiError("Unavailable")))
+    monkeypatch.setattr(DashboardApiClient, "get_system_announcement", lambda api: {"enabled": False})
+    monkeypatch.setattr(DashboardApiClient, "admin_prune_shared_cache", prune_cache)
+    monkeypatch.setattr(DashboardApiClient, "admin_clear_shared_cache", clear_cache)
+    _open_admin_view(admin_app, admin_session, view="collections")
+
+    assert admin_app.header[0].value == "Quản lý thu thập"
+
+    def metrics():
+        return {metric.label: (metric.value, metric.delta) for metric in admin_app.metric}
+
+    assert any("Kho Cache dùng chung (Open-Meteo)" in item.value for item in admin_app.markdown)
+    assert metrics()["Điểm lưới đã cache"][0] == "2"
+    assert metrics()["Bản ghi dùng chung"] == ("40", shell.format_bytes(2048))
+    assert metrics()["Cache Hit (0 HTTP)"] == ("3", "Tỷ lệ 50.0%")
+    assert metrics()["Gap-Fill / Gộp luồng"][0] == "2 · 4"
+
+    admin_app.button(key="admin_prune_shared_cache").click().run()
+    prune_cache.assert_called_once_with()
+    assert metrics()["Bản ghi dùng chung"][0] == "35"
+    admin_app.button(key="admin_clear_shared_cache").click().run()
+    clear_cache.assert_not_called()
+    _click_dialog_button(admin_app, "admin_clear_shared_cache", "admin_clear_shared_cache_cancel")
+    clear_cache.assert_not_called()
+    admin_app.button(key="admin_clear_shared_cache").click().run()
+    _click_dialog_button(admin_app, "admin_clear_shared_cache", "admin_clear_shared_cache_confirm")
+    clear_cache.assert_called_once_with()
+    assert not admin_app.exception
+    assert metrics()["Cache Hit (0 HTTP)"][0] == "0"
+    assert metrics()["Cache Hit (0 HTTP)"][1] == "Chưa có lượt gọi"
+
+
+def test_system_renders_and_saves_era_control_and_broadcast(admin_app, admin_session, monkeypatch):
+    policy = {"enabled": True, "hourly_limit": 20}
+    announcement = {"enabled": False, "level": "info", "message": ""}
+    control = {"policy": policy, "summary": {
+        "total_24h": 4, "total_7d": 9, "error_count_24h": 1, "avg_latency_ms_24h": 26.5,
+        "by_user": [{"username": "an", "count_24h": 4, "count_7d": 9, "error_count_24h": 1}],
+    }}
+
+    def save_policy(enabled, hourly_limit):
+        policy.update(enabled=enabled, hourly_limit=hourly_limit)
+        return control
+
+    def publish(enabled, level, message):
+        announcement.update(enabled=enabled, level=level, message=message)
+        return announcement
+
+    update_policy = Mock(side_effect=save_policy)
+    update_announcement = Mock(side_effect=publish)
+    monkeypatch.setattr(DashboardApiClient, "admin_get_era_control", lambda api: control)
+    monkeypatch.setattr(DashboardApiClient, "get_system_announcement", lambda api: announcement)
+    monkeypatch.setattr(DashboardApiClient, "admin_update_era_control", update_policy)
+    monkeypatch.setattr(DashboardApiClient, "admin_update_announcement", update_announcement)
+    _open_admin_view(admin_app, admin_session, view="system")
+
+    metrics = {card.label: card.value for card in admin_app.metric}
+    assert [metrics[label] for label in ("Lượt hỏi 24h", "Lỗi 24h", "Độ trễ TB (ms)", "Trạng thái")] == [
+        "4", "1", "26.5", "Đang bật",
+    ]
+    assert admin_app.selectbox(key="admin_era_provider").value == "modelapi"
+    assert admin_app.selectbox(key="admin_era_model").value == "gpt-6-luna"
+    assert admin_app.selectbox(key="admin_era_reasoning").value == "low"
+    assert admin_app.number_input(key="admin_era_max_output_tokens").value == 1024
+    assert admin_app.number_input(key="admin_era_timeout_seconds").value == 25
+    assert admin_app.number_input(key="admin_era_hourly_limit").value == 20
+    admin_app.toggle(key="admin_era_enabled").set_value(False)
+    admin_app.number_input(key="admin_era_hourly_limit").set_value(0)
+    admin_app.button(key="admin_save_era_policy").click().run()
+    update_policy.assert_called_once_with(False, 0)
+    assert next(card.value for card in admin_app.metric if card.label == "Trạng thái") == "Đang tắt"
+
+    assert not admin_app.exception
+    del admin_app.session_state["admin_section"]
+    _open_admin_view(admin_app, admin_session, view="notifications")
+    assert admin_app.header[0].value == "Quản lý thông báo"
+    assert not admin_app.exception
+
+
+def test_system_era_training_studio(admin_app, admin_session, monkeypatch, tmp_path):
+    from backend.app.ai.agent import INSTRUCTIONS
+    from backend.app.ai.db_tools import GUIDES
+    from backend.app.storage.auth_repository import AuthRepository
+
+    repository = AuthRepository(tmp_path / "auth.sqlite3")
+
+    def control(api):
+        return {
+            "policy": repository.get_era_policy(), "summary": repository.get_era_usage_summary(),
+            "defaults": {"system_prompt": INSTRUCTIONS, "guides": GUIDES},
+        }
+
+    def save_policy(api, enabled, hourly_limit, **changes):
+        repository.set_era_policy(enabled=enabled, hourly_limit=hourly_limit, now=int(time.time()), **changes)
+
+    def add_card(api, **fields):
+        return repository.upsert_era_knowledge_card(card_id=None, **fields)
+
+    def update_card(api, card_id, **fields):
+        return repository.upsert_era_knowledge_card(card_id=card_id, **fields)
+
+    monkeypatch.setattr(DashboardApiClient, "admin_get_era_control", control)
+    monkeypatch.setattr(DashboardApiClient, "admin_update_era_control", save_policy)
+    monkeypatch.setattr(DashboardApiClient, "admin_list_era_knowledge", lambda api: repository.list_era_knowledge_cards())
+    monkeypatch.setattr(DashboardApiClient, "admin_create_era_knowledge", add_card)
+    monkeypatch.setattr(DashboardApiClient, "admin_update_era_knowledge", update_card)
+    monkeypatch.setattr(DashboardApiClient, "admin_delete_era_knowledge",
+                        lambda api, card_id: repository.delete_or_reset_era_knowledge_card(card_id))
+    _open_admin_view(admin_app, admin_session, view="system")
+
+    assert admin_app.tabs[2].label == "Huấn luyện & Kiến thức ERA"
+    assert admin_app.text_area(key="admin_era_system_prompt").value == INSTRUCTIONS
+    assert admin_app.text_area(key="admin_era_guide_charts").value == GUIDES["charts"]
+    assert admin_app.button(key="admin_era_reset_system_prompt").proto.disabled
+    assert admin_app.button(key="admin_era_reset_guides").proto.disabled
+
+    admin_app.text_area(key="admin_era_system_prompt").set_value("Trả lời ngắn gọn.")
+    admin_app.text_area(key="admin_era_guide_charts").set_value("Mở trang Biểu đồ.")
+    admin_app.button(key="admin_save_era_policy").click().run()
+    assert repository.get_era_policy()["system_prompt_override"] == "Trả lời ngắn gọn."
+    assert repository.get_era_policy()["guides_override"] == {"charts": "Mở trang Biểu đồ."}
+    admin_app.button(key="admin_era_reset_system_prompt").click().run()
+    assert admin_app.text_area(key="admin_era_system_prompt").value == INSTRUCTIONS
+    assert repository.get_era_policy()["guides_override"] == {"charts": "Mở trang Biểu đồ."}
+    admin_app.button(key="admin_era_reset_guides").click().run()
+    assert admin_app.text_area(key="admin_era_guide_charts").value == GUIDES["charts"]
+    assert repository.get_era_policy()["guides_override"] == {}
+
+    prefix = "admin_era_knowledge_new"
+    admin_app.text_input(key=f"{prefix}_title").set_value("Quy trình Zircon")
+    admin_app.text_input(key=f"{prefix}_keywords").set_value("zircon kiểm tra")
+    admin_app.text_area(key=f"{prefix}_summary").set_value("Mở mục kiểm tra.")
+    admin_app.button(key=f"{prefix}_save").click().run()
+    assert not admin_app.exception
+    assert admin_app.text_input(key=f"{prefix}_title").value == ""
+    card = repository.list_era_knowledge_cards()[0]
+    assert card["title"] == "Quy trình Zircon" and not card["is_builtin"]
+
+    prefix = f"admin_era_knowledge_{card['id']}"
+    admin_app.text_area(key=f"{prefix}_summary").set_value("Mở mục kiểm tra nâng cao.")
+    admin_app.toggle(key=f"{prefix}_is_active").set_value(False)
+    admin_app.button(key=f"{prefix}_save").click().run()
+    assert not admin_app.exception
+    updated = repository.list_era_knowledge_cards()[0]
+    assert updated["summary"] == "Mở mục kiểm tra nâng cao." and not updated["is_active"]
+    admin_app.button(key=f"{prefix}_remove").click().run()
+    assert not admin_app.exception
+    assert all(card["is_builtin"] for card in repository.list_era_knowledge_cards())
+
+
+def test_system_era_runtime_controls_and_connection_probe(admin_app, admin_session, monkeypatch):
+    secret = "sk-admin-ui-fixture-8Sdk"
+    policy = {
+        "enabled": True, "hourly_limit": 20, "provider_preset": "openrouter",
+        "model": "openai/gpt-5-mini", "reasoning_effort": "medium", "allow_db_tools": True,
+        "allow_ui_actions": True, "admin_note": "", "has_api_key_override": True, "api_key_masked": "sk-...8Sdk",
+    }
+    control = {
+        "policy": policy, "effective": {"model": policy["model"], "base_url": "https://openrouter.ai/api/v1"},
+        "summary": {"total_24h": 4, "error_count_24h": 0, "avg_latency_ms_24h": 32, "by_user": []},
+    }
+
+    def save(enabled, hourly_limit, **changes):
+        clear = changes.pop("clear_api_key", False)
+        key = changes.pop("api_key_override", None)
+        policy.update(enabled=enabled, hourly_limit=hourly_limit, **changes)
+        if clear or key:
+            policy.update(has_api_key_override=not clear, api_key_masked="" if clear else "sk-...8Sdk")
+        control["effective"].update(model=policy["model"], base_url=policy.get("base_url"))
+        return control
+
+    update = Mock(side_effect=save)
+    probe = Mock(return_value={"ok": True, "latency_ms": 42, "detail": "HTTP 200"})
+    monkeypatch.setattr(DashboardApiClient, "admin_get_era_control", lambda api: control)
+    monkeypatch.setattr(DashboardApiClient, "admin_update_era_control", update)
+    monkeypatch.setattr(DashboardApiClient, "admin_test_era_connection", probe)
+    _open_admin_view(admin_app, admin_session, view="system")
+
+    assert next(metric.value for metric in admin_app.metric if metric.label == "Model đang dùng") == "gpt-5-mini"
+    assert admin_app.text_input(key="admin_era_api_key").value == ""
+    assert admin_app.text_input(key="admin_era_api_key").proto.placeholder == "sk-...8Sdk"
+    assert any(widget.label == "Base URL" and widget.value == "https://openrouter.ai/api/v1"
+               and widget.proto.disabled for widget in admin_app.text_input)
+
+    admin_app.selectbox(key="admin_era_provider").set_value("groq").run()
+    assert "openai/gpt-oss-20b" in admin_app.selectbox(key="admin_era_model").options
+    assert any(widget.label == "Base URL" and widget.value == "https://api.groq.com/openai/v1"
+               for widget in admin_app.text_input)
+    admin_app.selectbox(key="admin_era_provider").set_value("custom").run()
+    admin_app.selectbox(key="admin_era_model").set_value(None).run()
+    admin_app.text_input(key="admin_era_custom_url").set_value("https://gateway.example/v1")
+    admin_app.text_input(key="admin_era_custom_model").set_value("custom-model")
+    admin_app.selectbox(key="admin_era_reasoning").set_value("high")
+    admin_app.text_input(key="admin_era_api_key").set_value(secret)
+    admin_app.toggle(key="admin_era_allow_db_tools").set_value(False)
+    admin_app.toggle(key="admin_era_allow_ui_actions").set_value(False)
+    admin_app.text_area(key="admin_era_note").set_value("Trả lời ngắn gọn.")
+    admin_app.button(key="admin_save_era_policy").click().run()
+    update.assert_called_once_with(
+        True, 20, provider_preset="custom", base_url="https://gateway.example/v1", model="custom-model",
+        reasoning_effort="high", allow_db_tools=False, allow_ui_actions=False,
+        admin_note="Trả lời ngắn gọn.", api_key_override=secret,
+    )
+    assert not admin_app.exception
+    assert admin_app.text_input(key="admin_era_api_key").value == ""
+    assert next(metric.value for metric in admin_app.metric if metric.label == "Model đang dùng") == "custom-model"
+
+    admin_app.button(key="admin_test_era_connection").click().run()
+    probe.assert_called_once_with(
+        provider_preset="custom", base_url="https://gateway.example/v1",
+        model="custom-model", clear_api_key=False,
+    )
+    assert any(alert.value == "HTTP 200 · 42 ms" for alert in admin_app.success)
+    admin_app.checkbox(key="admin_era_clear_api_key").set_value(True)
+    admin_app.button(key="admin_save_era_policy").click().run()
+    assert update.call_args.args == (True, 20) and update.call_args.kwargs == {"clear_api_key": True}
+    assert admin_app.text_input(key="admin_era_api_key").proto.placeholder == "Nhập API Key"
+
+
+def test_notifications_page_can_publish_toggle_and_delete(admin_app, admin_session, monkeypatch):
+    notices = []
+    monkeypatch.setattr(DashboardApiClient, "admin_get_era_control", Mock(side_effect=DashboardApiError("Unavailable")))
+    monkeypatch.setattr(DashboardApiClient, "get_system_announcement", lambda api: {"enabled": False})
+    monkeypatch.setattr(DashboardApiClient, "admin_list_notifications", lambda api: notices)
+
+    def create(**fields):
+        notice = {**fields, "id": 17, "created_at": 1795825140, "is_active": True, "read_count": 3}
+        notices.append(notice)
+        return notice
+
+    def update(notification_id, **changes):
+        assert notification_id == 17
+        notices[0].update(changes)
+        return notices[0]
+
+    publish = Mock(side_effect=create)
+    patch_notice = Mock(side_effect=update)
+    delete = Mock(side_effect=lambda notification_id: notices.clear())
+    monkeypatch.setattr(DashboardApiClient, "admin_create_notification", publish)
+    monkeypatch.setattr(DashboardApiClient, "admin_update_notification", patch_notice)
+    monkeypatch.setattr(DashboardApiClient, "admin_delete_notification", delete)
+    _open_admin_view(admin_app, admin_session, "notifications")
+    assert admin_app.header[0].value == "Quản lý thông báo"
+    submit = "admin_publish_notification"
+    assert admin_app.button(key=submit).proto.type == "primary"
+    admin_app.button(key=submit).click().run()
+    publish.assert_not_called()
+    assert any("Vui lòng nhập tiêu đề" in el.value for el in admin_app.error)
+
+    admin_app.text_input(key="admin_notification_title").set_value(" ERA 2.0 ")
+    admin_app.text_area(key="admin_notification_message").set_value(" Thêm bộ lọc mới. ")
+    admin_app.selectbox(key="admin_notification_category").set_value("changelog")
+    admin_app.selectbox(key="admin_notification_level").set_value("warning")
+    admin_app.checkbox(key="admin_notification_pinned").set_value(True)
+    admin_app.button(key=submit).click().run()
+    publish.assert_called_once_with(
+        title="ERA 2.0", message="Thêm bộ lọc mới.", category="changelog", level="warning", pinned=True,
+    )
+    assert admin_app.text_input(key="admin_notification_title").value == ""
+    assert any("ERA 2.0" in el.value for el in admin_app.html)
+    assert any("Đã đọc 3" in el.value and "(UTC+7)" in el.value for el in admin_app.caption)
+    assert admin_app.button(key="admin_notification_active_17").label == "Ẩn"
+    admin_app.button(key="admin_notification_active_17").click().run()
+    patch_notice.assert_called_with(17, is_active=False)
+    assert admin_app.button(key="admin_notification_active_17").label == "Hiện"
+    admin_app.button(key="admin_notification_pin_17").click().run()
+    patch_notice.assert_called_with(17, pinned=False)
+    assert admin_app.button(key="admin_notification_pin_17").label == "Ghim"
+
+    opener = "admin_notification_delete_17"
+    admin_app.button(key=opener).click().run()
+    delete.assert_not_called()
+    _click_dialog_button(admin_app, opener, "admin_notification_delete_confirm_17")
+    delete.assert_called_once_with(17)
+    assert any(el.value == "Chưa có thông báo nào." for el in admin_app.caption)
+
+
+@pytest.mark.parametrize("guest", [True, False])
+def test_workspace_notification_tabs_badge_and_mark_read(monkeypatch, guest):
+    from frontend import ai_chat, workflow
+
+    base_url = "http://notification-center.test"
+    token = None if guest else "fixture-notification-reader"
+    now = int(time.time())
+    notices = [
+        {"category": "announcement", "title": "Thông báo <mới>", "message": "Nội dung\n<script>",
+         "created_at": now - 300, "level": "warning", "pinned": True},
+        {"category": "changelog", "title": "Nhật ký ERA", "message": "Cải tiến hiển thị",
+         "created_at": now - 3600, "level": "info", "pinned": False},
+    ]
+    marked = False
+
+    def list_notifications(api):
+        assert api.access_token == token
+        if guest:
+            return {"unread_count": 1, "notifications": notices}
+        return {
+            "unread_count": 0 if marked else 12,
+            "notifications": [{**notice, "is_read": marked} for notice in notices],
+        }
+
+    def mark_read(api, notification_ids=None):
+        nonlocal marked
+        assert api.access_token == token and notification_ids is None
+        marked = True
+        return {"marked": 12}
+
+    load = Mock(side_effect=list_notifications)
+    mark = Mock(side_effect=mark_read)
+    monkeypatch.setenv("API_BASE_URL", base_url)
+    monkeypatch.setattr(workflow, "get_settings", lambda: SimpleNamespace(auth_enabled=True))
+    monkeypatch.setattr(workflow, "restore_account", lambda api: not guest)
+    monkeypatch.setattr(workflow, "render_section", lambda section, *, guest: None)
+    monkeypatch.setattr(ai_chat, "render_ai_chat", lambda api: None)
+    monkeypatch.setattr(DashboardApiClient, "get_system_announcement", lambda api: {"enabled": False})
+    monkeypatch.setattr(DashboardApiClient, "list_system_notifications", lambda api: load(api))
+    monkeypatch.setattr(DashboardApiClient, "mark_notifications_read", lambda api: mark(api))
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15)
+    if token:
+        app.session_state["auth_access_token"] = token
+    app.run()
+
+    def html():
+        return "\n".join(el.value for el in app.html)
+
+    assert not app.exception
+    assert f"content:'{'1' if guest else '9+'}'" in html()
+    assert "Thông báo &lt;mới&gt;" in html()
+    assert "Nội dung\n&lt;script&gt;" in html()
+    assert "5 phút trước · " in html() and "(UTC+7)" in html()
+    assert 'aria-label="Đã ghim"' in html()
+    assert 'aria-label="Chưa đọc"' in html()
+    assert "Nhật ký ERA" not in html()
+    app.segmented_control(key="era5_notification_category").set_value("changelog").run()
+    assert "Nhật ký ERA" in html()
+    assert "Thông báo &lt;mới&gt;" not in html()
+    load.assert_called_once()
+
+    if guest:
+        assert not any(button.key == "era5_notifications_mark_all" for button in app.button)
+        mark.assert_not_called()
+    else:
+        app.button(key="era5_notifications_mark_all").click().run()
+        assert not app.exception
+        mark.assert_called_once()
+        assert load.call_count == 2
+        assert "Nhật ký ERA" in html()
+        assert 'aria-label="Chưa đọc"' not in html()
+        assert "content:'9+'" not in html()
+        assert not any(button.key == "era5_notifications_mark_all" for button in app.button)
+
+
+@pytest.mark.parametrize(("guest", "enabled", "level", "message", "kind", "icon"), [
+    (True, True, "info", "  Hệ thống đã cập nhật  ", "info", "campaign"),
+    (False, True, "warning", "Cảnh báo gián đoạn", "warning", "warning"),
+    (False, True, "maintenance", "Đang bảo trì", "error", "engineering"),
+    (True, False, "info", "Thông báo đã tắt", None, None),
+    (False, True, "info", "   ", None, None),
+])
+def test_main_workspace_renders_only_active_nonblank_broadcasts(monkeypatch, guest, enabled, level, message, kind, icon):
+    from frontend import ai_chat, workflow
+
+    load = Mock(return_value={"enabled": enabled, "level": level, "message": message})
+    monkeypatch.setenv("API_BASE_URL", "http://announcement.test")
+    monkeypatch.setattr(workflow, "get_settings", lambda: SimpleNamespace(auth_enabled=True))
+    monkeypatch.setattr(workflow, "restore_account", lambda api: not guest)
+    monkeypatch.setattr(ai_chat, "render_ai_chat", lambda api: None)
+    monkeypatch.setattr(workflow, "render_section", lambda section, *, guest: workflow.st.write("Workspace"))
+    monkeypatch.setattr(DashboardApiClient, "get_system_announcement", load)
+    workflow._read_system_announcement.clear()
+    try:
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
+        assert not app.exception
+        alerts = [(name, item) for name in ("info", "warning", "error") for item in getattr(app, name)]
+        if kind is None:
+            assert not alerts
+        else:
+            [(name, banner)] = alerts
+            assert name == kind
+            assert banner.value == message.strip()
+            assert banner.proto.icon == f":material/{icon}:"
+        app.run()
+        load.assert_called_once()
+    finally:
+        workflow._read_system_announcement.clear()
+
+
+def test_overview_service_ping_persists_in_session(admin_app, admin_session, monkeypatch):
+    result = {
+        "open_meteo": {"ok": True, "latency_ms": 142, "detail": "HTTP 200"},
+        "era_ai": {"ok": True, "configured": True, "latency_ms": 0.2, "detail": "Đã cấu hình AI_API_KEY."},
+    }
+    ping = Mock(return_value=result)
+    monkeypatch.setattr(DashboardApiClient, "admin_ping_services", ping)
+    _open_admin_view(admin_app, admin_session, "overview")
+    ping.assert_not_called()
+    admin_app.button(key="admin_ping_services").click().run()
+    admin_app.run()
+    assert not admin_app.exception
+    ping.assert_called_once_with()
+    assert admin_app.session_state["admin_service_ping"] == result
+    assert any(caption.value == "Open-Meteo: 142 ms · ERA AI: Sẵn sàng" for caption in admin_app.caption)
+
+
+def test_collection_cleanup_requires_confirmation_and_uses_full_history(admin_app, admin_session, monkeypatch):
+    history = AdminCollectionHistory([], cleanup_available=True)
+
+    def cleanup():
+        history.cleanup_available = False
+        return {"deleted": 2}
+
+    delete_failed = Mock(side_effect=cleanup)
+    monkeypatch.setattr(DashboardApiClient, "admin_collection_history", lambda api: history)
+    monkeypatch.setattr(DashboardApiClient, "admin_cleanup_failed_collections", delete_failed)
+    _open_admin_view(admin_app, admin_session, "collections")
+    assert not admin_app.button(key="admin_cleanup_failed").disabled
+    admin_app.button(key="admin_cleanup_failed").click().run()
+    delete_failed.assert_not_called()
+    _click_dialog_button(admin_app, "admin_cleanup_failed", "admin_cleanup_failed_confirm")
+    delete_failed.assert_called_once_with()
+    assert not admin_app.exception
+    assert admin_app.button(key="admin_cleanup_failed").disabled
 
 
 @pytest.mark.parametrize("has_saved_session", [False, True])
@@ -361,13 +804,14 @@ def test_admin_collections_filters_formats_and_exports_history(admin_app, admin_
     assert [(item["id"], item["label"], item["icon"]) for item in navigation] == [
         ("overview", "Tổng quan", "dashboard"), ("accounts", "Quản lý người dùng", "manage_accounts"),
         ("collections", "Quản lý thu thập", "cloud_download"), ("live-schedules", "Quản lý cập nhật", "sync"),
+        ("notifications", "Quản lý thông báo", "notifications"), ("system", "Cấu hình AI", "smart_toy"),
     ]
     user = admin_app.selectbox(key="admin_history_user")
     assert user.label == "Người dùng"
     assert user.options == ["Tất cả người dùng", "an", "binh", "chi"]
     frame = admin_app.dataframe[0].value
     assert list(frame.columns) == [
-        "Tài khoản", "Địa điểm", "Khoảng dữ liệu", "Biến & Nguồn", "Độ phủ (%)",
+        "Tài khoản", "Địa điểm", "Khoảng dữ liệu", "Độ phủ (%)",
         "Điểm dữ liệu", "Trạng thái", "Thời lượng", "Tạo lúc (UTC+7)", "Live",
     ]
 

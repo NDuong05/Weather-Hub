@@ -15,9 +15,15 @@ from backend.app.domain.schemas import ClimatePoint, Location
 from backend.app.domain.time_utils import to_utc_naive
 
 
+LIVE_TTL_SECONDS = 1800
+_METRIC_NAMES = ("cache_hits", "gap_fills", "cache_misses", "http_calls", "singleflight_deduped")
+
+
 class SharedOpenMeteoCache:
     def __init__(self, db_path: Path):
         self._db_path = db_path
+        self._metrics_lock = Lock()
+        self._metrics = dict.fromkeys(_METRIC_NAMES, 0)
         db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
@@ -58,7 +64,7 @@ class SharedOpenMeteoCache:
 
     def read_range(
         self, dataset: str, grid: Location, start_utc: datetime, end_utc: datetime, *,
-        required_variables: set[str], live_ttl_seconds: int = 1800, now: int | None = None,
+        required_variables: set[str], live_ttl_seconds: int = LIVE_TTL_SECONDS, now: int | None = None,
     ) -> tuple[dict[str, list[ClimatePoint]], set[datetime]]:
         now = int(time()) if now is None else now
         series = defaultdict(list)
@@ -111,15 +117,44 @@ class SharedOpenMeteoCache:
                     is_historical=excluded.is_historical
             """, records())
 
-    def stats(self) -> dict[str, int]:
+    def record_event(self, event: str) -> None:
+        with self._metrics_lock:
+            self._metrics[event] += 1
+
+    def metrics(self) -> dict[str, int]:
+        with self._metrics_lock:
+            return self._metrics.copy()
+
+    def prune_expired_live(self, live_ttl_seconds: int = LIVE_TTL_SECONDS, now: int | None = None) -> int:
+        now = int(time()) if now is None else now
         with self._connect() as connection:
-            total_rows = connection.execute("SELECT COUNT(*) FROM shared_hourly_observations").fetchone()[0]
-            unique_grids = connection.execute("""
-                SELECT COUNT(*) FROM (
-                    SELECT DISTINCT dataset, grid_lat, grid_lon FROM shared_hourly_observations
+            return connection.execute(
+                "DELETE FROM shared_hourly_observations WHERE is_historical=0 AND fetched_at<?",
+                (now - live_ttl_seconds,),
+            ).rowcount
+
+    def clear_all(self) -> int:
+        with self._metrics_lock:
+            with self._connect() as connection:
+                deleted = connection.execute("DELETE FROM shared_hourly_observations").rowcount
+                connection.execute("DELETE FROM shared_location_grids")
+            self._metrics = dict.fromkeys(_METRIC_NAMES, 0)
+        return deleted
+
+    def stats(self) -> dict[str, int]:
+        with self._metrics_lock, self._connect() as connection:
+            total_rows, unique_grids, historical_rows, live_rows = connection.execute("""
+                SELECT COALESCE(SUM(total), 0), COUNT(*),
+                       COALESCE(SUM(historical), 0), COALESCE(SUM(live), 0)
+                FROM (
+                    SELECT COUNT(*) AS total, SUM(is_historical=1) AS historical,
+                           SUM(is_historical=0) AS live
+                    FROM shared_hourly_observations
+                    GROUP BY dataset, grid_lat, grid_lon
                 )
-            """).fetchone()[0]
-        return dict(total_rows=total_rows, unique_grids=unique_grids, db_bytes=self._db_path.stat().st_size)
+            """).fetchone()
+            return dict(total_rows=total_rows, unique_grids=unique_grids, db_bytes=self._db_path.stat().st_size,
+                        historical_rows=historical_rows, live_rows=live_rows, **self._metrics)
 
 
 T = TypeVar("T")
@@ -139,7 +174,7 @@ class Singleflight:
         self._lock = Lock()
         self._flights: dict[Hashable, _Flight] = {}
 
-    def do(self, key: Hashable, fn: Callable[[], T]) -> T:
+    def do(self, key: Hashable, fn: Callable[[], T], on_deduped: Callable[[], None] | None = None) -> T:
         with self._lock:
             flight = self._flights.get(key)
             leader = flight is None
@@ -147,6 +182,8 @@ class Singleflight:
                 flight = self._flights[key] = _Flight()
 
         if not leader:
+            if on_deduped is not None:
+                on_deduped()
             flight.done.wait()
             if flight.error is not None:
                 raise flight.error

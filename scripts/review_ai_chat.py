@@ -162,7 +162,7 @@ def main():
             page.set_viewport_size(dict(width=1366,height=768))
             box=shell.bounding_box()
             assert 360<=box['width']<=440 and box['y']>=60 and box['y']+box['height']<=768
-            workspace=page.locator('.st-key-are_workspace').bounding_box()
+            workspace=page.locator('.st-key-era_workspace').bounding_box()
             assert workspace['x']+workspace['width']<=box['x']
             expect(shell.get_by_placeholder('Hỏi ERA…')).to_be_in_viewport(ratio=1)
             page.screenshot(path=str(out/'laptop.png'))
@@ -170,6 +170,12 @@ def main():
             expect(shell.locator('.pet-heading img[data-mode="sun"]')).to_be_visible()
             page.get_by_role('button',name='Bật chế độ tối',exact=True).click()
             expect(shell.locator('.pet-heading img[data-mode="moon"]')).to_be_visible()
+            shell.get_by_role('button',name='Mở rộng',exact=True).click()
+            expect(shell.get_by_role('button',name='Thu gọn',exact=True)).to_be_visible()
+            assert shell.locator('.st-key-ai_chat_messages').bounding_box()['width'] <= 780
+            assert shell.bounding_box()['width'] > 900
+            page.screenshot(path=str(out/'expanded-dark.png'))
+            shell.get_by_role('button',name='Thu gọn',exact=True).click()
             page.get_by_role('button',name='Bật chế độ sáng',exact=True).click()
             expect(shell.locator('.pet-heading img[data-mode="sun"]')).to_be_visible()
             shell.get_by_role('button',name='Đóng chat',exact=True).click()
@@ -178,7 +184,8 @@ def main():
             expect(shell).to_be_visible()
             shell.get_by_placeholder('Hỏi ERA…').fill('Thống kê nhiệt độ ngày 01/01/2025')
             shell.get_by_placeholder('Hỏi ERA…').press('Enter')
-            expect(shell.get_by_text('Đang kiểm tra dữ liệu…',exact=False)).to_be_visible()
+            expect(shell.get_by_role('status').get_by_text('ERA đang phân tích dữ liệu…',exact=True)).to_be_visible()
+            expect(shell.get_by_placeholder('Hỏi ERA…')).to_be_disabled()
             shell.get_by_role('button',name='Đóng chat',exact=True).click()
             expect(shell).not_to_be_visible()
             page.get_by_role('complementary', name='Điều hướng khí tượng').get_by_role(
@@ -200,6 +207,7 @@ def main():
             page.get_by_role('button',name='AI chat',exact=True).click()
             expect(shell.get_by_text('Thống kê từ service:',exact=False)).to_be_visible()
             page.set_viewport_size(dict(width=390,height=844))
+            expect(page.locator('.era5-workspace-sidebar')).to_be_hidden()
             expect(shell).to_be_visible()
             box=shell.bounding_box()
             assert box['x']>=0 and box['x']+box['width']<=390 and box['y']>=0
@@ -240,10 +248,23 @@ def main():
             page.screenshot(path=str(out/'applied-daily-action.png'))
             page.get_by_role('button',name='AI chat',exact=True).click()
             chat_input=shell.get_by_placeholder('Hỏi ERA…')
+            expect(chat_input).to_be_enabled()
             chart_url=page.url
+            page.evaluate('''() => {
+                const previous = document.querySelectorAll('[class*="st-key-ai_chat_assistant_"]').length;
+                window.eraReplyLengths = [];
+                const observer = new MutationObserver(() => {
+                    const replies = document.querySelectorAll('[class*="st-key-ai_chat_assistant_"]');
+                    const length = replies[previous]?.querySelector('[data-testid="stMarkdownContainer"]')?.textContent.length;
+                    if (length && length !== window.eraReplyLengths.at(-1)) window.eraReplyLengths.push(length);
+                });
+                observer.observe(document.body, {childList:true, characterData:true, subtree:true});
+            }''')
             chat_input.fill('Phân tích biểu đồ đang xem')
             chat_input.press('Enter')
             expect(shell.get_by_text('Phân tích Nhiệt độ · °C · chu kỳ ngày',exact=False)).to_be_visible(timeout=15000)
+            expect(shell.locator('[class*="st-key-ai_chat_assistant_"]').last.get_by_text('Chi tiết dữ liệu',exact=True)).to_be_visible()
+            assert page.evaluate('window.eraReplyLengths.length') >= 3
             assert page.url==chart_url  # Analysis does not change the active plot.
             page.screenshot(path=str(out/'chart-analysis.png'))
             chat_input.fill('Tìm dữ liệu Hà Nội fixture')

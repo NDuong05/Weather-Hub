@@ -5,6 +5,10 @@ from uuid import uuid4
 import streamlit as st
 
 
+NOTIFICATION_LEVELS = {"info": "Thông tin", "warning": "Cảnh báo", "maintenance": "Bảo trì"}
+NOTIFICATION_CATEGORIES = {"announcement": "Thông báo", "changelog": "Dòng thời gian"}
+
+
 # ---------------------------------------------------------------------------
 # Error message translation table (English backend → Vietnamese user-friendly)
 # ---------------------------------------------------------------------------

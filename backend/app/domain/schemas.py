@@ -219,6 +219,7 @@ class DownloadCreateResponse(BaseModel):
     job_id: str
     status: DownloadJobStatus
     collection_id: str | None = None
+    merged: bool = False
 
 
 class DownloadArtifact(BaseModel):
@@ -249,6 +250,7 @@ class DownloadJob(BaseModel):
     retrieval_variables: list[str] = Field(default_factory=list)
     quality: QualityReport | None = None
     collection_id: str | None = None
+    merged: bool = False
     collection_name: str | None = None
     place_name: str | None = None
     requested_start: datetime | None = None

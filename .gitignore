@@ -51,3 +51,5 @@ output/
 tmp/
 .pytest_cache/
 pytest-cache-files-*/
+.tmp-*/
+.admin-ui-verify/

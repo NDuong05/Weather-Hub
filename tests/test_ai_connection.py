@@ -25,7 +25,7 @@ def test_responses_roundtrip_is_bounded_low_and_stateless():
         assert request.headers['Authorization']=='Bearer fixture-secret'
         assert body['model']=='gpt-6-luna'
         assert body['reasoning']=={'effort':'low'}
-        assert body['max_output_tokens']==512
+        assert body['max_output_tokens']==1024
         assert body['store'] is False and body['stream'] is False
         assert body['parallel_tool_calls'] is False
         result=fixture.handle_request(request)
