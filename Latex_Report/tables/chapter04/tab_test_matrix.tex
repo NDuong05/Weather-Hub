@@ -1,0 +1,32 @@
+% ==============================================================================
+% tables/chapter04/tab_test_matrix.tex
+% ==============================================================================
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{@{}C{0.9cm} L{2.2cm} L{3.1cm} L{3.3cm} L{4.3cm}@{}}
+\caption{Ma trận 12 ca kiểm thử tự động đại diện xác minh trực tiếp từ mã nguồn \code{tests/}.}
+\label{tab:test_test_matrix} \\
+\toprule
+\textbf{STT} & \textbf{Nhóm chức năng} & \textbf{Đầu vào \& Thao tác} & \textbf{Kết quả kỳ vọng} & \textbf{Mã kiểm thử} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{STT} & \textbf{Nhóm chức năng} & \textbf{Đầu vào \& Thao tác} & \textbf{Kết quả kỳ vọng} & \textbf{Mã kiểm thử} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+1 & Phân quyền & Hai tài khoản mới và DB gốc cũ; gọi \code{GET /collections} & Tài khoản 1 chỉ thấy bộ riêng; tài khoản 2 nhận rỗng; DB gốc giữ nguyên & \code{test_auth_api.py::test_accounts_only_list_their_collections_and_legacy_data_stays_archived} \\
+2 & Shared Cache & User 1 tải ngày 1--10; User 2 yêu cầu ngày 4--10 & Tổng HTTP = 1; User 2 nhận đủ 168 giờ, \code{cache_hits=1} & \code{test_open_meteo_shared_cache.py::test_full_cache_hit_across_users} \\
+3 & Tải bù (Gap-Fill) & User 1 có ngày 1--10; User 2 xin ngày 4--12 & Chỉ gọi HTTP cho ngày 11--12; đủ chuỗi liên tục & \code{test_open_meteo_shared_cache.py::test_gap_filling_across_users} \\
+4 & Ranh giới UTC+7 & Ngày VN \code{2025-02-01} trên cache rỗng; gọi \code{missing_hour_ranges} & Tách thành 2 đoạn \code{31/01 17:00..23:00Z} và \code{01/02 00:00..16:00Z} & \code{test_missing_ranges.py::test_vietnam_day_splits_at_utc_midnight_without_extra_hours} \\
+5 & Đồng thời (Singleflight) & 4 user dùng \code{Barrier(4)} gọi đồng thời cùng khoảng 3 ngày & Chỉ 1 lượt HTTP; cả 4 user nhận đủ 72 điểm giống nhau & \code{test_open_meteo_shared_cache.py::test_concurrent_requests_share_one_http_call} \\
+6 & Hợp nhất khoảng rời & Tải 1--2/10 và 25--26/11; sau đó gọi \code{POST /refresh} (+3h) & Gộp 1 bộ với 2 khoảng rời (96h), refresh chỉ tải 3h mới (99h) & \code{test_open_meteo_shared_cache.py::test_disjoint_ranges_and_live_refresh} \\
+7 & Hủy tác vụ & Job 1 nhập 24 điểm rồi tạm dừng; gọi \code{POST /jobs/{id}/cancel} & Job 1 giữ nguyên 24 giá trị, nhả hàng đợi cho Job 2 hoàn tất & \code{test_job_cancellation.py::test_running_cancel_retains_data_releases_queue_and_cannot_be_overwritten} \\
+8 & Adaptive Backoff & Thời gian rỗi 0s đến 7 ngày; chạy \code{run_live_schedules} & $\ge 6\text{h} \to 6\text{h}$, $\ge 24\text{h} \to 24\text{h}$, $\ge 7\text{d} \to$ tắt (\code{inactive_7_days}) & \code{test_collection_live_refresh.py::test_adaptive_backoff} \\
+9 & Xuất Excel & Chuỗi có \code{None}/\code{NaN}; gọi \code{build_collection_excel} & Tạo 2 sheet \code{Du_lieu}, \code{Thong_ke}; giữ trống ô thiếu; chặn tiêm công thức & \code{test_excel_export.py::test_collection_excel_merges_times_and_preserves_missing_values} \\
+10 & ERA DB-Only & Khóa provider; gọi \code{analyze_collection} trên snapshot & \code{query_mode=db_only}, tính đúng trung bình kèm \code{provenance} & \code{test_ai_db_tools.py::test_all_tools_use_snapshot_only_and_preserve_source} \\
+11 & ERA chặn cảnh báo & Nhiệt độ nghi vấn \code{25K}; gọi \code{statistics} và \code{coverage} & \code{statistics} trả \code{quality_review_required}; \code{coverage} vẫn chạy & \code{test_ai_db_tools.py::test_quality_unit_warning_blocks_statistics_but_not_coverage} \\
+12 & Admin AI & Cập nhật \code{openrouter} + khóa API; kiểm tra log, probe và quota 1/h & Khóa bị che (\code{sk-...8Sdk}), 4 luồng đồng thời chỉ 1 luồng giữ chỗ & \code{test_admin_backend_api.py::test_era_runtime_settings_are_applied_and_credentials_stay_private} \\
+\end{longtable}
+}
