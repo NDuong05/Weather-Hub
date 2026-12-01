@@ -1,0 +1,43 @@
+% ==============================================================================
+% figures/diagrams/era_ai_sequence.tex - Luong xu ly Tro ly AI ERA
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    part/.style={draw=NavyPrimary, fill=SoftTint, rounded corners=3pt, thick, text width=2.9cm, minimum height=0.95cm, align=center, inner sep=4pt},
+    msg/.style={-{Stealth[length=5pt]}, draw=NavyPrimary, line width=0.8pt},
+    ret/.style={-{Stealth[length=5pt]}, dashed, draw=TealAccent, line width=0.8pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt}
+]
+    % Lifelines (4.3cm spacing)
+    \node[part] (ui)   at (0.0,0)  {\textbf{User App}\\(ai\_chat.py)};
+    \node[part] (api)  at (4.3,0)  {\textbf{Agent API}\\(api/agent.py)};
+    \node[part] (ag)   at (8.6,0)  {\textbf{ClimateAgent}\\(MAX = 4, 95s)};
+    \node[part] (llm)  at (12.9,0) {\textbf{LLM Provider}\\(ResponsesClient)};
+    \node[part] (tool) at (17.2,0) {\textbf{DatabaseTools}\\(SQLite mode=ro)};
+
+    \foreach \x in {0.0, 4.3, 8.6, 12.9, 17.2} {
+        \draw[draw=BorderGray, line width=0.8pt] (\x,-0.55) -- (\x,-9.6);
+    }
+
+    \draw[msg] (0.0,-1.15) -- node[lbl, above=1.5pt] {1. POST /agent/chat (+ view\_context)} (4.3,-1.15);
+    \draw[msg] (4.3,-2.05) -- node[lbl, above=1.5pt] {2. Giữ chỗ quota 1h nguyên tử $\to$ Gọi run()} (8.6,-2.05);
+
+    \draw[msg] (8.6,-2.95) -- node[lbl, above=1.5pt] {3a. Fast-path (nếu nhận xét biểu đồ / so sánh)} (17.2,-2.95);
+    \draw[msg] (8.6,-3.85) -- node[lbl, above=1.5pt] {3b. Gửi ngữ cảnh + schema (tool\_choice=required)} (12.9,-3.85);
+    \draw[ret] (12.9,-4.75) -- node[lbl, above=1.5pt] {4. Đề xuất đúng 1 function\_call} (8.6,-4.75);
+
+    \draw[msg] (8.6,-5.65) -- node[lbl, above=1.5pt] {5. Kiểm tra Pydantic + user\_id + cảnh báo/lưới} (17.2,-5.65);
+    \draw[ret] (17.2,-6.55) -- node[lbl, above=1.5pt] {6. Kết quả JSON (untrusted\_text=True)} (8.6,-6.55);
+
+    \draw[msg] (8.6,-7.45) -- node[lbl, above=1.5pt] {7. Tổng hợp kết quả tất định (render\_answer)} (4.3,-7.45);
+    \draw[ret] (4.3,-8.35) -- node[lbl, above=1.5pt] {8. Trả câu trả lời + evidence + UIAction} (0.0,-8.35);
+    \draw[msg] (0.0,-8.85) -- (1.1,-8.85) -- (1.1,-9.35) -- (0.0,-9.35);
+    \node[lbl, anchor=west] at (1.2,-9.10) {9. Lưu lịch sử localStorage (giữ qua F5)};
+\end{tikzpicture}%
+}
+\caption{Biểu đồ tuần tự luồng xử lý hỏi đáp có căn cứ của Trợ lý AI ERA.}
+\label{fig:era_ai_sequence}
+\end{figure}

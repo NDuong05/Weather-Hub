@@ -1,0 +1,45 @@
+% ==============================================================================
+% appendices/appendix_B.tex - Phu luc B: Huong dan cai dat va chay he thong
+% ==============================================================================
+\chapter{HƯỚNG DẪN CÀI ĐẶT VÀ CHẠY HỆ THỐNG}
+\label{app:setup_guide}
+
+\section{Yêu cầu môi trường và cài đặt thư viện}
+Hệ thống yêu cầu \textbf{Git} và \textbf{Python 3.11+} trên Windows (PowerShell). Tại thư mục gốc của dự án, thực hiện tạo môi trường ảo và cài đặt các gói phụ thuộc:
+
+\begin{lstlisting}[language=bash, caption={Tạo môi trường ảo Python và cài đặt thư viện phụ thuộc.}]
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+\end{lstlisting}
+
+\section{Cấu hình biến môi trường mẫu (\code{.env.example})}
+Tệp cấu hình mẫu sử dụng các giá trị giữ chỗ an toàn; tuyệt đối không đưa mật khẩu hoặc khóa API thật vào kho mã nguồn:
+
+\begin{lstlisting}[caption={Nội dung cấu hình mẫu từ .env.example.}]
+CLIMATE_PROVIDER=open_meteo
+AUTH_ENABLED=true
+ADMIN_USERNAME=admin
+# ADMIN_PASSWORD=your-strong-admin-password
+# AI_BASE_URL=https://modelapi.vn/v1
+# AI_MODEL=gpt-6-luna
+# AI_API_KEY=your-api-key-here
+# AI_REASONING_EFFORT=low
+# AI_TIMEOUT_SECONDS=30
+# AI_MAX_OUTPUT_TOKENS=1024
+\end{lstlisting}
+
+\section{Khởi chạy hệ thống và bộ kiểm thử}
+Sử dụng kịch bản \code{run_all.bat} để khởi chạy đồng thời FastAPI Backend (\code{:8000}), User App (\code{:8501}) và Admin Portal (\code{:8502}), hoặc chạy ở chế độ giả lập ngoại tuyến (\code{mock}):
+
+\begin{lstlisting}[language=bash, caption={Lệnh khởi chạy dịch vụ và chạy bộ kiểm thử tự động pytest.}]
+# Khoi chay 3 dich vu (dung cau hinh trong .env)
+.\run_all.bat
+
+# Hoac chay che do gia lap ngoai tuyen (khong can mang / API key)
+.\run_all.bat mock
+
+# Chay bo kiem thu tu dong ngoai tuyen
+$env:RUN_CDS_INTEGRATION = "0"
+.\.venv\Scripts\python.exe -m pytest -q
+\end{lstlisting}

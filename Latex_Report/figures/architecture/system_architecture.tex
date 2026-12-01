@@ -1,0 +1,116 @@
+% ==============================================================================
+% figures/architecture/system_architecture.tex - Kien truc tong the he thong
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    box/.style={draw=NavyPrimary, fill=SoftTint, rounded corners=4pt, thick, align=center, inner sep=6pt},
+    subbox/.style={draw=SlateSecondary, fill=SoftTint, rounded corners=3pt, align=center, inner sep=5pt, minimum height=1.35cm},
+    widebox/.style={draw=NavyPrimary, fill=white, rounded corners=3pt, align=center, inner sep=5pt, minimum height=1.35cm},
+    db/.style={draw=TealAccent, fill=SoftTint, cylinder, shape border rotate=90, aspect=0.22, text width=4.4cm, minimum height=1.55cm, align=center, inner sep=4pt, thick},
+    ext/.style={draw=AmberNote, fill=AmberBg, rounded corners=4pt, dashed, thick, text width=4.4cm, minimum height=1.85cm, align=center, inner sep=6pt},
+    arr/.style={-{Stealth[length=5pt]}, draw=NavyPrimary, line width=0.8pt},
+    darr/.style={{Stealth[length=5pt]}-{Stealth[length=5pt]}, draw=SlateSecondary, line width=0.8pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt}
+]
+    % Presentation Layer (Top)
+    \node[box, text width=5.6cm] (uapp) at (-4.8, 5.8) {
+        \textbf{User App (Streamlit :8501)}\\
+        \scriptsize Trang chủ -- Thu thập -- Kho dữ liệu -- Biểu đồ\\
+        \scriptsize Widget ERA (localStorage) -- Thông báo
+    };
+    \node[box, text width=5.6cm] (aapp) at (4.8, 5.8) {
+        \textbf{Admin Portal (Streamlit :8502)}\\
+        \scriptsize Tổng quan -- Người dùng -- Thu thập \& Cache\\
+        \scriptsize Lịch Live -- Thông báo -- Cấu hình AI Studio
+    };
+
+    % Backend Container
+    \draw[draw=NavyPrimary, line width=1.15pt, rounded corners=6pt, fill=white] (-8.2, -1.9) rectangle (8.2, 3.6);
+    \node[font=\sffamily\bfseries\small, text=NavyPrimary] at (0, 3.12) {FastAPI Backend (:8000) -- backend/app/main.py};
+
+    \node[subbox, text width=3.35cm] (api) at (-5.85, 1.65) {
+        \textbf{API Routers}\\
+        \scriptsize auth, collections,\\
+        \scriptsize downloads, agent
+    };
+    \node[subbox, text width=3.35cm] (svc) at (-1.95, 1.65) {
+        \textbf{Services \& Domain}\\
+        \scriptsize DownloadJobService,\\
+        \scriptsize Aggregation, Analysis
+    };
+    \node[subbox, text width=3.35cm] (prov) at (1.95, 1.65) {
+        \textbf{Providers}\\
+        \scriptsize OpenMeteoProvider,\\
+        \scriptsize Singleflight, ERA5/Mock
+    };
+    \node[subbox, text width=3.35cm] (ai) at (5.85, 1.65) {
+        \textbf{ERA AI (ai/)}\\
+        \scriptsize ClimateAgent (4 lượt),\\
+        \scriptsize DatabaseTools, Knowledge
+    };
+
+    \node[widebox, draw=TealAccent, text width=7.2cm] (bg) at (-3.95, -0.65) {
+        \textbf{Tác vụ nền \& Bộ lập lịch}\\
+        \scriptsize FastAPI BackgroundTasks (thu thập nền)\\
+        \scriptsize APScheduler (60s, căn mốc giờ chẵn + Adaptive Backoff)
+    };
+    \node[widebox, draw=NavyPrimary, text width=7.2cm] (sec) at (3.95, -0.65) {
+        \textbf{Bảo mật \& Kiểm soát chất lượng}\\
+        \scriptsize Argon2id -- SHA-256 Session -- Vé Handoff 300s\\
+        \scriptsize QualityCollector -- Quota trượt 1 giờ
+    };
+
+    % SQLite 3-Layer Storage (Bottom)
+    \node[db] (db1) at (-5.4, -4.15) {
+        \textbf{Lớp 1: Quản trị}\\
+        \scriptsize auth.sqlite3\\
+        \scriptsize (10 bảng hệ thống)
+    };
+    \node[db] (db2) at (0.0, -4.15) {
+        \textbf{Lớp 2: Cache chung}\\
+        \scriptsize shared\_open\_meteo.sqlite3\\
+        \scriptsize (WAL, TTL Live 1800s)
+    };
+    \node[db] (db3) at (5.4, -4.15) {
+        \textbf{Lớp 3: Kho riêng User}\\
+        \scriptsize data/users/<id>/cache/\\
+        \scriptsize climate.sqlite3 \& jobs.sqlite3
+    };
+
+    % External APIs (Right)
+    \node[ext] (ext_om) at (13.1, 2.05) {
+        \textbf{Open-Meteo API}\\
+        \scriptsize Historical Forecast (GFS Global)\\
+        \scriptsize Live Forecast API\\
+        \scriptsize \& CDS ERA5 (tương thích)
+    };
+    \node[ext] (ext_ai) at (13.1, -0.65) {
+        \textbf{Nhà cung cấp LLM}\\
+        \scriptsize ModelAPI.vn (mặc định), Gemini,\\
+        \scriptsize OpenAI, Groq, OpenRouter, Mistral
+    };
+
+    % Arrows
+    \draw[darr] (uapp.south) -- node[lbl, left=2pt] {HTTP JSON + Bearer} (-4.8, 3.6);
+    \draw[darr] (aapp.south) -- node[lbl, right=2pt] {HTTP JSON + Handoff} (4.8, 3.6);
+    \draw[arr, dashed] (uapp.east) -- node[lbl, above=2pt] {?handoff=<ticket>} (aapp.west);
+
+    \draw[arr] (api.east) -- (svc.west);
+    \draw[arr] (svc.east) -- (prov.west);
+    \draw[arr] (api.south) -- (api.south |- bg.north);
+    \draw[arr] (ai.south) -- (ai.south |- sec.north);
+
+    \draw[darr] (-5.4, -1.9) -- (db1.north);
+    \draw[darr] (0.0, -1.9) -- (db2.north);
+    \draw[darr] (5.4, -1.9) -- (db3.north);
+
+    \draw[darr] (8.2, 2.05) -- node[lbl, above=1pt] {HTTPS} (ext_om.west);
+    \draw[darr] (8.2, -0.65) -- node[lbl, above=1pt] {/responses} (ext_ai.west);
+\end{tikzpicture}%
+}
+\caption{Kiến trúc tổng thể ba tiến trình và ba lớp lưu trữ của hệ thống Weather Hub.}
+\label{fig:system_architecture}
+\end{figure}

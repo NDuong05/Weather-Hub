@@ -1,0 +1,50 @@
+% ==============================================================================
+% figures/diagrams/live_backoff_workflow.tex - Quy trinh Live Scheduler & Backoff
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    proc/.style={draw=NavyPrimary, fill=white, rounded corners=3pt, thick, text width=3.8cm, minimum height=1.15cm, align=center, inner sep=5pt},
+    dec/.style={draw=TealAccent, fill=SoftTint, diamond, aspect=2.2, thick, text width=2.7cm, align=center, inner sep=2pt},
+    term/.style={draw=SlateSecondary, fill=SoftTint, rounded corners=12pt, thick, text width=3.1cm, minimum height=1.0cm, align=center, inner sep=4pt},
+    arr/.style={-{Stealth[length=5pt]}, draw=NavyPrimary, line width=0.85pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=2pt}
+]
+    % Row 1 (y = 0)
+    \node[term] (tick) at (0.0, 0.0) {\textbf{APScheduler}\\(Nhịp 60 giây)};
+    \node[proc] (idle) at (6.0, 0.0) {Tính idle\_seconds\\từ last\_active\_at};
+    \node[dec]  (d7)   at (12.4, 0.0) {idle $\ge$ 7 ngày?};
+    \node[term, draw=AmberNote, fill=AmberBg] (off) at (18.6, 0.0) {Tắt lịch tự động\\(inactive\_7\_days)};
+
+    % Row 2 (y = -3.3)
+    \node[term] (skip) at (0.0, -3.3) {Bỏ qua lượt\\(not\_due)};
+    \node[dec]  (due)  at (6.0, -3.3) {now $\ge$ floored\_hour\\+ $\Delta_{\text{eff}}$?};
+    \node[proc, text width=4.3cm] (bo) at (12.4, -3.3) {\textbf{adaptive\_backoff()}\\ \scriptsize $\ge 24\text{h} \to 24\text{h}$; $\ge 6\text{h} \to 6\text{h}$;\\ \scriptsize $< 6\text{h} \to \Delta_{\text{req}}$};
+
+    % Row 3 (y = -6.6)
+    \node[proc] (lock)  at (6.0, -6.6) {Khóa collection\_lock\\Kiểm tra missing\_refresh\_hours};
+    \node[dec]  (need)  at (12.4, -6.6) {Có giờ thiếu\\hoặc giờ mới?};
+    \node[proc] (fetch) at (18.6, -6.6) {fetch\_refresh()\\(Cache / Archive / Live)\\+ apply\_live\_refresh()};
+
+    % Row 4 (y = -9.3)
+    \node[proc, fill=SoftTint, text width=6.6cm] (rec) at (12.4, -9.3) {Ghi last\_refreshed\_at (không cập nhật last\_active\_at)};
+
+    % Transitions
+    \draw[arr] (tick.east) -- (idle.west);
+    \draw[arr] (idle.east) -- (d7.west);
+    \draw[arr] (d7.east) -- node[lbl, above=2pt] {Có} (off.west);
+    \draw[arr] (d7.south) -- node[lbl, right=2pt] {Không} (bo.north);
+    \draw[arr] (bo.west) -- (due.east);
+    \draw[arr] (due.west) -- node[lbl, above=2pt] {Chưa đến hạn} (skip.east);
+    \draw[arr] (due.south) -- node[lbl, right=2pt] {Đến hạn} (lock.north);
+    \draw[arr] (lock.east) -- (need.west);
+    \draw[arr] (need.east) -- node[lbl, above=2pt] {Có} (fetch.west);
+    \draw[arr] (need.south) -- node[lbl, right=2pt] {Đủ dữ liệu} (rec.north);
+    \draw[arr] (fetch.south) |- (rec.east);
+\end{tikzpicture}%
+}
+\caption{Quy trình lập lịch cập nhật tự động căn mốc giờ chẵn và giãn chu kỳ \textit{Adaptive Backoff}.}
+\label{fig:live_backoff_workflow}
+\end{figure}

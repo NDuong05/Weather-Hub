@@ -1,0 +1,21 @@
+% ==============================================================================
+% tables/chapter03/tab_architecture_components.tex
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Các thành phần kiến trúc chính của hệ thống Weather Hub.}
+\label{tab:architecture_components}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.4cm} L{2.2cm} L{3.6cm} Y@{}}
+\toprule
+\textbf{Thành phần} & \textbf{Cổng / Vị trí} & \textbf{Tệp khởi chạy / Lõi} & \textbf{Trách nhiệm kiến trúc} \\
+\midrule
+User App & \code{:8501} & \code{app.py}, \code{frontend/workflow.py} & Giao diện người dùng cuối: Trang chủ, Thu thập, Kho dữ liệu, Biểu đồ, So sánh và khung chat ERA. \\
+Admin Portal & \code{:8502} & \code{admin_app.py}, \code{frontend/admin/shell.py} & Cổng quản trị 6 trang độc lập, tiếp nhận vé bàn giao 1 lần từ User App. \\
+FastAPI Backend & \code{:8000} & \code{backend/app/main.py} & Điểm tiếp nhận REST API, xác thực, điều phối tác vụ nền, lập lịch Live và trợ lý AI. \\
+Data Providers & Trong Backend & \code{backend/app/providers/} & Giao tiếp Open-Meteo Archive/Forecast, tích hợp \code{SharedCache}/\code{Singleflight}, ERA5 và Mock. \\
+ERA AI Agent & Trong Backend & \code{backend/app/ai/} & Vòng lặp gọi công cụ tối đa 4 lượt/95s, kiểm tra quyền và sinh câu trả lời từ SQLite. \\
+SQLite 3-Layer & \code{data/} & \code{backend/app/storage/} & Tách biệt tệp quản trị, tệp đệm dùng chung và kho dữ liệu/tác vụ riêng của mỗi người dùng. \\
+\bottomrule
+\end{tabularx}
+\end{table}

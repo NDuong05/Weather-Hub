@@ -1,0 +1,66 @@
+% ==============================================================================
+% main.tex - File goc dieu phoi bao cao Seminar chuyen de Weather Hub
+% ==============================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+
+% Nap cau hinh goi lenh, bang mau, dinh dang SGU va lenh tien ich
+\input{config/packages.tex}
+\input{config/colors.tex}
+\input{config/formatting.tex}
+\input{config/commands.tex}
+
+\begin{document}
+
+% --- Trang bia (khong danh so trang) ---
+\input{frontmatter/cover.tex}
+\input{frontmatter/cover_secondary.tex}
+
+% --- Phan dau bao cao (danh so trang La Ma: i, ii, iii, ...) ---
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\input{frontmatter/declaration.tex}
+\input{frontmatter/acknowledgement.tex}
+\input{frontmatter/abstract.tex}
+\input{frontmatter/team_allocation.tex}
+\input{frontmatter/abbreviations.tex}
+
+% Muc luc
+\phantomsection
+\addcontentsline{toc}{chapter}{MỤC LỤC}
+\tableofcontents
+\cleardoublepage
+
+% Danh muc bang
+\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC BIỂU, BẢNG}
+\listoftables
+\cleardoublepage
+
+% Danh muc hinh
+\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC HÌNH ẢNH, SƠ ĐỒ}
+\listoffigures
+\cleardoublepage
+
+% --- Phan noi dung chinh (danh so trang A Rap: 1, 2, 3, ...) ---
+\input{frontmatter/introduction.tex}
+
+\input{chapters/chapter01/chapter01.tex}
+\input{chapters/chapter02/chapter02.tex}
+\input{chapters/chapter03/chapter03.tex}
+\input{chapters/chapter04/chapter04.tex}
+\input{chapters/chapter05/chapter05.tex}
+
+% --- Tai lieu tham khao (IEEE) ---
+\input{config/bibliography.tex}
+
+% --- Phu luc ---
+\cleardoublepage
+\appendix
+\renewcommand{\chaptername}{PHỤ LỤC}
+\addtocontents{toc}{\protect\renewcommand{\protect\chaptername}{PHỤ LỤC}}
+\input{appendices/appendix_A.tex}
+\input{appendices/appendix_B.tex}
+
+\end{document}
