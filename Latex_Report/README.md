@@ -1,6 +1,6 @@
 # Báo cáo Seminar chuyên đề Weather Hub (`Latex_Report`)
 
-Thư mục này chứa toàn bộ mã nguồn LaTeX, sơ đồ vector TikZ, bảng biểu, tài liệu phân tích mã nguồn và kết quả biên dịch `main.pdf` cho báo cáo Seminar chuyên đề **Weather Hub** của **Nhóm 11** (phân tích và xác minh trực tiếp từ mã nguồn tại commit `6606f29`, Giảng viên hướng dẫn: **GV: Phạm Thế Bảo**).
+Thư mục này chứa toàn bộ mã nguồn LaTeX, sơ đồ vector TikZ, bảng biểu, tài liệu phân tích mã nguồn và kết quả biên dịch `main.pdf` cho báo cáo Seminar chuyên đề **Weather Hub** của **Nhóm 21** (phân tích và xác minh trực tiếp từ mã nguồn hiện hành, Giảng viên hướng dẫn: **GV: Phạm Thế Bảo**).
 
 ## 1. Cấu trúc thư mục
 - `main.tex`, `main.pdf`, `run.bat`: File gốc điều phối báo cáo, bản PDF hoàn chỉnh và kịch bản biên dịch chuẩn Windows (XeLaTeX + BibTeX).
@@ -15,7 +15,7 @@ Thư mục này chứa toàn bộ mã nguồn LaTeX, sơ đồ vector TikZ, bả
 - `appendices/`: Phụ lục A (danh sách REST API) và Phụ lục B (hướng dẫn cài đặt & vận hành); toàn bộ 23 ảnh chụp thực tế đã được tích hợp trực tiếp vào Chương 4.
 - `00_Analysis/`: 8 tài liệu phân tích và đối chiếu mã nguồn nội bộ (`PROJECT_CODE_MAP.md`, `ARCHITECTURE_ANALYSIS.md`, `DATABASE_ANALYSIS.md`, `API_ANALYSIS.md`, `FORMULA_ANALYSIS.md`, `TEST_ANALYSIS.md`, `REPORT_CONTENT_PLAN.md`, `REPORT_CODE_VERIFICATION.md`).
 
-## 2. Danh sách thành viên Nhóm 11 đã cập nhật
+## 2. Danh sách thành viên Nhóm 21 đã cập nhật
 1. **Nguyễn Dương** – MSSV: `3123560011`
 2. **Hồ Quốc Đạt** – MSSV: `3123560016`
 3. **Đỗ Hữu Lộc** – MSSV: `3123410201`
