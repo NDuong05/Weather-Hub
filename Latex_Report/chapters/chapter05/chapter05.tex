@@ -1,0 +1,32 @@
+% ==============================================================================
+% chapters/chapter05/chapter05.tex
+% ==============================================================================
+\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+\label{chap:conclusion}
+
+\section{Kết quả đạt được}
+Seminar chuyên đề đã xây dựng hoàn chỉnh nền tảng \textbf{Weather Hub} đáp ứng trọn vẹn bài toán thu thập, kiểm định, lưu trữ, phân tích dữ liệu khí tượng theo giờ và hỏi đáp thông qua trợ lý AI có căn cứ:
+
+\textbf{Thu thập dữ liệu tối ưu:} Weather Hub thu thập đồng bộ 6 biến khí tượng hiển thị theo giờ từ Open-Meteo (Historical Forecast và Live Forecast API — GFS Global). Cơ chế \textit{Shared Cache} dùng chung kết hợp \textit{Gap-Filling} theo ngày \text{UTC} và \textit{Singleflight} hai tầng giúp giảm thiểu lượt gọi API trùng lặp giữa các tài khoản.
+
+\textbf{Quản lý, trực quan hóa và tự động hóa:} Kho lưu trữ riêng từng tài khoản bảo toàn tọa độ lưới, độ phủ theo giờ, cảnh báo chất lượng và lịch sử tác vụ; hỗ trợ hợp nhất bộ dữ liệu theo địa điểm (\code{collected_intervals}), hủy tác vụ mà vẫn bảo toàn dữ liệu đã công bố, vẽ 6 chế độ biểu đồ Plotly, so sánh 2 bộ dữ liệu, xuất CSV/Excel và lập lịch \textit{Live Refresh} căn mốc giờ chẵn kèm \textit{Adaptive Backoff}.
+
+\textbf{Trợ lý AI ERA và Cổng quản trị:} Trợ lý AI \textbf{ERA} vận hành theo nguyên tắc \textit{DB-Only Grounding}, giới hạn 4 lượt gọi LLM và trần 95 giây mỗi câu hỏi, tự động chặn tính toán thống kê khi có cảnh báo \code{suspicious_value}, hỏi làm rõ khi có nhiều điểm lưới và tích hợp chặt chẽ với \code{Admin Portal} 6 trang (hỗ trợ cấu hình động nhà cung cấp AI, kiểm tra kết nối, \textit{ERA Training} và \textit{Knowledge Studio}).
+
+\section{Hạn chế hiện tại}
+Từ việc phân tích sâu mã nguồn thực tế, nhóm xác định các hạn chế kỹ thuật hiện hữu sau:
+
+\textbf{Phạm vi Singleflight và nhân bản kho riêng:} \code{Singleflight} chỉ gộp được các yêu cầu trong cùng một tiến trình Backend. Ngoài ra, mặc dù \code{SharedOpenMeteoCache} giúp giảm lượt gọi HTTP ra ngoài, dữ liệu quan sát sau khi tải vẫn được lưu vào kho riêng của từng tài khoản trong schema \code{weatherhub}.
+
+\textbf{Hành vi thử lại khi lịch Live chưa từng thành công:} Như đã phân tích ở \chapref{chap:architecture}, nếu một lịch cập nhật chưa có mốc \code{last_refreshed_at} và Open-Meteo liên tiếp trả lỗi, bộ lập lịch sẽ thử lại ở mỗi nhịp quét 60 giây.
+
+\textbf{Phạm vi đánh giá khoa học và phụ thuộc dịch vụ AI:} Dữ liệu GFS Global biểu diễn điều kiện tại điểm lưới mô hình và chưa được đối chiếu trực tiếp với số liệu trạm quan trắc mặt đất trong phạm vi Seminar chuyên đề. Trợ lý AI ERA phụ thuộc vào kết nối mạng và nhà cung cấp LLM bên ngoài; kết quả đánh giá định lượng trực tuyến hiện vẫn chưa được thực thi đầy đủ trên tập câu hỏi mở rộng.
+
+\section{Hướng phát triển}
+Để nâng cao năng lực vận hành thực tế trong các phiên bản tiếp theo, nhóm đề xuất ba hướng phát triển trọng tâm:
+
+\textbf{Ổn định hóa bộ lập lịch cập nhật:} Bổ sung cơ chế tăng dần thời gian chờ (\textit{Exponential Backoff}) sau các lần gọi Open-Meteo thất bại liên tiếp và lưu dấu thời điểm được phép thử lại tiếp theo (\code{next_retry_at}), đồng thời đo đạc độ trễ và tỷ lệ tranh chấp khóa khi nhiều tài khoản thu thập đồng thời.
+
+\textbf{Giảm dữ liệu lưu trùng:} Thiết kế kiến trúc tham chiếu dữ liệu dùng chung theo phiên bản (kho riêng chỉ lưu quyền sở hữu, lịch sử thao tác và con trỏ tới bản ghi chuẩn) để loại bỏ sao chép dư thừa mà vẫn tái lập chính xác bảng số liệu đã xuất. Hệ thống hiện đã chạy PostgreSQL 16 tập trung qua Docker.
+
+\textbf{Kiểm chứng chất lượng và mở rộng đánh giá ERA:} Đối chiếu chuỗi dữ liệu Open-Meteo GFS Global với số đo trạm quan trắc khí tượng thực tế tại cùng khu vực và thời kỳ; mở rộng bộ kịch bản \code{compare_ai_models.py} và chạy kiểm chứng định lượng để thống kê đầy đủ tỷ lệ trả lời đúng, độ trễ và lượng token theo từng mô hình.

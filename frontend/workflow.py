@@ -243,8 +243,6 @@ def render_dashboard():
     render_sidebar(client(None), guest=guest)
     notification_api = client(None)
     _render_system_notifications(replace(notification_api, access_token=None) if guest else notification_api)
-    chat_slot = st.empty()
-    stage = st.empty()
     if guest and (st.session_state['workflow_section'] != HOME_SECTION
                   or st.session_state.get('workflow_login_requested')):
         restoring_f5 = (
@@ -254,18 +252,18 @@ def render_dashboard():
             and st.query_params.get('view') in {'Thu thập', 'Dữ liệu đã lưu', 'Biểu đồ'}
         )
         if restoring_f5:
-            with stage.container(key='era_auth_restoring'):
+            with st.container(key='era_auth_restoring'):
                 st.caption('Đang khôi phục phiên đăng nhập…')
             return
-        with stage.container(key='era_auth_gate'):
+        with st.container(key='era_auth_gate'):
             render_login_gate(client(None), on_back=_return_to_guest_home)
         return
     if not guest:
         st.session_state.pop('workflow_login_requested', None)
         from frontend.ai_chat import render_ai_chat
-        with chat_slot.container(key='era5_floating_chat'):
+        with st.container(key='era5_floating_chat'):
             render_ai_chat(client(None))
-    with stage.container(key='era_workspace'):
+    with st.container(key='era_workspace'):
         render_workspace(guest=guest)
 
 
@@ -298,10 +296,8 @@ def render_workspace(*, guest=False):
             route_key = tuple(NAVIGATION).index(section)
             with st.container(key=f'workflow_page_{route_key}'):
                 if section == 'Thu thập':
-                    with st.container(key='workflow_section_header', horizontal=True,
-                                      vertical_alignment="center", gap="small", wrap=False,
-                                      height=44, border=False):
-                        st.header(section, anchor=False)
+                    with st.container(key='workflow_section_header'):
+                        st.html(f'<div class="user-page-banner"><h2>{section}</h2></div>')
                 render_section(section, guest=guest)
         st.session_state['rendered_workflow_section'] = section
 
@@ -469,7 +465,7 @@ def submit_collection_job(api, payload, params):
 
 def render_open_meteo_collection_form():
     first_day, yesterday = historical_date_bounds()
-    with st.container(border=True):
+    with st.container(border=True, key="collection_form"):
         st.session_state.setdefault("collect_location_mode", "Tìm theo tên")
         mode = st.segmented_control(
             "Địa điểm",

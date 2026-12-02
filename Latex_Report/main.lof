@@ -1,0 +1,32 @@
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {1.1}{\ignorespaces Sơ đồ Use Case tổng quát của hệ thống Weather Hub.}}{9}{figure.caption.21}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces Kiến trúc tổng thể ba tiến trình và lưu trữ PostgreSQL tập trung của hệ thống Weather Hub.}}{19}{figure.caption.24}%
+\contentsline {figure}{\numberline {3.2}{\ignorespaces Sơ đồ thực thể -- kết hợp (ERD) ba vùng lưu trữ PostgreSQL (nét đứt biểu diễn liên kết nghiệp vụ xuyên vùng).}}{22}{figure.caption.27}%
+\contentsline {figure}{\numberline {3.3}{\ignorespaces Biểu đồ tuần tự cơ chế Shared Cache, Gap-Filling, Singleflight và hợp nhất giao dịch.}}{26}{figure.caption.28}%
+\contentsline {figure}{\numberline {3.4}{\ignorespaces Quy trình lập lịch cập nhật tự động căn mốc giờ chẵn và giãn chu kỳ \textit {Adaptive Backoff}.}}{27}{figure.caption.29}%
+\contentsline {figure}{\numberline {3.5}{\ignorespaces Biểu đồ tuần tự luồng xử lý hỏi đáp có căn cứ của Trợ lý AI ERA.}}{29}{figure.caption.30}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 1: Nhóm hệ thống, xác thực và phân tích trực tiếp.}}{33}{figure.caption.31}%
+\contentsline {figure}{\numberline {4.2}{\ignorespaces Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 2: Nhóm truy vấn và quản lý kho dữ liệu PostgreSQL.}}{34}{figure.caption.32}%
+\contentsline {figure}{\numberline {4.3}{\ignorespaces Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 3: Nhóm trợ lý AI, tác vụ nền và đồng bộ hóa.}}{35}{figure.caption.33}%
+\contentsline {figure}{\numberline {4.4}{\ignorespaces Giao diện Trang chủ User App (:8501) với banner tương tác, biểu đồ xem nhanh 6 biến và danh sách dữ liệu gần đây.}}{36}{figure.caption.34}%
+\contentsline {figure}{\numberline {4.5}{\ignorespaces Giao diện cổng xác thực Đăng nhập và Đăng ký tài khoản trên User App.}}{36}{figure.caption.35}%
+\contentsline {figure}{\numberline {4.6}{\ignorespaces Giao diện biểu mẫu Thu thập dữ liệu Open-Meteo (Hà Nội) và quản lý tiến trình tác vụ nền.}}{37}{figure.caption.36}%
+\contentsline {figure}{\numberline {4.7}{\ignorespaces Giao diện chi tiết bộ dữ liệu Hà Nội trên phân khu Kho dữ liệu.}}{38}{figure.caption.37}%
+\contentsline {figure}{\numberline {4.8}{\ignorespaces Cấu hình lịch cập nhật tự động và bộ lọc trực quan hóa trên phân khu Biểu đồ.}}{39}{figure.caption.38}%
+\contentsline {figure}{\numberline {4.9}{\ignorespaces Kết quả trực quan hóa chuỗi thời gian và trích xuất bảng dữ liệu trên User App.}}{40}{figure.caption.39}%
+\contentsline {figure}{\numberline {4.10}{\ignorespaces Giao diện chế độ So sánh 2 bộ dữ liệu khí tượng trên phân khu Biểu đồ.}}{41}{figure.caption.40}%
+\contentsline {figure}{\numberline {4.11}{\ignorespaces Khung hội thoại trợ lý AI ERA đọc ngữ cảnh biểu đồ nhiệt độ Hà Nội đang xem và trả lời có căn cứ từ PostgreSQL.}}{42}{figure.caption.41}%
+\contentsline {figure}{\numberline {4.12}{\ignorespaces Trang Tổng quan hệ thống trên Admin Portal (:8502) với thanh sức khỏe dịch vụ, 4 KPI và biểu đồ ECharts.}}{43}{figure.caption.42}%
+\contentsline {figure}{\numberline {4.13}{\ignorespaces Trang Quản lý người dùng và bảng xếp hạng tài khoản sử dụng ERA nhiều nhất trên Admin Portal.}}{43}{figure.caption.43}%
+\contentsline {figure}{\numberline {4.14}{\ignorespaces Trang Quản lý thu thập toàn hệ thống và thẻ điều hành Kho Cache dùng chung (Open-Meteo).}}{44}{figure.caption.44}%
+\contentsline {figure}{\numberline {4.15}{\ignorespaces Trang Quản lý cập nhật tự động Open-Meteo và theo dõi chính sách Adaptive Backoff trên Admin Portal.}}{44}{figure.caption.45}%
+\contentsline {figure}{\numberline {4.16}{\ignorespaces Trang Quản lý thông báo hệ thống và dòng thời gian cập nhật trên Admin Portal.}}{45}{figure.caption.46}%
+\contentsline {figure}{\numberline {4.17}{\ignorespaces Trang Cấu hình AI và huấn luyện trợ lý ERA trên Admin Portal (khóa API được ẩn bảo mật).}}{45}{figure.caption.47}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsfinish 
+\contentsfinish 

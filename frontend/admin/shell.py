@@ -2,6 +2,7 @@
 import os
 import time
 from dataclasses import replace
+from html import escape
 from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Callable, Literal
@@ -146,6 +147,18 @@ def format_vn_time(value: int | float | str | None) -> str:
     return instant.strftime("%H:%M · %d/%m/%Y") if instant is not None else "—"
 
 
+def status_color(color: str | None) -> str:
+    palette = {
+        "green": ("#166534", "#86efac"), "blue": ("#1d4ed8", "#93c5fd"),
+        "orange": ("#92400e", "#fcd34d"), "red": ("#b91c1c", "#fca5a5"),
+        "gray": ("#475569", "#cbd5e1"),
+    }
+    if color not in palette:
+        return ""
+    light, dark = palette[color]
+    return f"color: {dark if st.context.theme.type == 'dark' else light}"
+
+
 def format_bytes(num_bytes: int | None) -> str:
     byte_count = max(0, num_bytes or 0)
     if byte_count < 1024:
@@ -204,11 +217,15 @@ def render_page_header(
     action_render: Callable[[], None] | None = None,
 ) -> None:
     with st.container(key="admin_page_header"):
-        intro, toolbar = st.columns([3, 2], vertical_alignment="center")
-        intro.header(title, anchor=False)
-        intro.caption(subtitle)
-        with toolbar.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
-            st.caption(f"{format_vn_time(time.time())} (UTC+7)", width="content")
+        st.html(
+            '<div class="admin-page-banner">'
+            f"<h2>{escape(title)}</h2>"
+            f"<p>{escape(subtitle)}</p>"
+            f'<span class="admin-page-time">{escape(format_vn_time(time.time()))} (UTC+7)</span>'
+            "</div>"
+        )
+        with st.container(key="admin_page_header_actions", horizontal=True,
+                          horizontal_alignment="right", vertical_alignment="center"):
             st.button("Làm mới", key="admin_page_refresh", icon=":material/refresh:", on_click=on_refresh)
             if action_render is not None:
                 action_render()
@@ -262,8 +279,10 @@ def _render_admin_sidebar(api: DashboardApiClient, username: str) -> None:
                 for key, (label, icon) in _ADMIN_NAV.items()
             ],
             "active": section,
+            "theme": st.context.theme.type or "light",
             "username": username,
         },
+        on_theme_change=lambda: None,
         on_navigate_change=_navigate_admin,
         on_logout_change=lambda: _logout_admin(api),
     )
@@ -277,7 +296,7 @@ def main() -> None:
     from .system import _render_system
     from .users import _render_accounts
 
-    apply_appearance()
+    apply_appearance(shell=bool(st.session_state.get(_TOKEN_KEY)))
     st.html("""<style>
         .st-key-era5_admin_sidebar, .st-key-era5_admin_auth_bridge,
         [data-testid="stElementContainer"]:has(> .st-key-era5_admin_sidebar) {
@@ -295,22 +314,22 @@ def main() -> None:
             --admin-kpi-green:#059669;
             --admin-kpi-amber:#d97706;
             --admin-kpi-red:#dc2626;
-            --admin-kpi-blue:#0f766e;
+            --admin-kpi-blue:#0284c7;
             --kpi-tint:13%;
             --kpi-border:52%;
             --admin-accent-soft:rgba(15, 118, 110, 0.08);
             --admin-accent-tint:rgba(15, 118, 110, 0.04);
             --admin-accent-border:rgba(15, 118, 110, 0.34);
-            --admin-shadow:0 2px 10px rgba(15, 43, 70, 0.04);
+            --admin-shadow:0 1px 2px #132e2a0a, 0 4px 12px #132e2a0d;
             --admin-primary:#0f766e;
             --admin-primary-hover:#115e59;
             --admin-primary-ink:#fff;
             --admin-surface:#fff;
-            --admin-border:#d5e2df;
+            --admin-border:#cde0db;
             --admin-ink:#18332f;
-            --admin-muted:#50645f;
-            --admin-header:#edf5f3;
-            --admin-hover:#f2f8f6;
+            --admin-muted:#4b635e;
+            --admin-header:light-dark(#e8f3ef, #172030);
+            --admin-hover:#eef6f3;
             --admin-active-ink:#176044;
             --admin-active-bg:#e3f5ea;
             --admin-warning-ink:#794408;
@@ -320,30 +339,30 @@ def main() -> None:
             --admin-hub-ink:#fff;
         }
         body:has(.era5-shell[data-theme="dark"], .admin-wordmark[data-theme="dark"]) {
-            --admin-accent:#38bdf8;
+            --admin-accent:#60a5fa;
             --admin-kpi-green:#34d399;
             --admin-kpi-amber:#fbbf24;
             --admin-kpi-red:#f87171;
-            --admin-kpi-blue:#38bdf8;
+            --admin-kpi-blue:#60a5fa;
             --kpi-tint:16%;
             --kpi-border:54%;
-            --admin-accent-soft:rgba(56, 189, 248, 0.13);
-            --admin-accent-tint:rgba(56, 189, 248, 0.055);
-            --admin-accent-border:rgba(56, 189, 248, 0.38);
+            --admin-accent-soft:rgba(96, 165, 250, 0.13);
+            --admin-accent-tint:rgba(96, 165, 250, 0.055);
+            --admin-accent-border:rgba(96, 165, 250, 0.38);
             --admin-shadow:0 4px 14px rgba(0, 0, 0, 0.24);
-            --admin-primary:#38bdf8;
-            --admin-primary-hover:#7dd3fc;
-            --admin-primary-ink:#0b1220;
-            --admin-surface:#202124;
-            --admin-border:#3c414a;
-            --admin-ink:#f3f3f3;
-            --admin-muted:#b6bfce;
-            --admin-header:#232d3d;
-            --admin-hover:#242b38;
-            --admin-active-ink:#91e2b4;
-            --admin-active-bg:#19382d;
-            --admin-warning-ink:#ffcf86;
-            --admin-warning-bg:#44311c;
+            --admin-primary:#2563eb;
+            --admin-primary-hover:#3b82f6;
+            --admin-primary-ink:#ffffff;
+            --admin-surface:#121721;
+            --admin-border:#273245;
+            --admin-ink:#f1f5f9;
+            --admin-muted:#94a3b8;
+            --admin-header:#172030;
+            --admin-hover:#212b3c;
+            --admin-active-ink:#34d399;
+            --admin-active-bg:color-mix(in srgb, #34d399 12%, var(--admin-surface));
+            --admin-warning-ink:#fbbf24;
+            --admin-warning-bg:color-mix(in srgb, #fbbf24 12%, var(--admin-surface));
             --admin-wordmark-ink:#fff;
             --admin-hub-bg:#ff9d24;
             --admin-hub-ink:#101010;
@@ -358,19 +377,18 @@ def main() -> None:
         }
         .st-key-admin_login_view [data-testid="stForm"] {
             background:var(--admin-surface); border-color:var(--admin-border);
+            border-radius:.75rem; box-shadow:var(--admin-shadow);
         }
         :is(.st-key-admin_login_view, .st-key-admin_workspace, [data-testid="stDialog"])
-        :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"]):enabled,
-        .st-key-admin_handoff_view [data-testid="stBaseLinkButton-primary"] {
+        :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"]):enabled {
             background:var(--admin-primary); border-color:var(--admin-primary); color:var(--admin-primary-ink);
         }
         :is(.st-key-admin_login_view, .st-key-admin_workspace, [data-testid="stDialog"])
         :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"]):enabled :is(p, span) {
             color:var(--admin-primary-ink);
         }
-        :is(.st-key-admin_login_view, .st-key-admin_workspace, [data-testid="stDialog"], .st-key-admin_handoff_view)
-        :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"],
-            [data-testid="stBaseLinkButton-primary"]):hover {
+        :is(.st-key-admin_login_view, .st-key-admin_workspace, [data-testid="stDialog"])
+        :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"]):enabled:hover {
             background:var(--admin-primary-hover); border-color:var(--admin-primary-hover);
             color:var(--admin-primary-ink);
         }
@@ -380,7 +398,7 @@ def main() -> None:
             line-height:1.2;
         }
         .st-key-admin_workspace [data-testid="stMetric"] {
-            background:linear-gradient(180deg, var(--admin-accent-tint) 0%, var(--admin-surface) 48%);
+            background:linear-gradient(180deg, var(--admin-accent-tint), transparent 48%) var(--admin-surface);
             border-color:var(--admin-border);
             border-radius:.75rem;
             box-shadow:var(--admin-shadow);
@@ -427,11 +445,36 @@ def main() -> None:
             outline:2px solid var(--admin-accent);
             outline-offset:2px;
         }
-        .st-key-admin_page_header {
-            padding:0 0 .8rem;
-            border-bottom:1px solid var(--admin-border);
+        .st-key-admin_page_header {position:relative; background:transparent !important; padding:0; border:0;}
+        .admin-page-banner {
+            position:relative;
+            min-height:4.4rem;
+            padding:.85rem 9.5rem .9rem 1.1rem;
+            border:1px solid #273245;
+            border-radius:.75rem;
+            background:#172030 !important;
+            color:#f1f5f9;
         }
-        .st-key-admin_page_header [data-testid="stCaptionContainer"] p {color:var(--admin-muted);opacity:1}
+        html[data-era-theme="light"] .admin-page-banner {
+            background:#e8f3ef !important;
+            border-color:#cde0db;
+            color:#18332f;
+        }
+        .admin-page-banner h2 {
+            margin:0; font-size:clamp(1.35rem, 2.2vw, 1.75rem); font-weight:750;
+            letter-spacing:-.025em; line-height:1.2;
+        }
+        .admin-page-banner p {
+            margin:.28rem 0 0; color:var(--admin-muted); font-size:.92rem; line-height:1.4;
+        }
+        .admin-page-banner .admin-page-time {
+            position:absolute; right:7.25rem; top:50%; transform:translateY(-50%);
+            color:var(--admin-muted); font-size:.85rem; white-space:nowrap;
+        }
+        .st-key-admin_page_header_actions {
+            position:absolute; right:.75rem; top:50%; transform:translateY(-50%);
+            width:auto !important;
+        }
         .st-key-admin_workspace [data-testid="stCaptionContainer"] p {color:var(--admin-muted);opacity:1}
         .st-key-admin_workspace :is(h1, h2, h3) {color:var(--admin-ink)}
         .st-key-admin_workspace :is(.st-key-admin_health, [class*="st-key-admin_panel_"], .st-key-admin_live_inspector) {
@@ -442,7 +485,7 @@ def main() -> None:
         }
         .st-key-admin_workspace [data-testid="stBaseButton-secondary"]:enabled:hover {
             border-color:var(--admin-accent-border);
-            background:var(--admin-accent-soft);
+            background:var(--admin-hover);
             color:var(--admin-accent);
         }
         .st-key-admin_workspace [data-testid="stTabs"] button[aria-selected="true"] {

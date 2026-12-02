@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr | None = None
+    google_client_id: str = ""
+    google_client_secret: SecretStr | None = None
+    google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
+    google_app_url: str = "http://localhost:8501"
     climate_provider: Literal["mock", "era5", "era5_land_timeseries", "open_meteo"] = "open_meteo"
     data_dir: Path = Path("data")
     auth_enabled: bool = True

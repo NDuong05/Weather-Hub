@@ -511,6 +511,7 @@ def _render_composer(api, messages, *, disabled):
 
 
 @st.fragment(key='era_chat')
+@st.fragment
 def render_ai_chat(api):
     st.session_state.setdefault('ai_chat_open',False)
     st.session_state.setdefault('ai_chat_messages',[])

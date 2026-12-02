@@ -1,0 +1,227 @@
+% ==============================================================================
+% config/settings.tex - Dinh dang, bang mau va lenh tien ich cho Tai lieu Huong dan
+% ==============================================================================
+
+% Bang mau chuan Weather Hub (dong bo voi main.pdf)
+\definecolor{NavyPrimary}{HTML}{1B365D}
+\definecolor{SlateSecondary}{HTML}{335C67}
+\definecolor{TealAccent}{HTML}{0F766E}
+\definecolor{SoftTint}{HTML}{F1F5F9}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{BorderGray}{HTML}{CBD5E1}
+\definecolor{TextDark}{HTML}{1E293B}
+\definecolor{TextMuted}{HTML}{64748B}
+\definecolor{AmberNote}{HTML}{B45309}
+\definecolor{AmberBg}{HTML}{FFFBEB}
+
+% Kho giay A4 gon gang cho tai lieu huong dan ky thuat (\textwidth = 16.9cm)
+\geometry{
+    a4paper,
+    top=2.0cm,
+    bottom=2.0cm,
+    left=2.3cm,
+    right=1.8cm,
+    headheight=22pt,
+    headsep=8pt,
+    footskip=0.85cm
+}
+
+% Font chu Unicode voi XeLaTeX (tham khao main.pdf)
+\setmainfont{Times New Roman}
+\setsansfont[Scale=MatchLowercase]{Arial}
+\setmonofont[Scale=MatchLowercase]{Consolas}
+\setstretch{1.15}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{2em}
+\sloppy
+
+% Ten cac muc bang tieng Viet
+\renewcommand{\chaptername}{CHƯƠNG}
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\appendixname}{PHỤ LỤC}
+
+% Header & Footer nhat quan
+\fancypagestyle{guidepage}{
+    \fancyhf{}
+    \fancyhead[L]{\footnotesize\color{TextMuted} Weather Hub --- Hướng dẫn User \& Developer}
+    \fancyhead[R]{\footnotesize\color{TextMuted}\nouppercase{\chaptername~\thechapter}}
+    \fancyfoot[C]{\small\thepage}
+    \renewcommand{\headrulewidth}{0.4pt}
+    \renewcommand{\headrule}{\hbox to\headwidth{\color{BorderGray}\leaders\hrule height \headrulewidth\hfill}}
+    \renewcommand{\footrulewidth}{0pt}
+}
+\fancypagestyle{plain}{
+    \fancyhf{}
+    \fancyfoot[C]{\small\thepage}
+    \renewcommand{\headrulewidth}{0pt}
+    \renewcommand{\footrulewidth}{0pt}
+}
+\pagestyle{guidepage}
+
+% Phan cap danh so tu dong: chi danh so den muc x.y (khong dung muc be x.y.z)
+\setcounter{secnumdepth}{1}
+\setcounter{tocdepth}{1}
+
+% Dinh dang tieu de Chuong, Muc, Tieu muc
+\titleformat{\chapter}[block]
+    {\bfseries\fontsize{14pt}{18pt}\selectfont\color{NavyPrimary}}
+    {\chaptername~\thechapter.}
+    {0.5em}
+    {\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{0pt}{8pt}
+
+\titleformat{\section}
+    {\bfseries\fontsize{12.5pt}{16pt}\selectfont\color{NavyPrimary}}
+    {\thesection.}
+    {0.45em}
+    {}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+
+\titleformat{\subsection}
+    {\bfseries\fontsize{11.5pt}{15pt}\selectfont\color{SlateSecondary}}
+    {}
+    {0pt}
+    {}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+
+\titleformat{\subsubsection}
+    {\bfseries\itshape\fontsize{11pt}{14.5pt}\selectfont\color{TextDark}}
+    {\thesubsubsection.}
+    {0.4em}
+    {}
+\titlespacing*{\subsubsection}{0pt}{5pt}{2pt}
+
+% Dinh dang Muc luc gon
+\titlecontents{chapter}[0em]
+    {\addvspace{4pt}\bfseries\small}
+    {\chaptername~\thecontentslabel.~}
+    {}
+    {\titlerule*[0.5pc]{.}\contentspage}
+\titlecontents{section}[1.5em]
+    {\small}
+    {\thecontentslabel.~}
+    {}
+    {\titlerule*[0.5pc]{.}\contentspage}
+\titlecontents{subsection}[3.2em]
+    {\footnotesize\color{TextDark}}
+    {\thecontentslabel.~}
+    {}
+    {\titlerule*[0.5pc]{.}\contentspage}
+
+% Danh so hinh, bang theo chuong
+\numberwithin{figure}{chapter}
+\numberwithin{table}{chapter}
+
+% Caption gon gang
+\captionsetup{
+    font=small,
+    labelfont={bf,color=NavyPrimary},
+    labelsep=period,
+    justification=centering,
+    skip=4pt
+}
+\captionsetup[table]{position=above}
+\captionsetup[figure]{position=below}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+
+% Danh sach: TUYET DOI KHONG DUNG DAU CHAM DEN (\textbullet)
+\setlist[itemize]{label={\color{NavyPrimary}\textendash}, leftmargin=1.4em, itemsep=1.5pt, topsep=2pt, parsep=0pt}
+\setlist[enumerate]{label={\bfseries\arabic*.}, leftmargin=1.7em, itemsep=1.5pt, topsep=2pt, parsep=0pt}
+
+% Hop ma nguon / lenh PowerShell & Bash
+\lstset{
+    backgroundcolor=\color{CodeBg},
+    basicstyle=\ttfamily\fontsize{8.8pt}{11.5pt}\selectfont\color{TextDark},
+    keywordstyle=\bfseries\color{NavyPrimary},
+    commentstyle=\itshape\color{TextMuted},
+    stringstyle=\color{TealAccent},
+    frame=single,
+    rulecolor=\color{BorderGray},
+    framesep=4pt,
+    breaklines=true,
+    breakatwhitespace=true,
+    showstringspaces=false,
+    tabsize=4,
+    xleftmargin=4pt,
+    xrightmargin=4pt,
+    aboveskip=4pt,
+    belowskip=4pt
+}
+
+% Hop ghi chu / luu y thuc hanh
+\newtcolorbox{guidebox}[1][Lưu ý]{
+    colback=SoftTint,
+    colframe=NavyPrimary,
+    boxrule=0.6pt,
+    arc=2pt,
+    left=7pt,
+    right=7pt,
+    top=4pt,
+    bottom=4pt,
+    fonttitle=\bfseries\small\color{white},
+    colbacktitle=NavyPrimary,
+    title=#1,
+    before skip=5pt,
+    after skip=5pt
+}
+
+\newtcolorbox{warnbox}[1][Cảnh báo kỹ thuật]{
+    colback=AmberBg,
+    colframe=AmberNote,
+    boxrule=0.6pt,
+    arc=2pt,
+    left=7pt,
+    right=7pt,
+    top=4pt,
+    bottom=4pt,
+    fonttitle=\bfseries\small\color{white},
+    colbacktitle=AmberNote,
+    title=#1,
+    before skip=5pt,
+    after skip=5pt
+}
+
+% Lenh \code{} ho tro ngat dong tai _, /, :: ma khong vo layout bang
+\ExplSyntaxOn
+\tl_new:N \l__wg_code_tl
+\tl_const:Nx \c__wg_us_tl { \c_underscore_str }
+\tl_const:Nx \c__wg_colons_tl { \c_colon_str \c_colon_str }
+\DeclareRobustCommand{\code}[1]{%
+    \begingroup
+    \tl_set:Nx \l__wg_code_tl { \tl_to_str:n {#1} }
+    \exp_args:NNV \tl_replace_all:Nnn \l__wg_code_tl \c__wg_us_tl { \c_underscore_str \penalty200\hskip0pt\relax }
+    \tl_replace_all:Nnn \l__wg_code_tl { / } { / \penalty200\hskip0pt\relax }
+    \tl_replace_all:Nnn \l__wg_code_tl { , } { , \penalty200\hskip0pt\relax }
+    \tl_replace_all:Nnn \l__wg_code_tl { -- } { -\kern0pt - }
+    \exp_args:NNV \tl_replace_all:Nnn \l__wg_code_tl \c__wg_colons_tl { \c_colon_str \c_colon_str \penalty200\hskip0pt\relax }
+    {\ttfamily\small \tl_use:N \l__wg_code_tl}
+    \endgroup
+}
+\ExplSyntaxOff
+\pdfstringdefDisableCommands{%
+    \def\code#1{\detokenize{#1}}%
+}
+
+% Lenh dan chieu nhanh
+\newcommand{\figref}[1]{Hình~\ref{#1}}
+\newcommand{\tabref}[1]{Bảng~\ref{#1}}
+\newcommand{\secref}[1]{Mục~\ref{#1}}
+\newcommand{\chapref}[1]{Chương~\ref{#1}}
+\newcommand{\appref}[1]{Phụ lục~\ref{#1}}
+\newcommand{\ui}[1]{\textbf{\color{NavyPrimary}#1}}
+
+% Dinh dang bang co vien day du
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Khac phuc loi longtable \vss voi co che cap nhat mark moi cua LaTeX2e 2025
+\makeatletter
+\patchcmd{\LT@output}{\copy\LT@foot\vss}{\copy\LT@foot\vfil}{}{}
+\patchcmd{\LT@output}{\copy\LT@foot\vss}{\copy\LT@foot\vfil}{}{}
+\makeatother

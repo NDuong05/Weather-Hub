@@ -94,5 +94,5 @@
     try { sessionStorage.setItem('weatherhub.era.greeted', '1'); } catch (_) {}
     hideAt = now + 4500;
     nextLineAt = now + 10000;
-  }, 200);
+  }, 1000);
 })();

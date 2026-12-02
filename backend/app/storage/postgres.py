@@ -54,6 +54,7 @@ def pool():
                             conn.execute("CREATE ROLE weatherhub_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS")
                         conn.execute("GRANT weatherhub_runtime TO CURRENT_USER")
                         conn.execute(Path(__file__).with_name("postgres_schema.sql").read_text(encoding="utf-8"))
+                    conn.execute(Path(__file__).with_name("google_auth_schema.sql").read_text(encoding="utf-8"))
             except Exception:
                 result.close()
                 raise

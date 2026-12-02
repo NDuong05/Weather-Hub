@@ -75,7 +75,7 @@ class AuthService:
 
     def login(self, username: str, password: str) -> dict:
         user = self._repository.get_user_by_username(username.casefold())
-        if user is None or not user["is_active"] or not _password_hasher.verify(password, user["password_hash"]):
+        if user is None or not user["is_active"] or not user["password_hash"] or not _password_hasher.verify(password, user["password_hash"]):
             raise InvalidCredentialsError
         try:
             return self._create_session(
@@ -93,6 +93,22 @@ class AuthService:
         if user is None:
             raise InvalidSessionError
         return user
+
+    def redeem_google_ticket(self, ticket: str, verifier: str) -> dict:
+        now = int(time.time())
+        with self._repository._connect() as connection:
+            result = connection.execute(
+                """DELETE FROM google_login_tickets WHERE ticket_hash=? AND expires_at>?
+                   AND browser_challenge=? RETURNING user_id""",
+                (self._token_hash(ticket), now, self._token_hash(verifier)),
+            ).fetchone()
+            user = connection.execute(
+                "SELECT id,username FROM users WHERE id=? AND is_active=1 AND is_admin=0",
+                (result[0],),
+            ).fetchone() if result else None
+        if user is None:
+            raise InvalidSessionError
+        return self._create_session(user["id"], user["username"], now, record_login=True)
 
     def logout(self, access_token: str) -> None:
         self._repository.revoke_session(

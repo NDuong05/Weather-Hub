@@ -1,0 +1,47 @@
+% ==============================================================================
+% figures/diagrams/cache_singleflight_sequence.tex - Sequence Cache & Singleflight
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    part/.style={draw=NavyPrimary, fill=SoftTint, rounded corners=3pt, thick, text width=2.8cm, minimum height=0.95cm, align=center, inner sep=4pt},
+    msg/.style={-{Stealth[length=5pt]}, draw=NavyPrimary, line width=0.8pt},
+    ret/.style={-{Stealth[length=5pt]}, dashed, draw=TealAccent, line width=0.8pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt}
+]
+    % Lifelines (4.0cm spacing)
+    \node[part] (ua)  at (0.0,0) {\textbf{User A \& B}\\(Đồng thời)};
+    \node[part] (job) at (4.0,0) {\textbf{DownloadJob}\\ \textbf{Service}};
+    \node[part] (sf)  at (8.0,0) {\textbf{Singleflight}\\(Trong tiến trình)};
+    \node[part] (sc)  at (12.0,0) {\textbf{SharedCache}\\(TTL = 1800s)};
+    \node[part] (om)  at (16.0,0) {\textbf{Open-Meteo}\\(Archive / Live)};
+    \node[part] (db)  at (20.0,0) {\textbf{Kho User}\\(PostgreSQL)};
+
+    \foreach \x in {0.0, 4.0, 8.0, 12.0, 16.0, 20.0} {
+        \draw[draw=BorderGray, line width=0.8pt] (\x,-0.55) -- (\x,-10.9);
+    }
+
+    % Messages with clear vertical separation and white label backgrounds
+    \draw[msg] (0.0,-1.15) -- node[lbl, above=1.5pt] {1. POST /downloads (cùng khóa)} (4.0,-1.15);
+    \draw[msg] (4.0,-2.05) -- node[lbl, above=1.5pt] {2. Gộp chuyến bay do(key, fn)} (8.0,-2.05);
+
+    \node[draw=TealAccent, fill=SoftTint, rounded corners=3pt, thick, align=center, inner sep=4pt] at (8.0,-3.10) {Leader chạy fn()\\Follower chờ Event.wait()};
+
+    \draw[msg] (8.0,-4.25) -- node[lbl, above=1.5pt] {3. read\_range() kiểm tra đủ giờ} (12.0,-4.25);
+    \draw[ret] (12.0,-5.15) -- node[lbl, above=1.5pt] {4. Trả phần đệm + đoạn ngày UTC thiếu} (8.0,-5.15);
+
+    \draw[msg] (8.0,-6.05) -- node[lbl, above=1.5pt] {5. Chỉ tải đoạn thiếu (\textit{Gap-Filling})} (16.0,-6.05);
+    \draw[ret] (16.0,-6.95) -- node[lbl, above=1.5pt] {6. Chuỗi JSON (đổi K, $\text{MJ/m}^2$, $u,v$)} (8.0,-6.95);
+
+    \draw[msg] (8.0,-7.85) -- node[lbl, above=1.5pt] {7. write\_range() cập nhật đệm} (12.0,-7.85);
+    \draw[ret] (8.0,-8.75) -- node[lbl, above=1.5pt] {8. Trả chung kết quả cho Leader \& Follower} (4.0,-8.75);
+
+    \draw[msg] (4.0,-9.65) -- node[lbl, above=1.5pt] {9. Ghi tạm $\to$ Hợp nhất collected\_intervals} (20.0,-9.65);
+    \draw[ret] (4.0,-10.55) -- node[lbl, above=1.5pt] {10. Công bố bộ dữ liệu hoàn tất} (0.0,-10.55);
+\end{tikzpicture}%
+}
+\caption{Biểu đồ tuần tự cơ chế Shared Cache, Gap-Filling, Singleflight và hợp nhất giao dịch.}
+\label{fig:cache_singleflight_sequence}
+\end{figure}

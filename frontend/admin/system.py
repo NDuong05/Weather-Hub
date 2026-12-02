@@ -137,7 +137,8 @@ def _reset_era_model_selection() -> None:
 
 def _render_era_control_card(api: DashboardApiClient) -> None:
     try:
-        control = api.admin_get_era_control()
+        with st.spinner("Đang tải cấu hình ERA…"):
+            control = api.admin_get_era_control()
     except DashboardApiError as exc:
         st.caption(f"Không tải được cấu hình ERA. {exc}")
         return

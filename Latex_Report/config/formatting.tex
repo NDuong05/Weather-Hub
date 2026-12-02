@@ -1,0 +1,172 @@
+% ==============================================================================
+% config/formatting.tex - Quy dinh trinh bay chuan DACN (SGU)
+% ==============================================================================
+
+% Kho giay A4, le tren 3cm, duoi 3cm, trai 3.5cm, phai 2cm
+\geometry{
+    a4paper,
+    top=3cm,
+    bottom=3cm,
+    left=3.5cm,
+    right=2cm,
+    headheight=14pt,
+    headsep=12pt,
+    footskip=1.1cm
+}
+
+% Font chu Unicode voi XeLaTeX (dong nhat chieu cao ky tu)
+\setmainfont{Times New Roman}
+\setsansfont[Scale=MatchLowercase]{Arial}
+\setmonofont[Scale=MatchLowercase]{Consolas}
+
+% Co chu noi dung 13pt va gian dong 1.5 (13 * 1.5 = 19.5pt)
+\changefontsize[19.5pt]{13pt}
+\setlength{\parindent}{1.0cm}
+\setlength{\parskip}{4pt}
+\sloppy
+
+% Ten cac muc bang tieng Viet
+\renewcommand{\chaptername}{CHƯƠNG}
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH, SƠ ĐỒ}
+\renewcommand{\listtablename}{DANH MỤC BIỂU, BẢNG}
+\renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\appendixname}{PHỤ LỤC}
+
+% Danh so trang o giua phia duoi (bottom/footer) moi trang (ke ca trang dau chuong)
+\fancypagestyle{plain}{
+    \fancyhf{}
+    \fancyfoot[C]{\thepage}
+    \renewcommand{\headrulewidth}{0pt}
+    \renewcommand{\footrulewidth}{0pt}
+}
+\pagestyle{plain}
+
+% Cap do danh so toi da 4 chu so (vi du 3.4.2.1)
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+% Dinh dang tieu de Chuong, Muc, Tieu muc
+\titleformat{\chapter}[block]
+    {\centering\bfseries\fontsize{15pt}{19pt}\selectfont\color{NavyPrimary}}
+    {\chaptername~\thechapter.}
+    {0.5em}
+    {\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{10pt}{18pt}
+
+\titleformat{\section}
+    {\bfseries\fontsize{13.5pt}{18pt}\selectfont\color{NavyPrimary}}
+    {\thesection.}
+    {0.5em}
+    {}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+
+\titleformat{\subsection}
+    {\bfseries\itshape\fontsize{13pt}{17.5pt}\selectfont\color{SlateSecondary}}
+    {\thesubsection.}
+    {0.5em}
+    {}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+    {\itshape\fontsize{13pt}{17.5pt}\selectfont\color{TextDark}}
+    {\thesubsubsection.}
+    {0.5em}
+    {}
+\titlespacing*{\subsubsection}{0pt}{8pt}{4pt}
+
+% Dinh dang Muc luc
+\titlecontents{chapter}[0em]
+    {\addvspace{6pt}\bfseries}
+    {\chaptername~\thecontentslabel.~}
+    {}
+    {\titlerule*[0.5pc]{.}\contentspage}
+
+% Danh so hinh, bang, cong thuc theo chuong
+\numberwithin{equation}{chapter}
+\numberwithin{figure}{chapter}
+\numberwithin{table}{chapter}
+
+% Dinh dang Caption: Chu dam, dau cham sau nhan
+\captionsetup{
+    font=small,
+    labelfont={bf,color=NavyPrimary},
+    labelsep=period,
+    justification=centering,
+    skip=6pt
+}
+\captionsetup[table]{position=above}
+\captionsetup[figure]{position=below}
+
+% Dinh dang khoang cach hinh va bang
+\setlength{\intextsep}{12pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+
+% Dinh dang danh sach gon gang (khong dung bullet, gach dau dong hay danh so)
+\setlist[itemize]{label={}, leftmargin=0pt, itemindent=\parindent, listparindent=\parindent, labelwidth=0pt, labelsep=0pt, topsep=2pt, itemsep=3pt, parsep=0pt}
+\setlist[enumerate]{label={}, leftmargin=0pt, itemindent=\parindent, listparindent=\parindent, labelwidth=0pt, labelsep=0pt, topsep=2pt, itemsep=3pt, parsep=0pt}
+
+% Dinh dang hop ma nguon (Listings) theo phong cach hoc thuat
+\lstset{
+    backgroundcolor=\color{CodeBg},
+    basicstyle=\ttfamily\fontsize{9.5pt}{12.5pt}\selectfont\color{TextDark},
+    keywordstyle=\bfseries\color{NavyPrimary},
+    commentstyle=\itshape\color{TextMuted},
+    stringstyle=\color{TealAccent},
+    numbers=left,
+    numberstyle=\tiny\color{TextMuted},
+    numbersep=8pt,
+    frame=single,
+    rulecolor=\color{BorderGray},
+    framesep=5pt,
+    breaklines=true,
+    breakatwhitespace=true,
+    showstringspaces=false,
+    tabsize=4,
+    captionpos=b,
+    xleftmargin=12pt,
+    xrightmargin=4pt
+}
+
+% Hop tom tat / diem nhan ky thuat (tcolorbox)
+\newtcolorbox{techbox}[1][]{
+    colback=SoftTint,
+    colframe=NavyPrimary,
+    boxrule=0.6pt,
+    arc=2pt,
+    left=8pt,
+    right=8pt,
+    top=6pt,
+    bottom=6pt,
+    fonttitle=\bfseries\small\color{white},
+    colbacktitle=NavyPrimary,
+    title=#1
+}
+
+\newtcolorbox{notebox}[1][Lưu ý]{
+    colback=AmberBg,
+    colframe=AmberNote,
+    boxrule=0.6pt,
+    arc=2pt,
+    left=8pt,
+    right=8pt,
+    top=6pt,
+    bottom=6pt,
+    fonttitle=\bfseries\small\color{white},
+    colbacktitle=AmberNote,
+    title=#1
+}
+
+% Dinh dang bang tabularx
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Khac phuc loi longtable \vss voi co che cap nhat mark moi cua LaTeX2e 2025
+\makeatletter
+\patchcmd{\LT@output}{\copy\LT@foot\vss}{\copy\LT@foot\vfil}{}{}
+\patchcmd{\LT@output}{\copy\LT@foot\vss}{\copy\LT@foot\vfil}{}{}
+\makeatother

@@ -13,7 +13,7 @@ from .collections import ALL_STATUSES
 from .live_schedules import open_live_schedules
 from .shell import (
     format_bytes, format_idle_duration, format_vn_time, navigate_admin,
-    render_kpi, render_page_header, vietnam_datetime,
+    render_kpi, render_page_header, status_color, vietnam_datetime,
 )
 
 
@@ -40,7 +40,8 @@ def _render_accounts(api: DashboardApiClient, current_user: dict) -> None:
     if notice := st.session_state.pop("admin_account_notice", None):
         st.success(notice, icon=":material/check_circle:")
     try:
-        users = api.list_users()
+        with st.spinner("Đang tải danh sách tài khoản…"):
+            users = api.list_users()
     except DashboardApiError as exc:
         st.error(str(exc), icon=":material/error:")
         return
@@ -86,14 +87,14 @@ def _render_era_usage_ranking(api: DashboardApiClient) -> None:
     usage_users = (era_data.get("summary") or {}).get("by_user") or []
     if not usage_users:
         return
-    top_users = usage_users[:8]
+    top_users = sorted(usage_users, key=lambda item: int(item.get("count_7d") or 0), reverse=True)[:8]
     max_7d = max((int(item.get("count_7d") or 0) for item in top_users), default=1) or 1
     rows = []
     for item in top_users:
         c24 = int(item.get("count_24h") or 0)
         c7d = int(item.get("count_7d") or 0)
         err24 = int(item.get("error_count_24h") or 0)
-        err_rate = round(err24 * 100.0 / c24, 1) if c24 > 0 else 0.0
+        err_rate = round(err24 * 100.0 / c24, 1) if c24 > 0 else None
         rows.append({
             "Tài khoản": item.get("username") or "—",
             "Lượt hỏi 24h": c24,
@@ -101,20 +102,25 @@ def _render_era_usage_ranking(api: DashboardApiClient) -> None:
             "Lỗi 24h": err24,
             "Tỷ lệ lỗi 24h": err_rate,
         })
-    with st.expander("Tài khoản sử dụng ERA nhiều nhất", expanded=True):
+    with st.expander("Tài khoản sử dụng ERA nhiều nhất trong 7 ngày", expanded=True):
+        st.caption("Chọn tài khoản để tìm nhanh trong danh sách người dùng.")
         event = st.dataframe(
-            pd.DataFrame(rows),
+            pd.DataFrame(rows).style.map(
+                lambda count: status_color("red") if count > 0 else "", subset=["Lỗi 24h"],
+            ),
             hide_index=True,
             width="stretch",
             alt="Tài khoản sử dụng ERA nhiều nhất",
             key="admin_era_usage",
             on_select="rerun",
             selection_mode="single-row",
+            placeholder="—",
+            column_order=("Tài khoản", "Lượt hỏi 7 ngày", "Lượt hỏi 24h", "Lỗi 24h", "Tỷ lệ lỗi 24h"),
             column_config={
-                "Tài khoản": st.column_config.TextColumn("Tài khoản", width="medium"),
+                "Tài khoản": st.column_config.TextColumn(width=246, pinned=True),
                 "Lượt hỏi 24h": st.column_config.NumberColumn("Lượt hỏi 24h", format="%d", width="small"),
                 "Lượt hỏi 7 ngày": st.column_config.ProgressColumn(
-                    "Lượt hỏi 7 ngày", min_value=0, max_value=max_7d, format="%d lượt", width="medium",
+                    min_value=0, max_value=max_7d, format="%d lượt", width=210,
                 ),
                 "Lỗi 24h": st.column_config.NumberColumn("Lỗi 24h", format="%d", width="small"),
                 "Tỷ lệ lỗi 24h": st.column_config.NumberColumn("Tỷ lệ lỗi 24h", format="%.1f%%", width="small"),
@@ -130,8 +136,6 @@ def _render_era_usage_ranking(api: DashboardApiClient) -> None:
                 on_click=_search_era_user,
                 args=(chosen,),
             )
-        else:
-            st.caption("Tick chọn một tài khoản để tìm kiếm nhanh ở bảng phía trên.")
 
 
 def _last_activity(account: dict):
@@ -191,7 +195,7 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
             and role in ("Tất cả", _role(account))
         ]
         rows.sort(key=sort_keys[order], reverse=True)
-        st.caption(f"{len(rows):,}/{len(users):,} tài khoản · UTC+7")
+        st.caption(f"{_EMPTY_SELECTION} · **{len(rows):,}/{len(users):,} tài khoản** · UTC+7")
 
         # Selections are row positions. Clear them before a different account
         # can occupy the same position after filtering, sorting, or refresh.
@@ -210,14 +214,19 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
             for account in rows
         ], columns=_USER_COLUMNS)
         event = st.dataframe(
-            frame, selection_mode="single-row", on_select="rerun", hide_index=True, width="stretch",
+            frame.style.map(lambda status: status_color("green" if status == "Hoạt động" else "red"),
+                            subset=["Trạng thái"]),
+            selection_mode="single-row", on_select="rerun", hide_index=True, width="stretch",
             alt="Danh sách người dùng", key=_TABLE_KEY, placeholder="—",
+            column_order=("Tài khoản", "Trạng thái", "Vai trò", "Hoạt động gần nhất",
+                          "Phiên mở", "Kho dữ liệu", "Lịch Live")
+            + (("Dung lượng",) if order == "Dung lượng giảm dần" else ()),
             column_config={
-                "Tài khoản": st.column_config.TextColumn(pinned=True, width="medium"),
+                "Tài khoản": st.column_config.TextColumn(pinned=True, width=246),
                 "ID": st.column_config.NumberColumn(format="#%d", width="small"),
                 "Vai trò": st.column_config.TextColumn(width="small"),
                 "Trạng thái": st.column_config.TextColumn(width="small"),
-                "Hoạt động gần nhất": st.column_config.TextColumn(width="medium"),
+                "Hoạt động gần nhất": st.column_config.TextColumn("Hoạt động cuối", width=170),
                 "Phiên mở": st.column_config.NumberColumn(format="%d", width="small"),
                 "Kho dữ liệu": st.column_config.NumberColumn(format="%d bộ", width="small"),
                 "Lịch Live": st.column_config.NumberColumn(format="%d / 5", width="small"),
@@ -227,7 +236,6 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
 
     selected = event.selection.rows
     if not selected or not 0 <= selected[0] < len(rows):
-        st.caption(_EMPTY_SELECTION)
         return
     _render_inspector(api, current_user, rows[selected[0]])
 

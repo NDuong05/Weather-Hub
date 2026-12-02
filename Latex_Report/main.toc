@@ -1,0 +1,65 @@
+\contentsline {chapter}{Lời cam đoan}{i}{section*.2}%
+\contentsline {chapter}{Lời cảm ơn}{ii}{section*.4}%
+\contentsline {chapter}{Tóm tắt Seminar chuyên đề}{iii}{section*.6}%
+\contentsline {section}{Phân công công việc thành viên}{iv}{section*.7}%
+\contentsline {chapter}{Danh mục các ký hiệu và chữ viết tắt}{v}{section*.10}%
+\contentsline {chapter}{MỤC LỤC}{vii}{section*.11}%
+\contentsline {chapter}{DANH MỤC BIỂU, BẢNG}{x}{section*.13}%
+\contentsline {chapter}{DANH MỤC HÌNH ẢNH, SƠ ĐỒ}{xi}{section*.15}%
+\contentsline {chapter}{MỞ ĐẦU}{1}{section*.18}%
+\contentsline {chapter}{\numberline {1}TỔNG QUAN ĐỀ TÀI VÀ PHÂN TÍCH YÊU CẦU}{4}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Đặt vấn đề}{4}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Mục tiêu và phạm vi đề tài}{5}{section.1.2}%
+\contentsline {section}{\numberline {1.3}Khảo sát bài toán và các đối tượng sử dụng}{5}{section.1.3}%
+\contentsline {section}{\numberline {1.4}Phân tích yêu cầu chức năng}{6}{section.1.4}%
+\contentsline {section}{\numberline {1.5}Phân tích yêu cầu phi chức năng}{6}{section.1.5}%
+\contentsline {section}{\numberline {1.6}Sơ đồ Use Case}{8}{section.1.6}%
+\contentsline {section}{\numberline {1.7}Đặc tả các chức năng quan trọng}{9}{section.1.7}%
+\contentsline {chapter}{\numberline {2}CƠ SỞ LÝ THUYẾT VÀ NỀN TẢNG CÔNG NGHỆ}{11}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Tổng quan dữ liệu khí tượng theo giờ}{11}{section.2.1}%
+\contentsline {section}{\numberline {2.2}Open-Meteo Historical Forecast API và Forecast API}{11}{section.2.2}%
+\contentsline {section}{\numberline {2.3}Hệ tọa độ lưới, chuẩn thời gian UTC và UTC+7}{12}{section.2.3}%
+\contentsline {section}{\numberline {2.4}Chuẩn hóa và xử lý dữ liệu khí tượng}{12}{section.2.4}%
+\contentsline {subsection}{\numberline {2.4.1}Chuyển đổi nhiệt độ và điểm sương}{13}{subsection.2.4.1}%
+\contentsline {subsection}{\numberline {2.4.2}Chuyển đổi đơn vị bức xạ mặt trời}{14}{subsection.2.4.2}%
+\contentsline {subsection}{\numberline {2.4.3}Phân tách thành phần gió và tính tốc độ, hướng gió}{14}{subsection.2.4.3}%
+\contentsline {subsection}{\numberline {2.4.4}Thống kê vòng tròn cho hướng gió}{14}{subsection.2.4.4}%
+\contentsline {section}{\numberline {2.5}Các phương pháp thống kê và phân tích chuỗi thời gian}{15}{section.2.5}%
+\contentsline {section}{\numberline {2.6}Cơ sở lý thuyết về Cache, Gap-Filling và Singleflight}{16}{section.2.6}%
+\contentsline {section}{\numberline {2.7}Các công nghệ được sử dụng trong hệ thống}{16}{section.2.7}%
+\contentsline {section}{\numberline {2.8}Cơ sở lý thuyết về AI Assistant, LLM Tool Calling và DB-Only Grounding}{17}{section.2.8}%
+\contentsline {chapter}{\numberline {3}THIẾT KẾ KIẾN TRÚC VÀ GIẢI PHÁP KỸ THUẬT}{19}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Kiến trúc tổng thể hệ thống}{19}{section.3.1}%
+\contentsline {section}{\numberline {3.2}Thiết kế cơ sở dữ liệu và luồng lưu trữ}{21}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}Sơ đồ thực thể -- kết hợp (ERD) ba vùng dữ liệu}{21}{subsection.3.2.1}%
+\contentsline {subsection}{\numberline {3.2.2}Cơ chế Staging, hợp nhất giao dịch và \code {collected_intervals}}{24}{subsection.3.2.2}%
+\contentsline {section}{\numberline {3.3}Thiết kế luồng thu thập dữ liệu Open-Meteo}{25}{section.3.3}%
+\contentsline {section}{\numberline {3.4}Cơ chế Cache và Singleflight}{26}{section.3.4}%
+\contentsline {section}{\numberline {3.5}Xử lý dữ liệu, kiểm soát chất lượng và bảo toàn khi hủy}{26}{section.3.5}%
+\contentsline {section}{\numberline {3.6}Thiết kế hệ thống cập nhật tự động và giãn chu kỳ}{27}{section.3.6}%
+\contentsline {section}{\numberline {3.7}Thiết kế trợ lý AI ERA}{28}{section.3.7}%
+\contentsline {section}{\numberline {3.8}Thiết kế bảo mật và phân quyền}{30}{section.3.8}%
+\contentsline {section}{\numberline {3.9}Các thuật toán và giải pháp tối ưu tiêu biểu}{31}{section.3.9}%
+\contentsline {chapter}{\numberline {4}TRIỂN KHAI THỰC NGHIỆM VÀ KIỂM THỬ}{32}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Môi trường triển khai và tổ chức mã nguồn}{32}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Kết quả triển khai dịch vụ REST API Backend (OpenAPI / Swagger UI)}{32}{subsection.4.1.1}%
+\contentsline {section}{\numberline {4.2}Kết quả triển khai giao diện người dùng}{35}{section.4.2}%
+\contentsline {section}{\numberline {4.3}Kết quả triển khai giao diện quản trị}{42}{section.4.3}%
+\contentsline {section}{\numberline {4.4}Thực nghiệm hiệu năng thu thập dữ liệu}{45}{section.4.4}%
+\contentsline {section}{\numberline {4.5}Đánh giá cơ chế Cache và Singleflight}{45}{section.4.5}%
+\contentsline {section}{\numberline {4.6}Đánh giá hệ thống cập nhật tự động}{46}{section.4.6}%
+\contentsline {section}{\numberline {4.7}Đánh giá trợ lý AI ERA}{47}{section.4.7}%
+\contentsline {section}{\numberline {4.8}Kiểm thử hệ thống}{48}{section.4.8}%
+\contentsline {section}{\numberline {4.9}Đánh giá kết quả và hạn chế}{50}{section.4.9}%
+\contentsline {chapter}{\numberline {5}KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}{51}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Kết quả đạt được}{51}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Hạn chế hiện tại}{51}{section.5.2}%
+\contentsline {section}{\numberline {5.3}Hướng phát triển}{52}{section.5.3}%
+\contentsline {chapter}{TÀI LIỆU THAM KHẢO}{53}{section*.49}%
+\renewcommand {\chaptername }{PHỤ LỤC}
+\contentsline {chapter}{\numberline {A}DANH SÁCH REST API CỦA HỆ THỐNG}{54}{appendix.A}%
+\contentsline {chapter}{\numberline {B}HƯỚNG DẪN CÀI ĐẶT VÀ CHẠY HỆ THỐNG}{57}{appendix.B}%
+\contentsline {section}{\numberline {B.1}Yêu cầu môi trường và cài đặt thư viện}{57}{section.B.1}%
+\contentsline {section}{\numberline {B.2}Cấu hình biến môi trường mẫu (\code {.env.example})}{57}{section.B.2}%
+\contentsline {section}{\numberline {B.3}Khởi chạy hệ thống và bộ kiểm thử}{57}{section.B.3}%
+\contentsfinish 

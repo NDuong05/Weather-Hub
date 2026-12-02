@@ -64,17 +64,24 @@ def _demo_preview(variable):
 
 @st.cache_resource(max_entries=1, show_spinner=False)
 def _hero_assets(asset_versions):
+    uris = {}
     styles = (ASSETS / 'era5_home.css').read_text(encoding='utf-8')
     for name, marker in (('poster', 'DAY'), ('poster_night', 'NIGHT')):
-        poster = (ASSETS / f'era5_home_{name}.webp').read_bytes()
-        styles = styles.replace(f'ERA5_HOME_{marker}_URL', 'data:image/webp;base64,' + b64encode(poster).decode('ascii'))
+        uri = 'data:image/webp;base64,' + b64encode((ASSETS / f'era5_home_{name}.webp').read_bytes()).decode('ascii')
+        uris[marker] = uri
+        styles = styles.replace(f'ERA5_HOME_{marker}_URL', uri)
     territory = (ASSETS / 'era5_home_territory.svg').read_text(encoding='utf-8')
     night = '.era5-islands{fill:#d7cb9e;stroke:#72888a;stroke-width:.5}'
     for mode, rules in [('DAY', ''), ('NIGHT', night)]:
         artwork = territory.replace('/*NIGHT*/', rules).encode('utf-8')
         styles = styles.replace(f'TERRITORY_{mode}_URL', 'data:image/svg+xml;base64,' + b64encode(artwork).decode('ascii'))
     script = (ASSETS / 'era5_home.js').read_text(encoding='utf-8')
-    return f'<style>{styles}</style><script>{script}</script>'
+    assets = (
+        '<div class="era5-home-assets" hidden>'
+        f'<style>{styles}</style><script>{script}</script>'
+        '</div>'
+    )
+    return assets, uris['DAY'], uris['NIGHT']
 
 
 def _open_section(section):
@@ -87,16 +94,19 @@ def _render_hero():
         'era5_home.css', 'era5_home.js', 'era5_home_poster.webp', 'era5_home_poster_night.webp',
         'era5_home_territory.svg',
     ))
-    st.html(_hero_assets(asset_versions), unsafe_allow_javascript=True)
+    assets, day_uri, night_uri = _hero_assets(asset_versions)
+    st.html(assets, unsafe_allow_javascript=True)
     with st.container(key='era5_home_hero', gap='small'):
         st.html(
             '<div class="era5-home-clouds" role="img" aria-label="Việt Nam, quần đảo Hoàng Sa và Trường Sa">'
+            f'<img class="era5-poster era5-poster-day" src="{day_uri}" alt="" decoding="async" fetchpriority="high">'
+            f'<img class="era5-poster era5-poster-night" src="{night_uri}" alt="" decoding="async">'
             '<canvas aria-hidden="true"></canvas></div>'
+            '<div class="era5-home-copy">'
+            '<h1>Thu thập và phân tích dữ liệu khí tượng</h1>'
+            '<p>Chọn địa điểm, khoảng thời gian và khám phá nhiệt độ, lượng mưa, gió theo giờ.</p>'
+            '</div>'
         )
-        with st.container(key='era5_home_intro', gap='small'):
-            with st.container(key='era5_intro_first', gap='small'):
-                st.title('Thu thập và phân tích dữ liệu khí tượng', anchor=False)
-                st.write('Chọn địa điểm, khoảng thời gian và khám phá nhiệt độ, lượng mưa, gió theo giờ.')
         with st.container(horizontal=True, gap='xsmall', key='era5_home_actions'):
             if st.button('Bắt đầu thu thập', key='home_open_cloud_download', type='primary',
                          icon=':material/cloud_download:'):
@@ -151,7 +161,7 @@ def _render_recent(entries, active_id, *, guest=False):
         if guest:
             point = metadata['location']
             lines.insert(1, f"{point['latitude']:.4f}, {point['longitude']:.4f} · Dữ liệu demo")
-            with st.container(border=True, gap='xxsmall'):
+            with st.container(border=True, gap='xxsmall', key=f'home_sample_card_{index}'):
                 st.markdown('  \n'.join(lines))
             continue
         if entry.get('created_at'):
@@ -163,7 +173,7 @@ def _render_recent(entries, active_id, *, guest=False):
     active_index = next((i for i, entry in enumerate(entries) if entry['id'] == active_id), None)
     if active_index is not None:
         st.html(f'<style>.st-key-era5_home_recent [class*="st-key-home_dataset_row_{active_index}_"] '
-                'button {border-color: var(--recent-accent); box-shadow: inset 3px 0 var(--recent-accent);}</style>')
+                'button {--recent-selected: var(--recent-accent);}</style>')
     if guest and st.button('Đăng nhập để thu thập & lưu dữ liệu riêng', key='home_guest_login',
                            icon=':material/login:', width='stretch'):
         _open_section('Thu thập')
@@ -226,10 +236,10 @@ def _render_preview(preview, label, details, *, guest=False):
             st.markdown(f"**{label} · {_place_title(entry['metadata'])}**")
             st.caption(f'{start:%d/%m/%Y %H:%M} – {end:%d/%m/%Y %H:%M} (UTC+7){sample}')
         figure = timeseries_figure(data)
-        figure.update_layout(height=275, margin=dict(l=8, r=12, t=12, b=12))
+        figure.update_layout(height=275, margin=dict(l=8, r=12, t=12, b=12), uirevision='home-preview')
         figure.update_xaxes(nticks=5, title_text='Giờ (UTC+7)')
         st.plotly_chart(figure, key='home_preview_plot', width='stretch',
-                        config={'displayModeBar': 'hover' if guest else False},
+                        config={'displayModeBar': False, 'staticPlot': False},
                         alt=f'Biểu đồ xem nhanh {label.lower()}')
     else:
         st.info(f'Chưa có dữ liệu {label.lower()} trong các bộ gần đây để xem nhanh.')
@@ -259,44 +269,52 @@ def _recent_completed(api):
 
 def render_home(api, *, guest=False):
     _render_hero()
-    if guest:
-        _render_home_panels(api, [DEMO_ENTRY], guest=True)
-        _render_footer(api, guest=True)
-        return
-
-    try:
-        recent = _recent_completed(api)
-    except DashboardApiError:
-        recent = None
-
-    if recent is None:
-        st.warning('Chưa tải được dữ liệu gần đây. Bạn có thể mở Kho dữ liệu để thử lại.')
-    else:
-        _render_home_panels(api, recent)
-    _render_footer(api)
+    with st.container(key='era5_home_panels'):
+        _render_home_panels(api, guest=guest)
+    _render_footer(api, guest=guest)
 
 
 @st.fragment
-def _render_home_panels(api, recent, *, guest=False):
-    with st.container(key='era5_home_panels'):
-        preview_column, recent_column = st.columns([2, 1], gap='small')
-        with preview_column, st.container(key='era5_home_preview', gap='small', border=True):
-            header = st.container()
-            details = st.container()
-            with st.container(gap='xxsmall'):
-                st.caption('Biến khí hậu')
-                label = st.pills('Biến của biểu đồ xem nhanh', list(VARIABLES), default='Nhiệt độ',
-                                 label_visibility='collapsed', required=True, key='home_preview_variable',
-                                 persist_state='session')
-            selected = next((e for e in recent if e['id'] == st.session_state.get('home_recent_id')), None)
-            preview = _demo_preview(VARIABLES[label]) if guest else _find_preview(
-                api, [selected] if selected else recent, label)
-            with header:
-                _render_preview_header(preview, guest=guest)
-            _render_preview(preview, label, details, guest=guest)
-        with recent_column, st.container(key='era5_home_recent', gap='small', border=True):
-            _render_recent(recent, selected['id'] if selected else preview[0]['id'] if preview else None,
-                           guest=guest)
+def _render_home_panels(api, *, guest=False):
+    preview_column, recent_column = st.columns([2, 1], gap='small')
+    with preview_column, st.container(key='era5_home_preview', gap='small', border=True):
+        header = st.container()
+        details = st.container()
+        with st.container(gap='xxsmall'):
+            st.caption('Biến khí hậu')
+            label = st.pills('Biến của biểu đồ xem nhanh', list(VARIABLES), default='Nhiệt độ',
+                             label_visibility='collapsed', required=True, key='home_preview_variable',
+                             persist_state='session')
+        preview_body = st.container()
+    with recent_column, st.container(key='era5_home_recent', gap='small', border=True):
+        recent_body = st.container()
+    if guest:
+        recent = [DEMO_ENTRY]
+        preview = _demo_preview(VARIABLES[label])
+    else:
+        with st.spinner('Đang tải dữ liệu gần đây…'):
+            try:
+                recent = _recent_completed(api)
+            except DashboardApiError:
+                recent = None
+            selected = next((e for e in (recent or []) if e['id'] == st.session_state.get('home_recent_id')), None)
+            preview = _find_preview(api, [selected] if selected else (recent or []), label) if recent else None
+    if recent is None:
+        with recent_body:
+            st.warning('Chưa tải được dữ liệu gần đây. Bạn có thể mở Kho dữ liệu để thử lại.')
+        with header:
+            _render_preview_header(None, guest=guest)
+        with preview_body:
+            st.info('Chưa có biểu đồ xem nhanh vì chưa tải được dữ liệu gần đây.')
+        return
+    selected = next((e for e in recent if e['id'] == st.session_state.get('home_recent_id')), None)
+    with header:
+        _render_preview_header(preview, guest=guest)
+    with preview_body:
+        _render_preview(preview, label, details, guest=guest)
+    with recent_body:
+        _render_recent(recent, selected['id'] if selected else preview[0]['id'] if preview else None,
+                       guest=guest)
 
 
 

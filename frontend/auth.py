@@ -39,6 +39,30 @@ export default function({data, parentElement, setStateValue}) {
 }
 """)
 
+_GOOGLE_BRIDGE = st.components.v2.component(
+    "weatherhub_google_login", html="<span aria-hidden='true'></span>", js="""
+export default function({data, parentElement, setStateValue}) {
+  if (parentElement.googleStarted) return;
+  parentElement.googleStarted = true;
+  const key = "weatherhub.google.verifier";
+  const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
+  (async () => {
+    if (!data.url) {
+      const verifier = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      setStateValue("result", {verifier});
+      return;
+    }
+    const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    const url = new URL(data.url);
+    url.searchParams.set("challenge", hex(new Uint8Array(digest)));
+    sessionStorage.setItem(key, verifier);
+    window.top.location.assign(url.href);
+  })().catch(() => setStateValue("result", {verifier: null}));
+}
+""")
+
 
 def _store_session(payload: dict) -> None:
     st.session_state[_TOKEN_KEY] = payload["access_token"]
@@ -51,6 +75,27 @@ def _store_session(payload: dict) -> None:
 
 def restore_account(api: DashboardApiClient) -> bool:
     from frontend.notifications import notify_warning
+
+    ticket = st.query_params.get("google_ticket")
+    if ticket is not None:
+        bridge = _GOOGLE_BRIDGE(key="google_browser_verify", height=0, data={}, on_result_change=lambda: None)
+        result = getattr(bridge, "result", None)
+        if not isinstance(result, dict):
+            return False
+        del st.query_params["google_ticket"]
+        try:
+            if not result.get("verifier"):
+                raise DashboardApiError("Thiếu xác nhận trình duyệt.")
+            _store_session(api.redeem_google_ticket(ticket, result["verifier"]))
+        except DashboardApiError:
+            st.session_state["google_login_error"] = True
+        else:
+            st.session_state["auth_restore_ready"] = True
+    if st.query_params.get("google_error") == "1":
+        del st.query_params["google_error"]
+        st.session_state["google_login_error"] = True
+    if st.session_state.get("google_login_error"):
+        st.session_state["workflow_login_requested"] = True
 
     ready = st.session_state.get('auth_restore_ready', False)
     token = st.session_state.get(_TOKEN_KEY)
@@ -131,7 +176,6 @@ def logout_account(api):
 
 
 def _render_login_forms(api):
-    from frontend.notifications import notify_error
     st.html(
         '<div style="display:flex;align-items:center;gap:.45rem;margin:.25rem 0 .35rem;">'
         '<span style="font-size:1.55rem;font-weight:750;letter-spacing:-.02em;">Tài khoản</span>'
@@ -142,6 +186,8 @@ def _render_login_forms(api):
     login_tab, register_tab = st.tabs(["Đăng nhập", "Đăng ký"])
 
     with login_tab:
+        if st.session_state.pop("google_login_error", False):
+            st.error("Không đăng nhập được bằng Google. Hãy thử lại hoặc đăng nhập bằng mật khẩu.")
         with st.form("auth_login_form"):
             login_username = st.text_input("Tên đăng nhập", key="auth_login_username")
             login_password = st.text_input(
@@ -150,18 +196,39 @@ def _render_login_forms(api):
             login_submitted = st.form_submit_button(
                 "Đăng nhập", key="auth_login_submit", type="primary"
             )
+            login_feedback = st.empty()
         if login_submitted:
-            try:
-                _store_session(api.login(login_username, login_password))
-            except DashboardApiError as exc:
-                if exc.status_code == 401:
-                    notify_error("Tên đăng nhập hoặc mật khẩu không đúng. Nếu tài khoản đã bị khóa, hãy liên hệ quản trị viên để được mở lại.")
-                else:
-                    notify_error(str(exc))
+            if not login_username.strip() or not login_password:
+                login_feedback.error("Vui lòng nhập tên đăng nhập và mật khẩu.")
             else:
-                if st.session_state.get('auth_is_admin'):
-                    _redirect_to_admin(replace(api, access_token=st.session_state[_TOKEN_KEY]))
-                st.rerun()
+                try:
+                    _store_session(api.login(login_username.strip(), login_password))
+                except DashboardApiError as exc:
+                    if exc.status_code == 401:
+                        login_feedback.error("Tên đăng nhập hoặc mật khẩu không đúng.")
+                    elif exc.status_code == 422:
+                        login_feedback.error(
+                            "Kiểm tra tên đăng nhập và mật khẩu. Tên đăng nhập phải dài 3–32 ký tự "
+                            "và chỉ gồm chữ cái không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang."
+                        )
+                    else:
+                        login_feedback.error(str(exc))
+                else:
+                    if st.session_state.get('auth_is_admin'):
+                        _redirect_to_admin(replace(api, access_token=st.session_state[_TOKEN_KEY]))
+                    st.rerun()
+
+        if url := os.getenv("GOOGLE_LOGIN_URL", "").strip():
+            if st.button("Tiếp tục với Google", icon=":material/login:", width="stretch"):
+                st.session_state["google_browser_starting"] = True
+            if st.session_state.get("google_browser_starting"):
+                bridge = _GOOGLE_BRIDGE(
+                    key="google_browser_start", height=0, data={"url": url},
+                    on_result_change=lambda: None,
+                )
+                if isinstance(getattr(bridge, "result", None), dict):
+                    st.session_state.pop("google_browser_starting", None)
+                    st.error("Trình duyệt không mở được đăng nhập Google.")
 
     with register_tab:
         with st.form("auth_register_form"):
@@ -179,11 +246,12 @@ def _render_login_forms(api):
             register_submitted = st.form_submit_button(
                 "Tạo tài khoản", key="auth_register_submit"
             )
+            register_feedback = st.empty()
         if register_submitted:
             try:
                 _store_session(api.register(register_username, register_password))
             except DashboardApiError as exc:
-                notify_error(str(exc))
+                register_feedback.error(str(exc))
             else:
                 st.rerun()
 

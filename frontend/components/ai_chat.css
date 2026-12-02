@@ -8,7 +8,7 @@
 .st-key-ai_chat_launcher {position:fixed;right:12px;top:3px;width:99px;height:55px;z-index:1000;isolation:isolate;}
 .st-key-ai_chat_launcher::before {
  content:"";position:fixed;inset:0 0 auto var(--era5-sidebar-width, 0px);height:var(--era-top-bar-height);
- background:var(--background-color,#fff);border-bottom:1px solid var(--border-color,#d5e2df);z-index:-1;
+ background:#fff;border-bottom:1px solid #c9dbd6;z-index:-1;
 }
 .pet-launch-art {display:flex;align-items:center;gap:5px;width:99px;height:55px;pointer-events:none;}
 .pet-launch-art .weather-pet {width:56px;height:55px;flex:none;}
@@ -19,8 +19,8 @@
 }
 .pet-launch-lines span {
  grid-area:1/1;max-width:100%;overflow:hidden;
- padding:4px 9px;border:1px solid var(--border-color,#d5e2df);border-radius:10px;
- background:var(--secondary-background-color,#f1f5f4);font-size:12px;line-height:1.35;
+ padding:4px 9px;border:1px solid #c9dbd6;border-radius:10px;
+ background:#eef5f2;font-size:12px;line-height:1.35;
  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
 }
 .pet-launch-lines span:empty {display:none;}
@@ -36,11 +36,11 @@ body:has(.era-notice) .pet-launch-lines {visibility:hidden;}
 .era-notice-warning {--notice-accent:#9b5b00;}
 .era-notice-error {--notice-accent:#bf3333;}
 body:has(.era5-shell[data-theme="dark"]) .era-notice {
- --notice-background:#282828;--notice-text:#f3f3f3;--notice-accent:#a7cbfc;
+ --notice-background:#121721;--notice-text:#f1f5f9;--notice-accent:#60a5fa;
 }
-body:has(.era5-shell[data-theme="dark"]) .era-notice-success {--notice-accent:#68d8a0;}
-body:has(.era5-shell[data-theme="dark"]) .era-notice-warning {--notice-accent:#f3be65;}
-body:has(.era5-shell[data-theme="dark"]) .era-notice-error {--notice-accent:#ff9393;}
+body:has(.era5-shell[data-theme="dark"]) .era-notice-success {--notice-accent:#34d399;}
+body:has(.era5-shell[data-theme="dark"]) .era-notice-warning {--notice-accent:#fbbf24;}
+body:has(.era5-shell[data-theme="dark"]) .era-notice-error {--notice-accent:#f87171;}
 :is(body, .era-notice-slot) > .era-notice {
  --notice-left:calc(var(--era5-sidebar-width, 0px) + 12px);
  --notice-right:116px;
@@ -76,15 +76,16 @@ body:has(.st-key-ai_chat_shell) > .era-notice,
 .st-key-ai_chat_toggle button:focus-visible,
 .st-key-ai_chat_toggle button:active {background:transparent!important;border:0!important;box-shadow:none!important;outline:none!important;}
 .st-key-ai_chat_shell {
- --chat-surface:var(--background-color,#fff);
- --chat-card:color-mix(in srgb,var(--secondary-background-color,#edf4f1) 48%,var(--chat-surface));
- --chat-ink:var(--text-color,#18332f);
- --chat-muted:color-mix(in srgb,var(--chat-ink) 76%,var(--chat-surface));
- --chat-line:color-mix(in srgb,var(--chat-ink) 17%,var(--chat-surface));
+ --chat-surface:#fff;
+ --chat-card:#f2f8f6;
+ --chat-ink:#18332f;
+ --chat-muted:#4b635e;
+ --chat-line:#c9dbd6;
  --chat-accent:#0f766e;
  --chat-tint:color-mix(in srgb,var(--chat-accent) 9%,var(--chat-surface));
  --chat-tint-line:color-mix(in srgb,var(--chat-accent) 28%,var(--chat-surface));
- --chat-code:color-mix(in srgb,var(--chat-ink) 8%,var(--chat-surface));
+ --chat-hover:#e5f1ed;
+ --chat-code:#eef5f2;
  --chat-shadow:0 16px 48px #122e2620,0 2px 8px #122e2610;
  --chat-reading-width:780px;
  position:fixed;z-index:999;overflow:hidden;
@@ -93,13 +94,16 @@ body:has(.st-key-ai_chat_shell) > .era-notice,
  border:1px solid var(--chat-line);box-shadow:var(--chat-shadow);
 }
 body:has(.era5-shell[data-theme="dark"]) .st-key-ai_chat_shell {
- --chat-surface:#232627;
- --chat-card:#2b3031;
- --chat-ink:#f0f5f4;
- --chat-accent:#a7cbfc;
- --chat-tint:#2a3648;
- --chat-tint-line:#4a6076;
- --chat-code:#1e2527;
+ --chat-surface:#121721;
+ --chat-card:#1a2230;
+ --chat-ink:#f1f5f9;
+ --chat-muted:#94a3b8;
+ --chat-line:#273245;
+ --chat-accent:#60a5fa;
+ --chat-tint:#172030;
+ --chat-tint-line:color-mix(in srgb,var(--chat-accent) 30%,var(--chat-line));
+ --chat-hover:#212b3c;
+ --chat-code:#1a2230;
  --chat-shadow:0 14px 40px #0006;
 }
 /* Keep dark theme selector harmless without drawing a focus box on the ERA toggle. */
@@ -108,10 +112,10 @@ body:has(.era5-shell[data-theme="dark"]) .st-key-ai_chat_toggle button:focus-vis
 body:has(.era5-shell[data-theme="dark"]) .weather-pet[data-mode="sun"] {display:none;}
 body:has(.era5-shell[data-theme="dark"]) .weather-pet[data-mode="moon"] {display:block;}
 body:has(.era5-shell[data-theme="dark"]) .st-key-ai_chat_launcher::before {
- background:#181818;border-bottom-color:#363636;
+ background:#121721;border-bottom-color:#273245;
 }
 body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
- background:#343434;border-color:#505050;color:#f3f3f3;
+ background:#1a2230;border-color:#273245;color:#f1f5f9;
 }
 
 .st-key-ai_chat_shell :is(.st-key-ai_chat_header,.st-key-ai_chat_messages,.st-key-ai_chat_footer) {
@@ -170,12 +174,12 @@ body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
 ) button {
  width:36px;height:36px;min-height:36px;padding:0;gap:0;
  color:var(--chat-muted);border-radius:9px;
- transition:background-color .16s ease,color .16s ease;
+ transition:none;
 }
 .st-key-ai_chat_shell :is(
  .st-key-ai_chat_close,.st-key-ai_chat_clear,.st-key-ai_chat_expand,.st-key-ai_chat_export,.st-key-ai_chat_unselect
 ) button:hover:enabled {
- background:var(--chat-tint);color:var(--chat-accent);
+ background:var(--chat-hover);color:var(--chat-accent);
 }
 .st-key-ai_chat_shell :is(
  .st-key-ai_chat_close,.st-key-ai_chat_clear,.st-key-ai_chat_expand,.st-key-ai_chat_export,.st-key-ai_chat_unselect
@@ -283,7 +287,7 @@ body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
 .st-key-ai_chat_suggestions button p {font-size:.86rem;font-weight:600;}
 .st-key-ai_chat_suggestions button span[data-testid="stIconMaterial"] {color:var(--chat-accent);}
 .st-key-ai_chat_suggestions button:hover:enabled {
- background:var(--chat-tint);border-color:var(--chat-tint-line);color:var(--chat-accent);
+ background:var(--chat-hover);border-color:var(--chat-tint-line);color:var(--chat-accent);
 }
 
 .st-key-ai_chat_footer {flex:none;padding-top:8px;border-top:1px solid var(--chat-line);}
@@ -303,20 +307,20 @@ body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
 .st-key-ai_chat_context .st-key-ai_chat_unselect button {width:24px;height:24px;min-height:24px;}
 .st-key-era_quick_prompts {flex-wrap:wrap;}
 .st-key-era_quick_prompts button {
- min-height:29px;padding:3px 9px;border-radius:999px;color:var(--chat-ink);
+ min-height:29px;padding:3px 9px;border-radius:999px;
+}
+.st-key-era_quick_prompts button[kind="secondary"] {
+ color:var(--chat-ink);
  background:var(--chat-surface);border:1px solid var(--chat-line);
 }
-.st-key-era_quick_prompts button[kind="primary"] {
- background:var(--chat-tint);border-color:var(--chat-tint-line);color:var(--chat-accent);
-}
-.st-key-era_quick_prompts button:hover:enabled {
- background:var(--chat-tint);border-color:var(--chat-accent);color:var(--chat-accent);
+.st-key-era_quick_prompts button[kind="secondary"]:hover:enabled {
+ background:var(--chat-hover);border-color:var(--chat-accent);color:var(--chat-accent);
 }
 .st-key-era_quick_prompts button p {font-size:.74rem;line-height:1.3;overflow-wrap:anywhere;}
 .st-key-ai_chat_composer > .st-key-ai_chat_input {min-width:0;flex:1 1 0;}
 .st-key-ai_chat_input [data-baseweb="textarea"] {
  background:var(--chat-card);border:1px solid var(--chat-line);border-radius:11px;
- transition:border-color .16s ease,box-shadow .16s ease;
+ transition:none;
 }
 .st-key-ai_chat_input [data-baseweb="textarea"]:focus-within {
  border-color:var(--chat-accent);box-shadow:0 0 0 2px var(--chat-tint-line);
@@ -353,11 +357,8 @@ body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
  .st-key-ai_chat_welcome {margin-block:0;padding-top:2px;}
  .pet-welcome-art {width:49px;height:49px;margin-bottom:5px;border-radius:14px;}
 }
-/* Reserve space for ERA on desktop. Narrow layouts use a dedicated chat view. */
+/* Overlay ERA on desktop so opening chat does not reflow page content. */
 @media (min-width: 1280px) {
- body:has(.st-key-ai_chat_shell):not(:has(.pet-heading[data-expanded="true"])) :is(.st-key-era_workspace, .st-key-are_workspace) {
-  width:calc(100% - var(--era-chat-width));
- }
  body:has(.st-key-ai_chat_shell) .st-key-ai_chat_shell {
   top:4.5rem;right:var(--era-chat-right);bottom:12px;width:var(--era-chat-width);
   height:auto;max-width:none;border-radius:16px;

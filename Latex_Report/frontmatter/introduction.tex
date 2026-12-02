@@ -1,0 +1,59 @@
+% ==============================================================================
+% frontmatter/introduction.tex - PHAN MO DAU (Bat dau danh so trang A Rap)
+% ==============================================================================
+\cleardoublepage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\chapter*{MỞ ĐẦU}
+\phantomsection
+\addcontentsline{toc}{chapter}{MỞ ĐẦU}
+
+\section*{1. Lý do chọn đề tài}
+Dữ liệu khí tượng theo giờ đóng vai trò nền tảng trong nhiều bài toán phân tích môi trường, năng lượng tái tạo, nông nghiệp và đánh giá điều kiện thời tiết địa phương. Tuy nhiên, quá trình khai thác trực tiếp dữ liệu từ các dịch vụ khí tượng trực tuyến như Open-Meteo hoặc các giao diện lập trình ứng dụng (API) dữ liệu khí hậu~\cite{nguyen_cds_api} thường gặp nhiều rào cản kỹ thuật: sự lệch pha giữa múi giờ lưu trữ quốc tế (\text{UTC}) và múi giờ quan sát tại Việt Nam (\text{UTC+7}), sự xuất hiện của các giờ khuyết hoặc giá trị nghi vấn về đơn vị, tình trạng nhiều người dùng cùng tải lặp một vùng dữ liệu gây lãng phí băng thông, cũng như sự khó khăn khi phải tự viết mã xử lý cho từng bài toán thống kê hay trực quan hóa. Bên cạnh đó, việc ứng dụng các mô hình ngôn ngữ lớn (LLM) vào hỏi đáp số liệu khí tượng đặt ra yêu cầu khắt khe về tính xác thực: trợ lý AI không được phép suy đoán số liệu mà phải truy xuất trực tiếp từ dữ liệu đã lưu của đúng người dùng. Xuất phát từ thực tiễn đó, nhóm lựa chọn đề tài \textit{Xây dựng nền tảng hỗ trợ thu thập và phân tích dữ liệu khí tượng tích hợp trợ lý AI (Weather Hub)}.
+
+\section*{2. Tổng quan vấn đề nghiên cứu}
+Các công cụ phân tích khí tượng hiện nay thường chia thành hai thái cực: các thư viện lập trình chuyên sâu (\code{xarray}, \code{pandas}, \code{metpy}) đòi hỏi người dùng có kỹ năng lập trình vững vàng, trong khi các trang web dự báo phổ thông lại thiếu khả năng lưu trữ chuỗi thời gian dài hạn theo tài khoản, kiểm định chất lượng theo từng giờ và xuất dữ liệu phân tích. Ngoài ra, khi triển khai cho nhiều tài khoản đồng thời, bài toán tối ưu bộ nhớ đệm dùng chung, gộp yêu cầu đồng thời (\textit{Singleflight}), cập nhật dữ liệu mới theo giờ mà không gây quá tải API nguồn, và kiểm soát an toàn cho công cụ AI truy vấn cơ sở dữ liệu là những vấn đề kỹ thuật cốt lõi cần được giải quyết đồng bộ.
+
+\section*{3. Mục đích và nhiệm vụ nghiên cứu}
+Mục đích của đề tài là xây dựng hoàn chỉnh nền tảng web \textbf{Weather Hub} cho phép thu thập, kiểm định, lưu trữ, trực quan hóa và phân tích dữ liệu khí tượng theo giờ một cách nhất quán, an toàn và có khả năng truy vết. Để đạt được mục đích này, đề tài thực hiện các nhiệm vụ sau:
+
+Thiết kế và hiện thực kiến trúc ba tiến trình gồm \code{FastAPI} Backend, \code{User App} và \code{Admin Portal}, lưu trữ tập trung trên PostgreSQL 16 với RLS theo \code{user_id}.
+
+Xây dựng quy trình thu thập Open-Meteo (GFS Global) kết hợp \textit{Shared Cache}, \textit{Gap-Filling}, \textit{Singleflight} và hợp nhất bộ dữ liệu theo địa điểm.
+
+Hiện thực chuẩn hóa đơn vị, thống kê mô tả, thống kê vòng tròn cho hướng gió, trực quan hóa 6 chế độ Plotly, so sánh đa chuỗi và xuất tệp CSV/Excel.
+
+Xây dựng bộ lập lịch cập nhật tự động căn mốc giờ chẵn kèm \textit{Adaptive Backoff}, cùng trợ lý AI \textbf{ERA} tuân thủ \textit{DB-Only Grounding} và cơ chế bảo mật phân quyền nhiều lớp.
+
+\section*{4. Đối tượng và phạm vi nghiên cứu}
+\textbf{Đối tượng nghiên cứu:} Chuỗi thời gian khí tượng theo giờ gồm 6 biến hiển thị chính (nhiệt độ 2~m, điểm sương 2~m, tổng lượng mưa, bức xạ mặt trời, tốc độ gió 10~m, hướng gió 10~m) và hai thành phần gió nội bộ $(u, v)$; kiến trúc lưu trữ PostgreSQL, cơ chế đồng thời và giao thức gọi công cụ của LLM.
+
+\textbf{Phạm vi nghiên cứu:} Phạm vi trình diễn và vận hành sử dụng dữ liệu Open-Meteo GFS Global theo giờ (từ mốc \code{2021-03-23} trở về sau). Phần trợ lý AI tập trung vào hỏi đáp số liệu trong kho riêng của tài khoản, phân tích biểu đồ đang xem và tra cứu tri thức hệ thống.
+
+\section*{5. Phương pháp nghiên cứu}
+Đề tài kết hợp phương pháp nghiên cứu lý thuyết (tài liệu Open-Meteo, PostgreSQL RLS, chuẩn băm Argon2id RFC~9106, giao thức gọi công cụ LLM) với phương pháp thực nghiệm phần mềm: thiết kế hướng miền và phân tách lớp rõ ràng trên Python, xây dựng bộ kiểm thử tự động \code{pytest} (đơn vị, tích hợp API, kiểm thử giao diện \code{AppTest}), kiểm chứng đối chiếu giá trị gốc qua script độc lập và đánh giá trực quan trên sản phẩm thực tế.
+
+\section*{6. Giả thuyết khoa học}
+Nếu tách biệt bộ nhớ đệm khí tượng dùng chung khỏi kho dữ liệu riêng của từng tài khoản, kết hợp \textit{Gap-Filling} theo ngày \text{UTC} và \textit{Singleflight} trong tiến trình xử lý, thì hệ thống sẽ giảm đáng kể số lượt gọi API nguồn trùng lặp mà vẫn bảo toàn tính cô lập dữ liệu. Đồng thời, nếu mọi phép tính của trợ lý AI đều đi qua các công cụ chỉ đọc được kiểm tra tham số và cảnh báo chất lượng ở phía máy chủ, trợ lý AI sẽ cung cấp câu trả lời có thể truy vết và tránh sai lệch số liệu.
+
+\section*{7. Những đóng góp của đề tài}
+Hiện thực hoàn chỉnh nền tảng Weather Hub với lưu trữ PostgreSQL tập trung, cơ chế hợp nhất bộ dữ liệu theo địa điểm (\textit{Location-Merged Collections}) và bảo toàn dữ liệu đã công bố khi hủy tác vụ.
+
+Tích hợp cơ chế \textit{Shared Cache}, \textit{Gap-Filling}, \textit{Singleflight} và bộ lập lịch \textit{Live Refresh} căn mốc giờ chẵn kết hợp \textit{Adaptive Backoff}.
+
+Xây dựng trợ lý AI \textbf{ERA} theo nguyên tắc \textit{DB-Only Grounding} gắn với ngữ cảnh biểu đồ/so sánh và cổng quản trị \textbf{Admin Portal} 6 trang cho phép cấu hình AI, kho tri thức và giám sát toàn hệ thống.
+
+\section*{8. Cấu trúc của báo cáo}
+Ngoài Phần Mở đầu, Tài liệu tham khảo và Phụ lục, nội dung chính của báo cáo gồm 5 chương:
+
+\textbf{Chương 1. Tổng quan đề tài và phân tích yêu cầu:} Trình bày bài toán thực tiễn, mục tiêu, phạm vi, yêu cầu chức năng/phi chức năng, sơ đồ Use Case và đặc tả các chức năng cốt lõi.
+
+\textbf{Chương 2. Cơ sở lý thuyết và nền tảng công nghệ:} Trình bày lý thuyết dữ liệu khí tượng theo giờ, hệ tọa độ và múi giờ, các công thức chuẩn hóa và thống kê, cơ sở về bộ nhớ đệm, công nghệ sử dụng và trợ lý AI.
+
+\textbf{Chương 3. Thiết kế kiến trúc và giải pháp kỹ thuật:} Phân tích sâu kiến trúc tổng thể, thiết kế CSDL PostgreSQL, luồng thu thập Open-Meteo, Cache/Singleflight, kiểm soát chất lượng, lập lịch Live, trợ lý AI ERA và bảo mật.
+
+\textbf{Chương 4. Triển khai thực nghiệm và kiểm thử:} Trình bày môi trường triển khai, kết quả hiện thực dịch vụ Backend REST API, User App và Admin Portal, đánh giá Cache/Singleflight/Scheduler/ERA và kết quả kiểm thử hệ thống.
+
+\textbf{Chương 5. Kết luận và hướng phát triển:} Tổng kết kết quả đạt được, chỉ ra các hạn chế hiện hữu và đề xuất hướng cải tiến.
+\cleardoublepage

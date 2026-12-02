@@ -71,9 +71,10 @@ def _render_overview(api: DashboardApiClient) -> None:
         "Giám sát vận hành, lưu trữ và trạng thái cập nhật tự động (UTC+7).",
     )
     try:
-        overview = api.admin_overview()
-        history = api.admin_collection_history()
-        schedules = api.admin_live_schedules()
+        with st.spinner("Đang tải tổng quan hệ thống…"):
+            overview = api.admin_overview()
+            history = api.admin_collection_history()
+            schedules = api.admin_live_schedules()
     except DashboardApiError as exc:
         st.error(str(exc), icon=":material/error:")
         return
@@ -405,4 +406,10 @@ def _audit_dialog(api: DashboardApiClient) -> None:
     st.dataframe(
         pd.DataFrame(_audit_rows(logs, limit=100)), hide_index=True, width="stretch",
         alt="Nhật ký quản trị", key="admin_audit_table",
+        column_order=("Thời gian (UTC+7)", "Thao tác", "Người thực hiện", "Đối tượng", "Chi tiết"),
+        column_config={
+            "Thời gian (UTC+7)": st.column_config.TextColumn(width=160),
+            "Thao tác": st.column_config.TextColumn(width=180),
+            "Chi tiết": st.column_config.TextColumn(width="large"),
+        },
     )

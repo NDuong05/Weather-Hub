@@ -38,6 +38,7 @@ services:
     command: ["streamlit","run","app.py","--server.address=0.0.0.0","--server.port=8501","--server.headless=true"]
     environment:
       API_BASE_URL: http://api:8000
+      GOOGLE_LOGIN_URL: ${GOOGLE_LOGIN_URL:-}
       ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:8502}
       CLIMATE_PROVIDER: ${CLIMATE_PROVIDER:-open_meteo}
     ports: ["127.0.0.1:${APP_PORT:-8501}:8501"]

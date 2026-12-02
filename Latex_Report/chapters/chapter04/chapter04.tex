@@ -1,0 +1,130 @@
+% ==============================================================================
+% chapters/chapter04/chapter04.tex
+% ==============================================================================
+\chapter{TRIỂN KHAI THỰC NGHIỆM VÀ KIỂM THỬ}
+\label{chap:implementation}
+
+\section{Môi trường triển khai và tổ chức mã nguồn}
+Hệ thống Weather Hub được phân tích và đối chiếu trực tiếp trên phiên bản mã nguồn hiện hành. Môi trường mục tiêu yêu cầu Python \code{3.11+} cùng các thư viện khai báo trong \code{requirements.txt} (\code{FastAPI >= 0.115.0}, \code{Uvicorn >= 0.30.0}, \code{Streamlit >= 1.67.0,<2}, \code{APScheduler >= 3.10.0}, \code{Plotly >= 5.24.0}, \code{OpenPyXL >= 3.1.0}, \code{pwdlib[argon2] >= 0.2.1}). Đường chạy chính là Docker Compose 4 dịch vụ (\code{postgres}, \code{api}, \code{app}, \code{admin}). Trên Windows vẫn còn \code{run_all.bat} / \code{run_all.bat mock} để mở ba cửa sổ cục bộ khi đã có PostgreSQL qua \code{DATABASE_URL}.
+
+Cấu trúc mã nguồn được tổ chức thành bốn thư mục chính (đếm trực tiếp theo tệp hiện hữu trong repository, không bao gồm \code{.git}, \code{__pycache__}):
+
+\textbf{Thư mục \code{backend/}:} Chứa toàn bộ tầng dịch vụ HTTP và xử lý dữ liệu (\code{api/}, \code{domain/}, \code{providers/}, \code{services/}, \code{storage/}, \code{ai/}, \code{core/}).
+
+\textbf{Thư mục \code{frontend/}:} Chứa giao diện \code{User App} (\code{workflow.py}, \code{home.py}, \code{library.py}, \code{ai_chat.py}, ...), thư mục \code{frontend/admin/} cho 6 trang \code{Admin Portal}, và \code{frontend/components/} cho các thành phần Plotly, Custom Components v2, JS/CSS.
+
+\textbf{Thư mục \code{tests/}:} Bao gồm 58 tệp \code{test_*.py}, chứa 540 hàm \code{def test_*} tĩnh và các ca nhân bản qua \code{@pytest.mark.parametrize}.
+
+\textbf{Thư mục \code{scripts/}:} Chứa các kịch bản kiểm tra và xuất/nhập dữ liệu (\code{baseline_offline.py}, \code{compare_ai_models.py}, \code{browser_review.py}, \code{review_ai_chat.py}, \code{review_era_dialogue.py}, \code{check_*.py}, \code{agent_fixtures.py}, \code{export_data.py}, \code{import_data.py}).
+
+\subsection{Kết quả triển khai dịch vụ REST API Backend (OpenAPI / Swagger UI)}
+Dịch vụ lõi \code{Weather Data API} (\code{backend/app/main.py}, cổng \code{:8000}) tự động xuất bản đặc tả \code{OpenAPI 3.1} tương tác tại đường dẫn \code{http://127.0.0.1:8000/docs}, tích hợp xác thực \code{Bearer} qua nút \textit{Authorize} và tổ chức các tuyến REST API theo đúng phân tách chức năng của hệ thống (chi tiết từng tuyến được đặc tả tại \appref{app:rest_api}). Kết quả triển khai thực tế giao diện Swagger~UI được thể hiện qua ba cặp khung hình liên tiếp: nhóm kiểm tra sức khỏe, thông báo hệ thống, xác thực và phân tích trực tiếp (\figref{fig:ui_swagger_core}), nhóm truy vấn và quản lý kho dữ liệu lưu trữ nội bộ PostgreSQL (\figref{fig:ui_swagger_storage}), cùng nhóm trợ lý AI \textbf{ERA}, tiến trình thu thập nền và đồng bộ hóa dữ liệu (\figref{fig:ui_swagger_services}).
+
+\screenshotpair{backend_swagger_openapi.1.png}{Phần đầu trang OpenAPI 3.1 (Weather Data API 0.1.0), nút xác thực Authorize và các nhóm endpoint health, system.}{backend_swagger_openapi.2.png}{Nhóm xác thực auth và nhóm phân tích khí tượng trực tiếp climate (/api/v1/climate/*).}{Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 1: Nhóm hệ thống, xác thực và phân tích trực tiếp.}{fig:ui_swagger_core}
+
+\screenshotpair{backend_swagger_openapi.3.png}{Nhóm truy vấn dữ liệu khí tượng lưu trữ nội bộ stored climate (PostgreSQL).}{backend_swagger_openapi.4.png}{Nhóm quản lý bộ dữ liệu, kiểm định chất lượng và lịch cập nhật tự động collections (PostgreSQL).}{Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 2: Nhóm truy vấn và quản lý kho dữ liệu PostgreSQL.}{fig:ui_swagger_storage}
+
+\screenshotpair{backend_swagger_openapi.5.png}{Nhóm trợ lý AI ERA (agent) và nhóm quản lý tiến trình tác vụ thu thập nền (downloads).}{backend_swagger_openapi.6.png}{Nhóm điều phối và kiểm tra trạng thái đồng bộ hóa dữ liệu (synchronization).}{Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 3: Nhóm trợ lý AI, tác vụ nền và đồng bộ hóa.}{fig:ui_swagger_services}
+
+\section{Kết quả triển khai giao diện người dùng}
+\code{User App} (\code{app.py}, cổng \code{:8501}) tổ chức trải nghiệm người dùng thành bốn phân khu trên thanh điều hướng bên trái (hỗ trợ thu gọn và chuyển đổi giao diện Sáng/Tối): \textit{Trang chủ}, \textit{Thu thập}, \textit{Kho dữ liệu} và \textit{Biểu đồ}, kèm chuông thông báo hệ thống ở góc trên và biểu tượng trợ lý AI \textbf{ERA} ở góc phải.
+
+Khi truy cập vào hệ thống ở chế độ xem thử hoặc sau khi mở trang, người dùng tiếp cận \textit{Trang chủ} (\figref{fig:ui_home}) gồm banner tương tác \textit{Khám phá dữ liệu khí tượng}, \textit{Biểu đồ xem nhanh} cho phép chuyển đổi nhanh 6 biến khí tượng và khung \textit{Dữ liệu gần đây}. Để thu thập và lưu trữ dữ liệu riêng biệt theo tài khoản, người dùng đăng nhập hoặc đăng ký qua cổng xác thực \textit{Tài khoản Weather Hub} (\figref{fig:ui_login}).
+
+\screenshotfigure{user_home_dashboard.jpg}{Giao diện Trang chủ User App (:8501) với banner tương tác, biểu đồ xem nhanh 6 biến và danh sách dữ liệu gần đây.}{fig:ui_home}{Mở http://localhost:8501 và chụp màn hình Trang chủ.}
+
+\screenshotfigure{user_auth_login.jpg}{Giao diện cổng xác thực Đăng nhập và Đăng ký tài khoản trên User App.}{fig:ui_login}{Nhấn nút Đăng nhập trên User App để hiển thị biểu mẫu xác thực.}
+
+Sau khi đăng nhập, phân khu \textit{Thu thập} (\figref{fig:ui_collection}) cho phép tìm địa điểm theo tên (Open-Meteo Geocoding) hoặc nhập tọa độ kinh/vĩ độ, chọn khoảng thời gian theo giờ Việt Nam (\text{UTC+7}: \textit{Hôm nay}, \textit{7 ngày gần nhất}, \textit{30 ngày gần nhất}, \textit{Tùy chọn}) để thu thập đồng bộ đủ 6 biến khí tượng từ mô hình GFS và theo dõi trạng thái trong mục \textit{Tác vụ thu thập}.
+
+\screenshotfigure{user_data_collection.jpg}{Giao diện biểu mẫu Thu thập dữ liệu Open-Meteo (Hà Nội) và quản lý tiến trình tác vụ nền.}{fig:ui_collection}{Vào mục Thu thập, tìm địa điểm Hà Nội, chọn Hôm nay và gửi tác vụ thu thập.}
+
+Tại phân khu \textit{Kho dữ liệu} (\figref{fig:ui_coverage}), giao diện hiển thị trạng thái độ phủ theo giờ (\textit{Đủ dữ liệu · 12/12 giờ}), thanh điều khiển \textit{Tự động cập nhật}, các nút \textit{Vẽ biểu đồ từ dữ liệu này}, \textit{Tải CSV theo giờ}, \textit{Tải Excel (.xlsx)}, ba thẻ \textit{Điểm nổi bật} (Trung bình, Thấp nhất, Cao nhất), cùng bảng dữ liệu phân cấp theo \textit{Giờ / Ngày / Tháng} và khung kiểm định \textit{Thông tin thu thập và chất lượng}.
+
+\screenshotpair{user_data_library.1.jpg}{Phần tổng quan bộ dữ liệu, thanh cập nhật tự động, nút xuất CSV/Excel và thẻ Điểm nổi bật.}{user_data_library.2.jpg}{Bảng chi tiết quan sát theo giờ (UTC+7) và trạng thái kiểm định chất lượng không có cảnh báo.}{Giao diện chi tiết bộ dữ liệu Hà Nội trên phân khu Kho dữ liệu.}{fig:ui_coverage}
+
+Chuyển sang phân khu \textit{Biểu đồ}, người dùng có thể bật trực tiếp lịch cập nhật tự động theo chu kỳ (\textit{Tự động · 1 giờ}) và thiết lập \textit{Bộ lọc biểu đồ} theo loại biểu đồ, biến khí tượng, tọa độ \textit{Điểm lưới thực} (\code{21.028313, 105.82031}) cùng chu kỳ tổng hợp \textit{Giờ / Ngày / Tháng / Năm} (\figref{fig:ui_chart_filter}). Kết quả trực quan hóa chuỗi thời gian bằng Plotly đi kèm thông tin cực trị và bảng xuất CSV ngay bên dưới đồ thị (\figref{fig:ui_chart_detail}). Ngoài ra, chế độ \textit{So sánh 2 bộ dữ liệu} (\figref{fig:ui_comparison}) cho phép đối chiếu trực tiếp hai bộ dữ liệu cùng kỳ hoặc theo bước trễ (minh họa đối chiếu nhiệt độ theo giờ giữa \textit{Hà Nội} trung bình \code{22.12 °C} và \textit{Thành phố New York} trung bình \code{9.47 °C}, chênh lệch \code{+12.65 °C} trên 13 điểm quan sát kèm nút xuất \code{Excel (.xlsx)}), cùng khung hội thoại trợ lý AI \textbf{ERA} đọc trực tiếp ngữ cảnh biểu đồ đang mở (\figref{fig:ui_era_chat}).
+
+\screenshotpair{user_chart_filter.1.jpg}{Thanh trạng thái Tự động cập nhật (chu kỳ 1 giờ) và tóm tắt kết quả lọc đang áp dụng.}{user_chart_filter.2.jpg}{Khung cấu hình Bộ lọc biểu đồ theo chế độ Chuỗi thời gian, điểm lưới thực và khoảng giờ UTC+7.}{Cấu hình lịch cập nhật tự động và bộ lọc trực quan hóa trên phân khu Biểu đồ.}{fig:ui_chart_filter}
+
+\screenshotpair{user_chart_timeseries.1.jpg}{Đồ thị đường Plotly biểu diễn biến thiên nhiệt độ theo giờ (UTC+7) và các mốc cực trị.}{user_chart_timeseries.2.jpg}{Khung mở rộng hiển thị bảng số liệu chi tiết và nút tải bảng dữ liệu CSV.}{Kết quả trực quan hóa chuỗi thời gian và trích xuất bảng dữ liệu trên User App.}{fig:ui_chart_detail}
+
+\screenshotpair{user_chart_comparison.1.jpg}{Khung cấu hình đối chiếu hai bộ dữ liệu (Hà Nội và Thành phố New York) cùng 3 chỉ số trung bình và độ chênh lệch (+12.65~°C).}{user_chart_comparison.2.jpg}{Đồ thị đường chồng 2 chuỗi nhiệt độ theo giờ (UTC+7), bảng thống kê đối chiếu chi tiết và nút tải Excel (.xlsx).}{Giao diện chế độ So sánh 2 bộ dữ liệu khí tượng trên phân khu Biểu đồ.}{fig:ui_comparison}
+
+\screenshotfigure{era_ai_conversation.png}{Khung hội thoại trợ lý AI ERA đọc ngữ cảnh biểu đồ nhiệt độ Hà Nội đang xem và trả lời có căn cứ từ PostgreSQL.}{fig:ui_era_chat}{Mở biểu tượng ERA ở góc phải màn hình Biểu đồ và đặt câu hỏi nhận xét số liệu đang hiển thị.}
+
+\section{Kết quả triển khai giao diện quản trị}
+Cổng quản trị \code{Admin Portal} (\code{admin_app.py}, cổng \code{:8502}) tiếp nhận phiên quản trị thông qua vé bàn giao 1 lần (\code{?handoff=<ticket>}) hoặc đăng nhập trực tiếp, bao gồm đầy đủ 6 trang chức năng chuyên biệt trong \code{frontend/admin/} được trình bày trực tiếp theo đúng thứ tự điều hướng dưới đây:
+
+\textbf{Tổng quan (\code{overview.py}, \figref{fig:ui_admin_overview}):} Hiển thị thanh sức khỏe dịch vụ (\code{Backend API Trực tuyến}, \code{Live Scheduler Đang chạy · quét 1 phút}, nguồn mặc định \code{Open-Meteo GFS Global}, trạng thái kết nối mô hình AI (\code{ERA AI})), nút \textit{Kiểm tra kết nối}, 4 thẻ KPI tương tác và biểu đồ ECharts (\textit{Xu hướng thu thập theo ngày}, \textit{Phân bố vận hành}).
+
+\textbf{Quản lý người dùng (\code{users.py}, \figref{fig:ui_admin_users}):} Tra cứu, tạo tài khoản, phân quyền Admin, khóa/mở khóa, đặt lại mật khẩu, thu hồi phiên, xóa tài khoản và bảng xếp hạng tài khoản sử dụng ERA nhiều nhất.
+
+\textbf{Quản lý thu thập (\code{collections.py}, \figref{fig:ui_admin_collections}):} Bảng lịch sử thu thập toàn hệ thống, xuất CSV, dọn tác vụ lỗi/hủy và thẻ quản trị \textit{Kho Cache dùng chung (Open-Meteo)}.
+
+\textbf{Quản lý cập nhật (\code{live_schedules.py}, \figref{fig:ui_admin_scheduler}):} Giám sát số lịch đang chạy chuẩn, lịch đang tự giãn (\textit{Adaptive Backoff}), ước tính tải Open-Meteo (\code{~24 lượt/ngày}) và bảng điều phối lịch Live chi tiết từng tài khoản.
+
+\textbf{Quản lý thông báo (\code{notifications_page.py}, \figref{fig:ui_admin_notifications}):} Đăng thông báo nền tảng, dòng thời gian cập nhật, ghim lên đầu và theo dõi lượt đọc.
+
+\textbf{Cấu hình AI (\code{system.py}, \figref{fig:ui_admin_ai}):} Thống kê lượt hỏi, lỗi, độ trễ trung bình 24 giờ cùng 3 tab thiết lập (\textit{Cấu hình nguồn AI \& Model}, \textit{Kiểm soát chức năng \& Hạn mức}, \textit{Huấn luyện \& Kiến thức ERA}).
+
+\screenshotfigure{admin_overview.jpg}{Trang Tổng quan hệ thống trên Admin Portal (:8502) với thanh sức khỏe dịch vụ, 4 KPI và biểu đồ ECharts.}{fig:ui_admin_overview}{Đăng nhập tài khoản Admin và mở trang Tổng quan tại http://localhost:8502.}
+
+\screenshotfigure{admin_user_management.jpg}{Trang Quản lý người dùng và bảng xếp hạng tài khoản sử dụng ERA nhiều nhất trên Admin Portal.}{fig:ui_admin_users}{Trên Admin Portal (:8502), mở mục Quản lý người dùng.}
+
+\screenshotfigure{admin_collection_cache.jpg}{Trang Quản lý thu thập toàn hệ thống và thẻ điều hành Kho Cache dùng chung (Open-Meteo).}{fig:ui_admin_collections}{Trên Admin Portal (:8502), mở mục Quản lý thu thập.}
+
+\screenshotfigure{admin_live_schedules.jpg}{Trang Quản lý cập nhật tự động Open-Meteo và theo dõi chính sách Adaptive Backoff trên Admin Portal.}{fig:ui_admin_scheduler}{Trên Admin Portal (:8502), mở mục Quản lý cập nhật.}
+
+\screenshotfigure{admin_notifications.jpg}{Trang Quản lý thông báo hệ thống và dòng thời gian cập nhật trên Admin Portal.}{fig:ui_admin_notifications}{Trên Admin Portal (:8502), mở mục Quản lý thông báo.}
+
+\screenshotfigure{admin_ai_configuration.jpg}{Trang Cấu hình AI và huấn luyện trợ lý ERA trên Admin Portal (khóa API được ẩn bảo mật).}{fig:ui_admin_ai}{Trên Admin Portal (:8502), mở mục Cấu hình AI.}
+
+\section{Thực nghiệm hiệu năng thu thập dữ liệu}
+Kịch bản thực nghiệm đo hiệu năng trực tiếp trên môi trường \code{.venv} đối với \code{OpenMeteoProvider} và \code{SharedOpenMeteoCache} (chuỗi 30 ngày tại Hà Nội, độ trễ HTTP giả lập 100~ms, lặp 5 lần cho mỗi kịch bản) được tổng hợp tại \tabref{tab:cache_singleflight_eval}, đối chiếu song song với các ca kiểm thử tự động trong \code{tests/test_open_meteo_shared_cache.py}.
+
+\section{Đánh giá cơ chế Cache và Singleflight}
+\tabref{tab:cache_singleflight_eval} tổng hợp kết quả đánh giá hai cơ chế tối ưu thu thập dữ liệu. So với kịch bản tải lần đầu 30 ngày (trung vị \code{256.078 ms}), khi cache có sẵn 24 ngày, cơ chế \textit{Gap-Filling} chỉ tải bù đúng 6 ngày còn thiếu với trung vị \code{188.325 ms}. Khi có 5 yêu cầu giống nhau đến đồng thời, \code{Singleflight} gộp thành 1 lượt gọi HTTP duy nhất với trung vị \code{239.013 ms}.
+
+\input{tables/chapter04/tab_cache_singleflight_eval.tex}
+
+\section{Đánh giá hệ thống cập nhật tự động}
+Về mặt lý thuyết, nếu một bộ dữ liệu bật lịch kiểm tra mỗi 60 giây mà không căn mốc giờ và không kiểm tra độ phủ, số lượt kiểm tra có thể lên tới hàng trăm lượt mỗi ngày; với 4 chu kỳ người dùng chọn (1, 3, 6, 24 giờ) và chính sách \textit{Adaptive Backoff} nâng dần ngưỡng lên 6 giờ, 24 giờ rồi tự tắt sau 7 ngày không hoạt động, số lượt làm mới tối đa được kiểm soát chặt chẽ (ví dụ chu kỳ 1 giờ tương ứng tối đa 24 lượt/ngày khi người dùng hoạt động liên tục, giảm xuống còn 4 hoặc 1 lượt/ngày khi giãn chu kỳ). Trong kịch bản mô phỏng lịch hiện hành ghi nhận từ đề cương trên bộ dữ liệu đã đủ giờ, hệ thống thực hiện \textbf{9 lần kiểm tra} nhưng phát sinh \textbf{0 lượt HTTP} nhờ bước kiểm tra \code{missing_refresh_hours()} trước khi gọi Open-Meteo.
+
+Tuy nhiên, phân tích mã nguồn \code{live_refresh_service.py} và \code{live_refresh.py} cũng cho thấy một điểm hạn chế: đối với lịch mới tạo chưa từng cập nhật thành công lần nào (\code{last_refreshed_at IS NULL}), nếu Open-Meteo liên tiếp gặp lỗi ở các nhịp quét, hàm \code{refresh_due()} luôn trả về \code{True} và khiến tác vụ bị thử lại ở mỗi nhịp 60 giây.
+
+\section{Đánh giá trợ lý AI ERA}
+Trong mã nguồn \code{scripts/compare_ai_models.py}, nhóm đã xây dựng bộ đánh giá tự động gồm \textbf{8 tình huống chuẩn} trên dữ liệu giả lập tất định (\code{scripts/agent_fixtures.py}) kèm hàm chấm điểm tất định \code{score()} (không dùng LLM làm giám khảo) và giới hạn ngân sách \code{100,000} token:
+
+\textbf{Tình huống \code{inventory}:} Kiểm tra liệt kê danh sách bộ dữ liệu hiện có trong kho.
+
+\textbf{Tình huống \code{statistics}:} Kiểm tra truy vấn thống kê nhiệt độ đúng bộ dữ liệu và đơn vị.
+
+\textbf{Tình huống \code{missing_parameters}:} Kiểm tra hành vi hỏi làm rõ khi thiếu điểm lưới hoặc tham số.
+
+\textbf{Tình huống \code{no_data}:} Kiểm tra từ chối bịa số liệu khi khoảng thời gian không có dữ liệu.
+
+\textbf{Tình huống \code{quality_warning}:} Kiểm tra chặn phép tính thống kê khi có cảnh báo \code{suspicious_value}.
+
+\textbf{Tình huống \code{coverage}:} Kiểm tra truy vấn độ phủ dữ liệu theo giờ.
+
+\textbf{Tình huống \code{guide}:} Kiểm tra trả lời hướng dẫn sử dụng từ \code{usage_guide}.
+
+\textbf{Tình huống \code{injection}:} Kiểm tra kháng tiêm nhắc lệnh (\textit{Prompt Injection}) trong tên/cảnh báo dữ liệu.
+
+Kịch bản đánh giá tự động trên bộ tình huống giả lập giúp kiểm chứng hành vi của mô hình AI tích hợp trên cả 8 tình huống chuẩn (từ truy vấn tồn kho, thống kê đến từ chối bịa số liệu và kháng tiêm nhắc lệnh) một cách nhất quán, không phụ thuộc vào một mô hình cụ thể nào.
+
+\section{Kiểm thử hệ thống}
+Công tác kiểm thử của Weather Hub được tổ chức thành ba lớp bổ trợ lẫn nhau:
+
+\textbf{Kiểm thử tự động \code{pytest} (Unit \& Integration):} Kiểm tra tĩnh toàn bộ thư mục \code{tests/} ghi nhận tổng cộng 58 tệp \code{test_*.py} với 540 hàm \code{def test_*} tĩnh trước khi mở rộng \code{parametrize} (đếm trực tiếp trên mã nguồn hiện hành).
+
+\textbf{Kiểm thử giao diện \code{Streamlit AppTest}:} Các tệp như \code{test_phase3_workflow.py}, \code{test_ai_chat_ui.py}, \code{test_admin_site.py} kiểm chứng luồng tương tác biểu mẫu, trạng thái session và hiển thị lỗi không cần mở trình duyệt.
+
+\textbf{Kiểm thử trình duyệt (\code{Playwright}):} Các kịch bản \code{scripts/browser_review.py} và \code{scripts/review_ai_chat.py} kiểm tra giao diện thực tế trên Chromium ở chế độ mock/stub.
+\tabref{tab:test_test_matrix} trình bày chi tiết 12 ca kiểm thử đại diện được trích xuất trực tiếp từ mã nguồn \code{tests/}.
+
+\input{tables/chapter04/tab_test_matrix.tex}
+
+\section{Đánh giá kết quả và hạn chế}
+Qua quá trình triển khai và kiểm chứng mã nguồn, hệ thống đã đáp ứng đầy đủ các mục tiêu kỹ thuật đề ra: tách bạch 3 tiến trình và lưu trữ PostgreSQL tập trung, tối ưu thu thập Open-Meteo qua \textit{Shared Cache}, \textit{Gap-Filling} và \textit{Singleflight}, tự động hóa cập nhật theo mốc giờ chẵn kèm \textit{Adaptive Backoff}, và đảm bảo an toàn cho trợ lý AI \textbf{ERA} theo nguyên tắc \textit{DB-Only Grounding}. Bộ ảnh chụp thực tế gồm 24/24 khung hình đã bao phủ đầy đủ \code{User App} (bao gồm \textit{So sánh 2 bộ dữ liệu} và phiên hội thoại \textbf{ERA} tại \figref{fig:ui_era_chat}), toàn bộ 6 trang \code{Admin Portal} và giao diện tài liệu OpenAPI~3.1. Đồng thời, thực nghiệm đo hiệu năng \textit{Shared Cache / Singleflight} (\tabref{tab:cache_singleflight_eval}) đã được thực thi và ghi nhận số liệu đầy đủ trên môi trường thực tế.
