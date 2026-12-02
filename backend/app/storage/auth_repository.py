@@ -3,8 +3,11 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
+from backend.app.storage import postgres
+
 import secrets
 import sqlite3
+from psycopg.errors import UniqueViolation
 import time
 
 from backend.app.ai.config import DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_TIMEOUT_SECONDS
@@ -104,6 +107,9 @@ def _era_knowledge_card(card_id: str, row: sqlite3.Row | None = None) -> dict:
 class AuthRepository:
     def __init__(self, db_path: Path) -> None:
         self._db_path = Path(db_path)
+        if postgres.configured():
+            postgres.pool()
+            return
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript(
@@ -221,6 +227,10 @@ class AuthRepository:
 
     @contextmanager
     def _connect(self):
+        if postgres.configured():
+            with postgres.session(self._db_path) as connection:
+                yield connection
+            return
         with closing(sqlite3.connect(self._db_path, timeout=10)) as connection:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
@@ -459,12 +469,15 @@ class AuthRepository:
     def reserve_era_request(self, user_id: int, username: str, *, hourly_limit: int, now: int) -> int | None:
         # Check and reserve in one SQLite write so simultaneous chats share the same quota.
         with self._connect() as connection:
+            if postgres.configured():
+                connection.execute("SELECT pg_advisory_xact_lock(72116, ?)", (user_id,))
             cursor = connection.execute(
                 f"""INSERT INTO era_usage_logs(user_id, username, error, created_at)
-                    SELECT ?, ?, ?, ? WHERE ({_ERA_REQUEST_COUNT}) < ?""",
+                    SELECT ?, ?, ?, ? WHERE ({_ERA_REQUEST_COUNT}) < ? RETURNING id""",
                 (user_id, username, _ERA_IN_PROGRESS, now, user_id, now - 3600, hourly_limit),
             )
-            return cursor.lastrowid if cursor.rowcount else None
+            row = cursor.fetchone()
+            return row[0] if row else None
 
     def finish_era_request(self, usage_id: int, *, latency_ms: int, ok: bool, error: str | None) -> None:
         with self._connect() as connection:
@@ -513,11 +526,11 @@ class AuthRepository:
         try:
             with self._connect() as connection:
                 cursor = connection.execute(
-                    "INSERT INTO users(username, password_hash, created_at, is_admin) VALUES (?, ?, ?, ?)",
+                    "INSERT INTO users(username, password_hash, created_at, is_admin) VALUES (?, ?, ?, ?) RETURNING id",
                     (username, password_hash, created_at, is_admin),
                 )
-                return int(cursor.lastrowid)
-        except sqlite3.IntegrityError as exc:
+                return int(cursor.fetchone()[0])
+        except (sqlite3.IntegrityError, UniqueViolation) as exc:
             raise UsernameAlreadyExistsError from exc
 
     @staticmethod
@@ -575,7 +588,7 @@ class AuthRepository:
                    ON CONFLICT (user_id, collection_id) DO UPDATE SET
                        place_name = excluded.place_name, enabled = excluded.enabled,
                        requested_interval_hours = excluded.requested_interval_hours,
-                       disabled_reason = CASE WHEN excluded.enabled THEN NULL
+                       disabled_reason = CASE WHEN excluded.enabled = 1 THEN NULL
                                              ELSE collection_live_schedules.disabled_reason END,
                        updated_at = excluded.updated_at""",
                 (user_id, collection_id, place_name, enabled, interval, now),

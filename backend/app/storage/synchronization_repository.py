@@ -1,5 +1,7 @@
 from datetime import UTC, date, datetime
 from pathlib import Path
+from backend.app.storage import postgres
+
 import sqlite3
 
 from backend.app.domain.schemas import (
@@ -13,6 +15,9 @@ from backend.app.domain.schemas import (
 class SynchronizationRepository:
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
+        if postgres.configured():
+            postgres.pool()
+            return
         self._ensure_schema()
 
     def get(self, sync_id: str) -> SynchronizationState | None:
@@ -219,6 +224,8 @@ class SynchronizationRepository:
             )
 
     def _connect(self) -> sqlite3.Connection:
+        if postgres.configured():
+            return postgres.session(self._db_path)
         connection = sqlite3.connect(self._db_path)
         connection.row_factory = sqlite3.Row
         return connection

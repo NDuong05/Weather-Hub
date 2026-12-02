@@ -1,3 +1,4 @@
+from backend.app.storage import postgres
 from functools import lru_cache
 from pathlib import Path
 from functools import partial
@@ -145,7 +146,7 @@ def get_synchronization_service() -> SynchronizationService:
 
 
 def _run_synchronization_for_all_users(settings: Settings) -> None:
-    if not settings.auth_db_path.exists():
+    if not postgres.storage_exists(settings.auth_db_path):
         return
     user_ids = _get_auth_repository(settings.auth_db_path).list_user_ids()
     for user_id in user_ids:

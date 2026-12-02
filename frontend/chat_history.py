@@ -173,7 +173,8 @@ def sync_history(api):
             state['ai_chat_history_blocked']=True
             state['ai_chat_history_error']='Chưa đọc được lịch sử trên trình duyệt. Dữ liệu cũ chưa bị xóa; bấm Làm mới trong chat nếu muốn bắt đầu lại.'
         state['ai_chat_history_loaded']=True
-        st.rerun(scope='fragment')
+        # History may arrive during a full-app run, not only a fragment rerun.
+        st.rerun()
     saved=getattr(result,'saved',None)
     if isinstance(saved,dict) and data.get('revision')==saved.get('revision'):
         state['ai_chat_history_ack']=saved['revision']

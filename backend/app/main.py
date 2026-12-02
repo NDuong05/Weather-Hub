@@ -1,3 +1,4 @@
+from backend.app.storage import postgres
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -72,7 +73,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     live_scheduler = None
     settings = get_settings()
     if settings.auth_enabled and settings.admin_password:
-        get_auth_service().set_admin_password(settings.admin_username, settings.admin_password)
+        get_auth_service().provision_admin(settings.admin_username, settings.admin_password)
     from backend.app.storage.collection_repository import (
         CollectionRepository, consolidate_open_meteo_collections, recover_abandoned,
     )
@@ -81,16 +82,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     def recover_collections(user_settings, *, auth_repo=None, user_id=None):
         collection_path = user_settings.climate_data_db_path
         job_path = user_settings.job_metadata_db_path
-        if not collection_path.exists() and not job_path.exists():
+        if not postgres.storage_exists(collection_path) and not postgres.storage_exists(job_path):
             return
         collections = CollectionRepository(collection_path)
-        jobs = JobRepository(job_path) if job_path.exists() else None
+        jobs = JobRepository(job_path) if postgres.storage_exists(job_path) else None
         if jobs:
             recover_abandoned(collections, jobs)
         consolidate_open_meteo_collections(collections, jobs, auth_repo=auth_repo, user_id=user_id)
 
     if settings.auth_enabled:
-        if settings.auth_db_path.exists():
+        if postgres.storage_exists(settings.auth_db_path):
             from backend.app.core.user_settings import get_settings_for_user
             from backend.app.storage.auth_repository import AuthRepository
 

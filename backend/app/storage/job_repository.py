@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
+from backend.app.storage import postgres
+
 from backend.app.domain.quality import QualityReport
 import sqlite3
 import os
@@ -25,6 +27,9 @@ class JobRepository:
         self._db_path = db_path
         # Concurrent first API requests may both miss the dependency's lru_cache.
         # Keep column inspection and additive migration atomic in this process.
+        if postgres.configured():
+            postgres.pool()
+            return
         with _SCHEMA_LOCK:
             self._ensure_schema()
 
@@ -256,6 +261,8 @@ class JobRepository:
         return {"total": total, "offset": offset, "limit": limit, "issues": [json.loads(r[0]) for r in rows]}
 
     def _connect(self) -> sqlite3.Connection:
+        if postgres.configured():
+            return postgres.session(self._db_path)
         connection = sqlite3.connect(self._db_path)
         connection.row_factory = sqlite3.Row
         return connection

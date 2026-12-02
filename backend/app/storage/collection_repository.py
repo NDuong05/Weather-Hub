@@ -9,6 +9,8 @@ from datetime import datetime, time, timedelta, UTC
 from hashlib import sha256
 import json
 from pathlib import Path
+from backend.app.storage import postgres
+
 from typing import TYPE_CHECKING
 import os
 
@@ -31,6 +33,8 @@ COLLECTION_TABLES = ('collection_observations', 'collection_variables', 'collect
 
 
 def _jobs_schema(connection, db_path, jobs_path, *, read_only=False):
+    if postgres.configured():
+        return "weatherhub"
     jobs_path = Path(jobs_path)
     if not jobs_path.is_file():
         return None
@@ -124,7 +128,7 @@ def capture(connection, records):
 class CollectionRepository(ClimateRepository):
     def __init__(self, db_path, *, read_only=False):
         super().__init__(db_path, read_only=read_only)
-        if read_only:
+        if read_only or postgres.configured():
             return
         with self._connect() as c:
             c.executescript('''
@@ -176,7 +180,7 @@ class CollectionRepository(ClimateRepository):
                           [(job.job_id,v,'requested' if v in components else 'additional') for v in job.retrieval_variables])
 
     def get(self, collection_id):
-        if not self._db_path.exists():
+        if not postgres.storage_exists(self._db_path):
             return None
         with self._connect() as c:
             if not c.execute("SELECT 1 FROM sqlite_master WHERE name='collections'").fetchone():
@@ -312,7 +316,7 @@ class CollectionRepository(ClimateRepository):
     @staticmethod
     def _merge_quality(c, source_id, target_id, source_summary, target_summary, summary):
         reports = [item.get('quality') or {} for item in (source_summary, target_summary)]
-        issues = c.execute('''SELECT payload, SUM(collection_id=?), SUM(collection_id=?)
+        issues = c.execute('''SELECT payload, SUM(CASE WHEN collection_id=? THEN 1 ELSE 0 END), SUM(CASE WHEN collection_id=? THEN 1 ELSE 0 END)
             FROM collection_quality_issues WHERE collection_id IN (?,?) GROUP BY payload ORDER BY payload''',
             (source_id, target_id, source_id, target_id))
         retained = []
@@ -345,7 +349,7 @@ class CollectionRepository(ClimateRepository):
 
     def cleanup_candidates(self, jobs_path, *, limit=None):
         """Find eligible snapshots and legacy jobs, including entries outside history limits."""
-        if not self._db_path.is_file():
+        if not postgres.storage_exists(self._db_path):
             return []
         with self._connect() as c:
             schema = _jobs_schema(c, self._db_path, jobs_path, read_only=self._read_only)
@@ -424,7 +428,7 @@ class CollectionRepository(ClimateRepository):
                     source_files_preserved=True)
 
     def list(self, search='', limit=100, offset=0, *, pinned_ids=None):
-        if not self._db_path.exists():
+        if not postgres.storage_exists(self._db_path):
             return []
         with self._connect() as c:
             if not c.execute("SELECT 1 FROM sqlite_master WHERE name='collections'").fetchone():
