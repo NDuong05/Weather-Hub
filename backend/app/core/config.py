@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    database_url: SecretStr | None = None
     climate_provider: Literal["mock", "era5", "era5_land_timeseries", "open_meteo"] = "open_meteo"
     data_dir: Path = Path("data")
     auth_enabled: bool = True

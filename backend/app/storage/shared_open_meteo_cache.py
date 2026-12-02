@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from itertools import groupby
 from pathlib import Path
+from backend.app.storage import postgres
+
 import sqlite3
 from threading import Event, Lock
 from time import time
@@ -24,6 +26,9 @@ class SharedOpenMeteoCache:
         self._db_path = db_path
         self._metrics_lock = Lock()
         self._metrics = dict.fromkeys(_METRIC_NAMES, 0)
+        if postgres.configured():
+            postgres.pool()
+            return
         db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
@@ -45,6 +50,10 @@ class SharedOpenMeteoCache:
 
     @contextmanager
     def _connect(self):
+        if postgres.configured():
+            with postgres.session(self._db_path) as connection:
+                yield connection
+            return
         connection = sqlite3.connect(self._db_path, timeout=10)
         try:
             with connection:
@@ -147,13 +156,13 @@ class SharedOpenMeteoCache:
                 SELECT COALESCE(SUM(total), 0), COUNT(*),
                        COALESCE(SUM(historical), 0), COALESCE(SUM(live), 0)
                 FROM (
-                    SELECT COUNT(*) AS total, SUM(is_historical=1) AS historical,
-                           SUM(is_historical=0) AS live
+                    SELECT COUNT(*) AS total, SUM(CASE WHEN is_historical=1 THEN 1 ELSE 0 END) AS historical,
+                           SUM(CASE WHEN is_historical=0 THEN 1 ELSE 0 END) AS live
                     FROM shared_hourly_observations
                     GROUP BY dataset, grid_lat, grid_lon
                 )
             """).fetchone()
-            return dict(total_rows=total_rows, unique_grids=unique_grids, db_bytes=self._db_path.stat().st_size,
+            return dict(total_rows=total_rows, unique_grids=unique_grids, db_bytes=(connection.execute("SELECT pg_total_relation_size('weatherhub.shared_hourly_observations') + pg_total_relation_size('weatherhub.shared_location_grids')").fetchone()[0] if postgres.configured() else self._db_path.stat().st_size),
                         historical_rows=historical_rows, live_rows=live_rows, **self._metrics)
 
 

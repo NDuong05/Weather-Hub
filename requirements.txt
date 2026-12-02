@@ -19,3 +19,4 @@ streamlit>=1.67.0,<2
 pwdlib[argon2]>=0.2.1
 metpy>=1.7.0
 APScheduler>=3.10.0
+psycopg[binary,pool]>=3.2,<4

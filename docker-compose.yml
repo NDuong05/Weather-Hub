@@ -1,0 +1,59 @@
+x-python: &python
+  build: .
+  image: weatherhub:local
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: weatherhub
+      POSTGRES_USER: weatherhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "weatherhub", "-d", "weatherhub"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  api:
+    <<: *python
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://weatherhub:${POSTGRES_PASSWORD}@postgres/weatherhub
+      DATA_DIR: /app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    volumes: ["artifacts:/app/data"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  app:
+    <<: *python
+    command: ["streamlit","run","app.py","--server.address=0.0.0.0","--server.port=8501","--server.headless=true"]
+    environment:
+      API_BASE_URL: http://api:8000
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:8502}
+      CLIMATE_PROVIDER: ${CLIMATE_PROVIDER:-open_meteo}
+    ports: ["127.0.0.1:${APP_PORT:-8501}:8501"]
+    depends_on:
+      api:
+        condition: service_healthy
+  admin:
+    <<: *python
+    command: ["streamlit","run","admin_app.py","--server.address=0.0.0.0","--server.port=8502","--server.headless=true"]
+    environment:
+      API_BASE_URL: http://api:8000
+      MAIN_APP_URL: ${MAIN_APP_URL:-http://localhost:8501}
+    ports: ["127.0.0.1:${ADMIN_PORT:-8502}:8502"]
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  pgdata:
+  artifacts:

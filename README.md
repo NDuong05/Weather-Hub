@@ -85,6 +85,48 @@ Khởi chạy đồng thời cả 3 dịch vụ:
 | Tài liệu API (OpenAPI) | http://localhost:8000/docs |
 | Kiểm tra sức khỏe Backend | http://localhost:8000/health |
 
+### Docker + PostgreSQL
+
+Không đặt `DATABASE_URL` để tiếp tục dùng SQLite cục bộ. Khi có `DATABASE_URL`, các repository dùng PostgreSQL tập trung; dữ liệu từng tài khoản được giới hạn bằng row-level security và `user_id`.
+
+Để chạy Docker, đặt `POSTGRES_PASSWORD` ngẫu nhiên, chỉ gồm chữ, số, dấu `-` hoặc `_` trong `.env`. Với hệ thống mới, đặt thêm `ADMIN_PASSWORD` (ít nhất 8 ký tự) để tạo tài khoản quản trị, rồi chạy:
+
+```powershell
+docker compose up --build -d
+```
+
+Compose chạy PostgreSQL 16, API, User App và Admin Portal tại các cổng trong bảng trên. Named volume `pgdata` lưu database, `artifacts` lưu file thu thập. Không dùng `docker compose down -v` nếu cần giữ dữ liệu.
+
+**Chuyển dữ liệu SQLite có sẵn:** dừng API/worker cũ và sao lưu toàn bộ `data/` trước. Khởi động riêng PostgreSQL và chạy migrate **trước khi API tạo admin** để tránh xung đột ID/username. PostgreSQL mặc định chỉ truy cập nội bộ Docker, vì vậy chạy script trong container API với dữ liệu nguồn mount chỉ đọc:
+
+```powershell
+docker compose build
+docker compose up -d postgres
+docker compose run --rm --no-deps -v "${PWD}/data:/source:ro" api python -m scripts.migrate_sqlite_to_postgres --data-dir /source --dry-run
+docker compose run --rm --no-deps -v "${PWD}/data:/source:ro" api python -m scripts.migrate_sqlite_to_postgres --data-dir /source
+docker compose up -d
+```
+
+Migrate không sửa SQLite nguồn và không ghi đè bản ghi đích có nội dung khác. Mặc định chỉ chuyển database. Để chuyển cả file được tham chiếu bởi artifact/job và đổi đường dẫn artifact Windows sang Linux, thêm đủ ba tùy chọn sau vào **cả lệnh dry-run và lệnh migrate thật**, thay `C:\old-project\data` bằng đường dẫn tuyệt đối của thư mục data gốc đã ghi trong database:
+
+```text
+--original-data-root 'C:\old-project\data' --container-data-root /app/data --artifact-destination /app/data
+```
+
+Nguồn vẫn mount tại `/source:ro`; file được sao chép vào volume `artifacts` tại `/app/data`. Đường dẫn job tương đối được giữ nguyên. Chỉ các file được tham chiếu mới được sao chép, không phải toàn bộ thư mục data. File đích giống nguồn được giữ lại; file khác nội dung, file thiếu, đường dẫn vượt thư mục hoặc symlink bị phát hiện sẽ làm lệnh dừng. `--dry-run` kiểm tra nhưng không sao chép. Các file đã sao chép trước một lỗi sau đó **không rollback cùng database**; không xóa chúng tự động. Dừng các tiến trình ghi cả nguồn và đích trong lúc chuyển. Quan trắc trong database không cần mở lại artifact để xem bảng/biểu đồ.
+
+`ADMIN_PASSWORD` (ít nhất 8 ký tự) chỉ dùng để tạo admin khi tài khoản chưa tồn tại. Mật khẩu được lưu dưới dạng băm trong database; đổi mật khẩu qua Admin Portal được giữ nguyên sau khi khởi động lại, không bị cấu hình này ghi đè.
+
+Integration test PostgreSQL chỉ chạy khi đặt `TEST_POSTGRES_URL` trỏ tới **database test riêng**; fixture xóa schema `weatherhub` trước và sau khi chạy:
+
+```powershell
+$env:TEST_POSTGRES_URL = 'postgresql://USER:PASSWORD@HOST:PORT/TEST_DATABASE'
+python -m pytest tests/test_postgres_storage.py -q
+# Bộ test migrate cũng cần database test riêng và sẽ xóa schema weatherhub:
+$env:TEST_MIGRATION_POSTGRES_URL = 'postgresql://USER:PASSWORD@HOST:PORT/MIGRATION_TEST_DATABASE'
+python -m pytest tests/test_postgres_migration.py -q
+```
+
 ### Chạy từng dịch vụ riêng để gỡ lỗi
 
 ```powershell

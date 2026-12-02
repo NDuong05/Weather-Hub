@@ -101,6 +101,31 @@ def test_registration_login_and_protected_api(api_client):
     assert saved_login == login.json()["expires_at"] - SESSION_LIFETIME_SECONDS
 
 
+def test_short_stored_password_login_and_password_change_survive_restart(api_client):
+    from backend.app.services.dependencies import get_auth_service
+
+    client, _ = api_client
+    get_auth_service().set_admin_password('fixture_admin', 'admin')
+    login = client.post('/api/v1/auth/login', json={'username': 'fixture_admin', 'password': 'admin'})
+    assert login.status_code == 200
+    assert login.json()['is_admin'] is True
+    assert client.post('/api/v1/auth/login', json={'username': 'fixture_admin', 'password': 'wrong'}).status_code == 401
+    assert client.post('/api/v1/auth/login', json={'username': 'fixture_admin', 'password': ''}).status_code == 422
+    assert client.post('/api/v1/auth/register', json={'username': 'new_user', 'password': 'admin'}).status_code == 422
+    headers = {'Authorization': 'Bearer ' + login.json()['access_token']}
+    user = client.get('/api/v1/auth/me', headers=headers).json()
+    reset_url = f"/api/v1/auth/users/{user['id']}/reset-password"
+    assert client.post(reset_url, headers=headers, json={'password': 'short'}).status_code == 422
+    assert client.post(reset_url, headers=headers, json={'password': 'changed secure password'}).status_code == 200
+    with TestClient(create_app()) as restarted:
+        assert restarted.post('/api/v1/auth/login', json={
+            'username': 'fixture_admin', 'password': 'changed secure password',
+        }).status_code == 200
+        assert restarted.post('/api/v1/auth/login', json={
+            'username': 'fixture_admin', 'password': 'admin',
+        }).status_code == 401
+
+
 def test_admin_login_and_handoff_return_admin_role(api_client):
     client, _ = api_client
     login = client.post(

@@ -82,6 +82,47 @@ def test_corrupt_browser_payload_does_not_erase_existing_history(raw):
     assert state['ai_chat_messages'][0]['content']=='Còn nguyên'
 
 
+@pytest.mark.parametrize('loaded', [
+    dict(ok=True, snapshot=dict(messages=[dict(role='user', content='Lịch sử đã lưu')], opened=True)),
+    dict(ok=False),
+])
+def test_history_loaded_during_full_app_run_can_rerun(monkeypatch, loaded):
+    from types import SimpleNamespace
+
+    from streamlit.testing.v1 import AppTest
+
+    from frontend import chat_history
+
+    monkeypatch.setattr(chat_history, '_BRIDGE', lambda **kwargs: SimpleNamespace(loaded=loaded))
+
+    def script():
+        from types import SimpleNamespace
+
+        import streamlit as st
+
+        from frontend.chat_history import sync_history
+
+        @st.fragment
+        def chat():
+            sync_history(SimpleNamespace(base_url='http://test-api'))
+            st.write('Chat ready')
+
+        chat()
+
+    app = AppTest.from_function(script).run()
+    assert not app.exception
+    assert app.session_state['ai_chat_history_loaded'] is True
+    assert app.markdown[0].value == 'Chat ready'
+    if loaded['ok']:
+        assert app.session_state['ai_chat_messages'][0]['content'] == 'Lịch sử đã lưu'
+        assert app.session_state['ai_chat_open'] is True
+    else:
+        assert app.session_state['ai_chat_history_blocked'] is True
+        assert app.session_state['ai_chat_history_error']
+    app.run()
+    assert not app.exception
+
+
 def test_different_backends_do_not_share_browser_history_key():
     assert storage_key('http://localhost:8000')==storage_key('http://localhost:8000/')
     assert storage_key('http://localhost:8001')!=storage_key('http://localhost:8000')

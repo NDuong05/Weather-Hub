@@ -1,3 +1,4 @@
+from backend.app.storage import postgres
 from collections import Counter
 from contextlib import closing
 from datetime import datetime
@@ -33,6 +34,7 @@ from backend.app.domain.auth import (
     AdminUpdateNotificationRequest,
     AuthResponse,
     CredentialsRequest,
+    LoginRequest,
     NotificationId,
     UserAccessRequest,
     UserResponse,
@@ -87,7 +89,7 @@ def register(
 
 @router.post("/login", response_model=AuthResponse)
 def login(
-    credentials: CredentialsRequest,
+    credentials: LoginRequest,
     service: AuthService = Depends(get_auth_service),
 ) -> dict:
     try:
@@ -129,10 +131,18 @@ def _activity_at(user):
             return user[field]
 
 
-def _read_database(path: Path) -> sqlite3.Connection:
+from contextlib import contextmanager
+
+@contextmanager
+def _read_database(path: Path):
+    if postgres.configured():
+        with postgres.session(path, read_only=True) as connection:
+            yield connection
+        return
     connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
     connection.row_factory = sqlite3.Row
-    return connection
+    with closing(connection):
+        yield connection
 
 
 def _user_storage_stats(user_id: int, base_settings: Settings) -> dict[str, int]:
@@ -147,7 +157,7 @@ def _user_storage_stats(user_id: int, base_settings: Settings) -> dict[str, int]
             except OSError:
                 continue
     try:
-        with closing(_read_database(settings.climate_data_db_path)) as connection:
+        with _read_database(settings.climate_data_db_path) as connection:
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             if "collections" in tables:
                 stats["collections_count"] = connection.execute("SELECT COUNT(*) FROM collections").fetchone()[0]
@@ -524,7 +534,7 @@ def admin_disable_live_schedule(
 @router.post("/admin/jobs/{user_id}/{job_id}/cancel", response_model=DownloadJob)
 def admin_cancel_job(user_id: int, job_id: str, admin: dict = Depends(require_admin),
                      service: AuthService = Depends(get_auth_service)):
-    if not get_settings_for_user(user_id).job_metadata_db_path.is_file():
+    if not postgres.storage_exists(get_settings_for_user(user_id).job_metadata_db_path):
         raise HTTPException(404, "Không tìm thấy tác vụ.")
     job = get_download_job_service_for_user(user_id).cancel_job(job_id)
     _audit(service, admin, "cancel_job", "job", job_id, user_id=user_id, status=job.status)
@@ -537,7 +547,7 @@ def admin_delete_collection(user_id: int, collection_id: str, admin: dict = Depe
     settings = get_settings_for_user(user_id)
     try:
         with collection_lock(user_id, collection_id):
-            if not settings.climate_data_db_path.is_file():
+            if not postgres.storage_exists(settings.climate_data_db_path):
                 raise LookupError("Không tìm thấy bộ dữ liệu.")
             result = CollectionRepository(settings.climate_data_db_path).delete(collection_id, settings.job_metadata_db_path)
             service._repository.delete_live_schedule(user_id, collection_id)
@@ -551,7 +561,7 @@ def admin_delete_collection(user_id: int, collection_id: str, admin: dict = Depe
 
 def _failed_collection_candidates(settings: Settings, *, limit: int | None = None):
     path = settings.climate_data_db_path
-    if not path.is_file():
+    if not postgres.storage_exists(path):
         path = settings.job_metadata_db_path
     return CollectionRepository(path, read_only=True).cleanup_candidates(
         settings.job_metadata_db_path, limit=limit,
@@ -659,7 +669,7 @@ def _history_collections(path, jobs):
     if not job_ids:
         return {}
     try:
-        with closing(_read_database(path)) as connection:
+        with _read_database(path) as connection:
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             if "collections" not in tables:
                 return {}
@@ -756,7 +766,7 @@ def admin_collection_history(user_id: int | None = None, _: dict = Depends(requi
             except (OSError, sqlite3.Error):
                 pass
         try:
-            with closing(_read_database(user_settings.job_metadata_db_path)) as connection:
+            with _read_database(user_settings.job_metadata_db_path) as connection:
                 columns = {row[1] for row in connection.execute("PRAGMA table_info(download_jobs)")}
                 if not columns:
                     continue

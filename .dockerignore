@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+data
+output
+__pycache__
+**/__pycache__
+.pytest_cache
+HANDOFF_CODEX.md
+Nguon_bao_cao_ERA5
+*.docx
+*.pdf
+tmp

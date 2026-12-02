@@ -3,6 +3,8 @@ from collections.abc import Iterable
 from datetime import datetime
 from math import isfinite
 from pathlib import Path
+from backend.app.storage import postgres
+
 import sqlite3
 import json
 
@@ -16,6 +18,9 @@ class ClimateRepository:
     def __init__(self, db_path: Path, *, read_only: bool = False) -> None:
         self._db_path = db_path
         self._read_only = read_only
+        if postgres.configured():
+            postgres.pool()
+            return
         if read_only:
             return  # A query must not create a database or migrate its schema.
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -54,6 +59,10 @@ class ClimateRepository:
 
     @contextmanager
     def _connect(self):
+        if postgres.configured():
+            with postgres.session(self._db_path, read_only=self._read_only) as connection:
+                yield connection
+            return
         connection = (sqlite3.connect(self._db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
                       if self._read_only else sqlite3.connect(self._db_path, timeout=30))
         connection.row_factory = sqlite3.Row
@@ -177,7 +186,7 @@ class ClimateRepository:
 
     def catalog(self, dataset: str, limit=100, offset=0):
         """Observed coverage within stored min/max, not a claim about requested downloads."""
-        if not self._db_path.exists():
+        if not postgres.storage_exists(self._db_path):
             return []
         with self._connect() as connection:
             if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='climate_points'").fetchone():
@@ -201,7 +210,7 @@ class ClimateRepository:
         start: datetime, end: datetime,
     ) -> tuple[Location | None, list[ClimatePoint]]:
         """Read grid metadata and partial observations in a single SQLite snapshot."""
-        if self._read_only and not self._db_path.exists():
+        if self._read_only and not postgres.storage_exists(self._db_path):
             return None, []
         with self._connect() as connection:
             connection.execute("BEGIN")
