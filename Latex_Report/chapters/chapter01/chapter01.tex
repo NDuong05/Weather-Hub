@@ -5,7 +5,7 @@
 \label{chap:overview}
 
 \section{Đặt vấn đề}
-Nghiên cứu và khai thác chuỗi thời gian khí tượng theo giờ tại một địa phương cụ thể đòi hỏi dữ liệu phải đồng nhất về đơn vị vật lý, liên tục trên trục thời gian và có khả năng truy vết nguồn gốc rõ ràng. Trong thực tế, khi làm việc với các giao diện lập trình ứng dụng (API) khí tượng công khai như Open-Meteo hoặc các kho tái phân tích như ERA5 của ECMWF~\cite{hersbach2020era5}, người dùng phổ thông lẫn nhà nghiên cứu thường đối mặt với năm nhóm vướng mắc kỹ thuật đặc thù:
+Nghiên cứu và khai thác chuỗi thời gian khí tượng theo giờ tại một địa phương cụ thể đòi hỏi dữ liệu phải đồng nhất về đơn vị vật lý, liên tục trên trục thời gian và có khả năng truy vết nguồn gốc rõ ràng. Trong thực tế, khi làm việc với các giao diện lập trình ứng dụng (API) khí tượng công khai như Open-Meteo và các dịch vụ dữ liệu khí tượng trực tuyến~\cite{nguyen_cds_api}, người dùng phổ thông lẫn nhà nghiên cứu thường đối mặt với năm nhóm vướng mắc kỹ thuật đặc thù:
 
 \textbf{Lệch pha ranh giới ngày giữa \text{UTC} và \text{UTC+7}:} Các dịch vụ khí tượng quốc tế lưu trữ và phát hành dữ liệu theo chuẩn giờ phối hợp quốc tế (\text{UTC}), trong khi nhu cầu quan sát, tổng hợp ngày và báo cáo tại Việt Nam sử dụng múi giờ \text{UTC+7}. Nếu không quy đổi nhất quán từ mốc lưu trữ sang mốc trình bày, một ngày địa phương (00:00 đến 23:00 theo \text{UTC+7}) sẽ bị cắt ngang qua hai ngày \text{UTC} khác nhau, dẫn đến sai lệch phép cộng lượng mưa hoặc thống kê trung bình ngày.
 
@@ -24,7 +24,7 @@ Mục tiêu của Seminar chuyên đề là xây dựng nền tảng \textbf{Wea
 
 \textbf{Luồng quản trị (\code{Admin Portal}, cổng \code{:8502}):} Gồm 6 trang chức năng độc lập: \textit{Tổng quan}, \textit{Quản lý người dùng}, \textit{Quản lý thu thập} (kèm quản trị \textit{Shared Cache}), \textit{Quản lý cập nhật} (giám sát \textit{Adaptive Backoff}), \textit{Quản lý thông báo} và \textit{Cấu hình AI} (\textit{ERA Training \& Knowledge Studio}).
 
-\textbf{Phạm vi dữ liệu và phân tích:} Hệ thống sử dụng nguồn \textbf{Open-Meteo GFS Global} theo giờ làm nguồn trình diễn chính (hỗ trợ cả \textit{Historical Forecast API}~\cite{openmeteo_hist} và \textit{Forecast API}~\cite{openmeteo_live}), tập trung vào thống kê mô tả, tổng hợp theo chu kỳ, hồi quy tuyến tính và so sánh chuỗi thời gian. Khả năng đọc và phân tích dữ liệu \textbf{ERA5 / ERA5-Land} đã lưu trước đó vẫn được duy trì trong mã nguồn ở mức tương thích ngược.
+\textbf{Phạm vi dữ liệu và phân tích:} Hệ thống sử dụng nguồn \textbf{Open-Meteo GFS Global} theo giờ làm nguồn dữ liệu chính thức (hỗ trợ cả \textit{Historical Forecast API}~\cite{openmeteo_hist} và \textit{Forecast API}~\cite{openmeteo_live}), tập trung vào thống kê mô tả, tổng hợp theo chu kỳ, hồi quy tuyến tính và so sánh chuỗi thời gian.
 
 \section{Khảo sát bài toán và các đối tượng sử dụng}
 Hệ thống phục vụ hai nhóm đối tượng sử dụng chính với ranh giới quyền hạn tách bạch:
@@ -44,7 +44,7 @@ Bên cạnh các tính năng nghiệp vụ, hệ thống phải đáp ứng các
 \input{tables/chapter01/tab_nonfunctional_reqs.tex}
 
 \section{Sơ đồ Use Case}
-Để thể hiện trực quan ranh giới hệ thống và sự tương tác giữa các tác nhân nội bộ với các dịch vụ bên ngoài, \figref{fig:use_case_diagram} trình bày sơ đồ Use Case tổng quát của Weather Hub. Trong sơ đồ này, cả trợ lý AI \textbf{ERA} và bộ lập lịch \textbf{Live Scheduler} đều nằm bên trong ranh giới hệ thống Weather Hub, trong khi nguồn dữ liệu khí tượng (Open-Meteo API / CDS ERA5) và các nhà cung cấp mô hình AI (ModelAPI.vn, Gemini, OpenAI, Groq, OpenRouter, Mistral) đóng vai trò là các hệ thống bên ngoài.
+Để thể hiện trực quan ranh giới hệ thống và sự tương tác giữa các tác nhân nội bộ với các dịch vụ bên ngoài, \figref{fig:use_case_diagram} trình bày sơ đồ Use Case tổng quát của Weather Hub. Trong sơ đồ này, cả trợ lý AI \textbf{ERA} và bộ lập lịch \textbf{Live Scheduler} đều nằm bên trong ranh giới hệ thống Weather Hub, trong khi nguồn dữ liệu khí tượng (Open-Meteo API) và các nhà cung cấp mô hình AI (dịch vụ LLM qua HTTPS API tương thích) đóng vai trò là các hệ thống bên ngoài.
 
 \input{figures/diagrams/use_case_diagram.tex}
 

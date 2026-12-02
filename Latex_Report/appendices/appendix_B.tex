@@ -21,8 +21,8 @@ CLIMATE_PROVIDER=open_meteo
 AUTH_ENABLED=true
 ADMIN_USERNAME=admin
 # ADMIN_PASSWORD=your-strong-admin-password
-# AI_BASE_URL=https://modelapi.vn/v1
-# AI_MODEL=gpt-6-luna
+# AI_BASE_URL=https://api.example.com/v1
+# AI_MODEL=your-ai-model
 # AI_API_KEY=your-api-key-here
 # AI_REASONING_EFFORT=low
 # AI_TIMEOUT_SECONDS=30
@@ -40,6 +40,5 @@ Sử dụng kịch bản \code{run_all.bat} để khởi chạy đồng thời F
 .\run_all.bat mock
 
 # Chay bo kiem thu tu dong ngoai tuyen
-$env:RUN_CDS_INTEGRATION = "0"
 .\.venv\Scripts\python.exe -m pytest -q
 \end{lstlisting}

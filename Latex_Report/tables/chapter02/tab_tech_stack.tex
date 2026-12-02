@@ -6,18 +6,25 @@
 \caption{Ngăn xếp công nghệ cốt lõi được sử dụng trong Weather Hub (\code{requirements.txt}).}
 \label{tab:tech_stack}
 \small
-\begin{tabularx}{\textwidth}{@{}L{3.2cm} L{3.6cm} Y@{}}
-\toprule
+\begin{tabularx}{\textwidth}{|L{3.1cm}|L{3.6cm}|Y|}
+\hline
 \textbf{Thành phần} & \textbf{Công nghệ / Thư viện} & \textbf{Vai trò trong hệ thống} \\
-\midrule
+\hline
 API Backend & \code{FastAPI >= 0.115.0}, \code{Uvicorn >= 0.30.0}, \code{Pydantic >= 2.7.0} & Xây dựng tầng REST API bất đồng bộ, kiểm tra lược đồ dữ liệu và sinh tài liệu OpenAPI tự động tại \code{/docs}. \\
+\hline
 Giao diện Web & \code{Streamlit >= 1.67.0,<2}, Custom Components v2 & Vận hành \code{User App} (\code{:8501}) và \code{Admin Portal} (\code{:8502}); cầu nối JS lưu lịch sử ERA qua \code{localStorage} và phiên qua \code{sessionStorage}. \\
+\hline
 Lưu trữ CSDL & \code{SQLite 3} (chế độ \code{WAL}) & Lưu trữ 3 tầng (quản trị, cache dùng chung, kho riêng từng tài khoản) không cần máy chủ CSDL ngoài. \\
+\hline
 Lập lịch nền & \code{APScheduler >= 3.10.0} & Chạy tác vụ nền định kỳ mỗi 60 giây cho hệ thống cập nhật tự động \textit{Live Refresh} và \textit{Adaptive Backoff}. \\
+\hline
 Trực quan hóa & \code{Plotly >= 5.24.0}, \code{Matplotlib >= 3.8.0} & Vẽ 6 chế độ biểu đồ tương tác (chuỗi thời gian, hoa gió, heatmap, khí hậu tháng, bản đồ, so sánh). \\
+\hline
 Xuất dữ liệu & \code{OpenPyXL >= 3.1.0}, \code{Pandas >= 2.0.0} & Tạo tệp bảng tính Excel nhiều sheet (\code{Du_lieu}, \code{Thong_ke}) có định dạng và chống tiêm công thức. \\
+\hline
 Bảo mật & \code{pwdlib[argon2] >= 0.2.1}, \code{hashlib (SHA-256)} & Băm mật khẩu theo chuẩn Argon2id (RFC~9106) và băm mã phiên Bearer token / vé bàn giao quản trị. \\
-Khí tượng & \code{httpx >= 0.27.0}, \code{xarray}, \code{netCDF4}, \code{cdsapi}, \code{metpy} & Giao tiếp API Open-Meteo, nhà cung cấp AI và đọc tương thích tệp NetCDF/CSV của ERA5. \\
-\bottomrule
+\hline
+Khí tượng & \code{httpx >= 0.27.0}, \code{metpy >= 1.7.0} & Giao tiếp API Open-Meteo, nhà cung cấp mô hình AI và hỗ trợ xử lý dữ liệu khí tượng. \\
+\hline
 \end{tabularx}
 \end{table}

@@ -1,0 +1,27 @@
+% ==============================================================================
+% tables/tab_chart_types.tex - Sau che do bieu do Plotly
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Chi tiết 6 loại biểu đồ phân tích và điều kiện áp dụng.}
+\label{tab:chart_types}
+{\small
+\begin{tabularx}{\textwidth}{|L{3.3cm}|L{5.1cm}|Y|}
+\hline
+\textbf{Loại biểu đồ} & \textbf{Mục đích phân tích} & \textbf{Thao tác chọn \& điều kiện cần biết} \\
+\hline
+1. Chuỗi thời gian & Diễn biến theo Giờ, Ngày, Tháng hoặc Năm. & Có thể chọn nhiều biến cùng lúc. Mưa và Bức xạ tự cộng tổng theo Ngày/Tháng/Năm; Hướng gió lấy trung bình vector. \\
+\hline
+2. Hoa gió & Tần suất gió theo 8 hướng chính và 4 dải tốc độ. & Tự động ghép cặp Tốc độ gió và Hướng gió cùng giờ; hiển thị riêng tỷ lệ \% gió lặng (0\,m/s). \\
+\hline
+3. Heatmap dị thường nhiệt độ & Mức chênh nhiệt độ ($\Delta$\textdegree C) so với giai đoạn nền. & Cần chọn \ui{Giai đoạn nền (UTC+7)} không trùng giai đoạn xem; cả hai phải có ít nhất 1 tháng dương lịch trùng nhau đủ 100\% giờ. \\
+\hline
+4. Khí hậu tháng & Cột Tổng lượng mưa (mm) kết hợp đường Nhiệt độ TB (\textdegree C). & Chỉ vẽ các tháng có đủ dữ liệu cả Nhiệt độ và Lượng mưa; tháng thiếu được để trống, không nội suy giả. \\
+\hline
+5. Bản đồ thời tiết & Bản đồ điểm màu thể hiện giá trị trung bình tại các tọa độ. & Chọn 1 biến hiển thị (không hỗ trợ vẽ riêng Hướng gió). Rê chuột vào điểm để xem tọa độ và giá trị. \\
+\hline
+6. Thống kê và xu hướng & Thẻ KPI (TB, Max, Min, Độ lệch chuẩn) và chiều hướng tuyến tính. & Hiển thị bằng thẻ số và hệ số dốc (không vẽ đường hồi quy đè lên đồ thị). Yêu cầu đủ 100\% giờ, $\ge 2$ mốc và khác Hướng gió. \\
+\hline
+\end{tabularx}
+}
+\end{table}

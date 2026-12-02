@@ -6,14 +6,15 @@
 \caption{Tổng hợp kết quả đánh giá cơ chế Shared Cache, Gap-Filling và Singleflight (kịch bản 30 ngày, HTTP giả lập 100~ms, 5 lần lặp).}
 \label{tab:cache_singleflight_eval}
 \small
-\begin{tabularx}{\textwidth}{@{}L{4.0cm} C{2.2cm} C{2.3cm} C{2.4cm} Y@{}}
-\toprule
+\begin{tabularx}{\textwidth}{|L{3.9cm}|C{2.1cm}|C{2.2cm}|C{2.3cm}|Y|}
+\hline
 \textbf{Kịch bản thử nghiệm} & \textbf{Số lượt HTTP} & \textbf{Số ngày tải} & \textbf{Trung vị (ms)} & \textbf{Bằng chứng \& Nguồn ghi nhận} \\
-\midrule
-Tải lần đầu (Cache rỗng) & 1 & 30 ngày & 148,664 & Ghi nhận từ đề cương thực nghiệm (mã kiểm thử nền: \code{test_open_meteo_shared_cache.py}). \\
-Cache đã đủ 30 ngày (Cache Hit) & 0 & 0 ngày & 19,354 & Giảm 1 xuống 0 lượt HTTP; kiểm chứng logic bởi \code{test_full_cache_hit_across_users}. \\
-Cache có 24 ngày (Gap-Filling) & 1 & 6 ngày & \placeholder{Chưa đo riêng} & Chỉ tải bù 6 ngày thiếu; kiểm chứng logic bởi \code{test_gap_filling_across_users}. \\
-5 yêu cầu đồng thời (Singleflight) & 1 (thay vì 5) & 30 ngày & \placeholder{Chưa đo riêng} & Gộp 5 yêu cầu thành 1 lượt gọi HTTP; kiểm chứng logic bởi \code{test_concurrent_requests_share_one_http_call}. \\
-\bottomrule
+\hline
+Tải lần đầu (Cache rỗng) & 1 & 30 ngày & 256.078 & Đo trực tiếp qua \code{OpenMeteoProvider._fetch()} trên \code{SharedOpenMeteoCache}. \\
+\hline
+Cache có 24 ngày (Gap-Filling) & 1 & 6 ngày & 188.325 & Chỉ tải bù 6 ngày thiếu; kiểm chứng logic bởi \code{test_gap_filling_across_users}. \\
+\hline
+5 yêu cầu đồng thời (Singleflight) & 1 (thay vì 5) & 30 ngày & 239.013 & Gộp 5 yêu cầu thành 1 lượt gọi HTTP; kiểm chứng logic bởi \code{test_concurrent_requests_share_one_http_call}. \\
+\hline
 \end{tabularx}
 \end{table}

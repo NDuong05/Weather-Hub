@@ -44,7 +44,7 @@
     \node[subbox, text width=3.35cm] (prov) at (1.95, 1.65) {
         \textbf{Providers}\\
         \scriptsize OpenMeteoProvider,\\
-        \scriptsize Singleflight, ERA5/Mock
+        \scriptsize Singleflight, Mock
     };
     \node[subbox, text width=3.35cm] (ai) at (5.85, 1.65) {
         \textbf{ERA AI (ai/)}\\
@@ -84,13 +84,12 @@
     \node[ext] (ext_om) at (13.1, 2.05) {
         \textbf{Open-Meteo API}\\
         \scriptsize Historical Forecast (GFS Global)\\
-        \scriptsize Live Forecast API\\
-        \scriptsize \& CDS ERA5 (tương thích)
+        \scriptsize Live Forecast API
     };
     \node[ext] (ext_ai) at (13.1, -0.65) {
         \textbf{Nhà cung cấp LLM}\\
-        \scriptsize ModelAPI.vn (mặc định), Gemini,\\
-        \scriptsize OpenAI, Groq, OpenRouter, Mistral
+        \scriptsize Dịch vụ mô hình AI\\
+        \scriptsize chuẩn HTTPS API
     };
 
     % Arrows
