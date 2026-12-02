@@ -501,6 +501,21 @@ def main() -> None:
             background:var(--admin-accent-soft) !important;
             color:var(--admin-accent) !important;
         }
+        .st-key-admin_user_status [data-testid="stButtonGroup"] > div {
+            gap:4px !important;
+            overflow:visible !important;
+            border-radius:0 !important;
+        }
+        .st-key-admin_user_status [data-testid="stButtonGroup"] button {
+            margin:0 !important;
+            padding:.24rem .52rem !important;
+            min-height:2.05rem !important;
+            white-space:nowrap !important;
+        }
+        .st-key-admin_user_status [data-testid="stButtonGroup"] button p {
+            font-size:.81rem !important;
+            line-height:1.25 !important;
+        }
         .st-key-admin_workspace :is(input, textarea, [data-baseweb="select"] > div):focus-within {
             border-color:var(--admin-accent) !important;
             box-shadow:0 0 0 1px var(--admin-accent-border) !important;

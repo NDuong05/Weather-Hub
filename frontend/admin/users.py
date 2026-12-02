@@ -69,7 +69,7 @@ def _render_accounts(api: DashboardApiClient, current_user: dict) -> None:
             "users_disabled", "red", "Đã vô hiệu hóa", f"{disabled_users:,}",
             filters={"admin_user_status": "Đã khóa"},
         )
-    _user_directory(api, current_user, users)
+    _user_directory(api, current_user, users, now)
     _render_era_usage_ranking(api)
 
 
@@ -160,12 +160,20 @@ def _role(account: dict) -> str:
     return _ADMIN_ROLE if account.get("is_admin") else _REGULAR_ROLE
 
 
-def _status(account: dict) -> str:
-    return "Hoạt động" if account.get("is_active", True) else "Đã khóa"
+def _status(account: dict, now: datetime | None = None) -> str:
+    if not account.get("is_active", True):
+        return "Đã khóa"
+    idle = _idle_seconds(account, now or datetime.now(UTC))
+    if idle is not None and idle >= INACTIVE_AFTER_SECONDS:
+        return "Không hoạt động"
+    return "Hoạt động"
 
 
 @st.fragment
-def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dict]) -> None:
+def _user_directory(
+    api: DashboardApiClient, current_user: dict, users: list[dict], now: datetime | None = None,
+) -> None:
+    now = now or datetime.now(UTC)
     sort_keys = {
         "Hoạt động gần nhất": lambda account: _timestamp(_last_activity(account)),
         "Dung lượng giảm dần": lambda account: account.get("storage_bytes") or 0,
@@ -174,12 +182,12 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
     }
     st.session_state.setdefault("admin_user_status", "Tất cả")
     with st.container(key="admin_panel_user_directory", border=True):
-        search, status_field, role_field, sort_field = st.columns([1.35, 1.4, .9, 1.2], gap="small")
+        search, status_field, role_field, sort_field = st.columns([1.0, 2.25, .75, 1.0], gap="small")
         query = search.text_input(
             "Tìm tài khoản", placeholder="Tên đăng nhập hoặc #ID", key="admin_user_search",
         ).strip().casefold()
         status = status_field.segmented_control(
-            "Trạng thái", ("Tất cả", "Hoạt động", "Đã khóa"), required=True,
+            "Trạng thái", ("Tất cả", "Hoạt động", "Không hoạt động", "Đã khóa"), required=True,
             key="admin_user_status", wrap=True,
         )
         role = role_field.selectbox("Vai trò", ("Tất cả", _REGULAR_ROLE, _ADMIN_ROLE), key="admin_user_role")
@@ -191,7 +199,7 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
             account for account in users
             if (id_query == str(account.get("id"))
                 or (not search_by_id and query in (account.get("username") or "").casefold()))
-            and status in ("Tất cả", _status(account))
+            and status in ("Tất cả", _status(account, now))
             and role in ("Tất cả", _role(account))
         ]
         rows.sort(key=sort_keys[order], reverse=True)
@@ -206,7 +214,7 @@ def _user_directory(api: DashboardApiClient, current_user: dict, users: list[dic
 
         frame = pd.DataFrame.from_records([
             (
-                account.get("username") or "—", account.get("id"), _role(account), _status(account),
+                account.get("username") or "—", account.get("id"), _role(account), _status(account, now),
                 format_vn_time(_last_activity(account)), account.get("active_sessions") or 0,
                 account.get("collections_count") or 0, account.get("live_active_count") or 0,
                 format_bytes(account.get("storage_bytes")),
@@ -244,7 +252,9 @@ def _render_inspector(api: DashboardApiClient, current_user: dict, account: dict
     username, user_id = account["username"], account["id"]
     fixed_admin = account.get("is_fixed_admin", username.casefold() == os.getenv("ADMIN_USERNAME", "admin").casefold())
     protected = fixed_admin or user_id == current_user.get("id")
-    idle = _idle_seconds(account, datetime.now(UTC))
+    now = datetime.now(UTC)
+    idle = _idle_seconds(account, now)
+    account_status = _status(account, now)
     last_active = format_vn_time(account.get("last_active_at"))
     if idle is not None and account.get("last_active_at") is not None:
         last_active += f" · {format_idle_duration(idle)}"
@@ -253,7 +263,7 @@ def _render_inspector(api: DashboardApiClient, current_user: dict, account: dict
         with st.container(horizontal=True, vertical_alignment="center"):
             st.text(f"{username} · #{user_id}")
             st.badge(_role(account), icon=":material/person:", color="blue" if account.get("is_admin") else "gray")
-            st.badge(_status(account), color="green" if account.get("is_active", True) else "red")
+            st.badge(account_status, color="green" if account_status == "Hoạt động" else "red")
             if protected:
                 st.badge("Tài khoản được bảo vệ", icon=":material/lock:", color="gray")
 

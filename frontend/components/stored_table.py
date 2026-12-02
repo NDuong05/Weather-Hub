@@ -112,13 +112,8 @@ def render_stored_table(frame, timestamps, variables, collection_id, start, end)
     key = f'stored_table_{collection_id}_{start.isoformat()}_{end.isoformat()}'
     _render_highlights(frame, times, variables, key)
     default = 'Giờ' if days <= 7 else 'Ngày' if days <= 31 else 'Tháng'
-    if st.session_state.get(key+'_level') not in LEVELS:
-        st.session_state[key+'_level'] = default
-    level = st.segmented_control('Chi tiết bảng', LEVELS, required=True, key=key+'_level',
-                                 persist_state='session')
-    # A cleared client selection can still arrive despite required=True.
-    if level not in LEVELS:
-        level = default
+    st.session_state.setdefault(key+'_level', default)
+    level = st.segmented_control('Chi tiết bảng', LEVELS, required=True, key=key+'_level')
 
     if level == 'Giờ':
         day_key = key+'_day'

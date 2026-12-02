@@ -62,9 +62,6 @@ def render_collection_draft(api, draft, index):
     requested, rows = st.session_state.get(prefix+'_locations', (None, []))
     if requested != place:
         return
-    if rows is None:
-        st.warning('Chưa kết nối được dịch vụ tìm địa điểm. Hãy thử lại hoặc dùng trang Thu thập để nhập tọa độ.')
-        return
     if not rows:
         st.info('Chưa tìm được địa điểm. Hãy thử tên đầy đủ hoặc dùng trang Thu thập để nhập tọa độ.')
         return

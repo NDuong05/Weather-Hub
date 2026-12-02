@@ -94,7 +94,6 @@ def timeseries_figure(payload: dict[str, Any], *, frame: pd.DataFrame | None = N
         xaxis_title="Thời gian Việt Nam (UTC+7)",
         yaxis_title=f"{variable} ({unit})" if unit else variable,
         margin={"l": 10, "r": 10, "t": 30, "b": 10},
-        transition={"duration": 0},
     )
     frequency = payload.get("frequency", "hourly")
     fig.update_xaxes(tickformat={"daily": "%d/%m/%Y", "monthly": "%m/%Y", "yearly": "%Y"}

@@ -31,9 +31,9 @@ def pet_svg(mode='cloud', *, unread=False, small=False):
 
 PET_CSS = """
 .weather-pet {display:block;width:100%;height:100%;overflow:visible;}
-.pet-float {animation:pet-bob 6s ease-in-out infinite;transform-origin:60px 65px;}
-.pet-eyes {animation:pet-blink 9s infinite;transform-origin:60px 61px;}
-.pet-rays {animation:none;}
+.pet-float {animation:pet-bob 4s ease-in-out infinite;transform-origin:60px 65px;}
+.pet-eyes {animation:pet-blink 7s infinite;transform-origin:60px 61px;}
+.pet-rays {animation:pet-sunturn 24s linear infinite;transform-origin:85px 28px;}
 @keyframes pet-bob {0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes pet-blink {0%,44%,48%,100%{transform:scaleY(1)}46%{transform:scaleY(.12)}}
 @keyframes pet-sunturn {to{transform:rotate(360deg)}}
@@ -49,7 +49,8 @@ def pet_art(mode='cloud', *, unread=False, small=False):
     svg=pet_svg(mode,unread=unread,small=small).replace('<defs>',f'<style>{PET_CSS}</style><defs>')
     svg=svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ',1)
     encoded=b64encode(svg.encode('utf-8')).decode('ascii')
-    return f'<img class="weather-pet" data-mode="{mode}" src="data:image/svg+xml;base64,{encoded}" alt="" aria-hidden="true"/>'
+    size = 40 if small else 56
+    return f'<img class="weather-pet" data-mode="{mode}" width="{size}" height="{size}" src="data:image/svg+xml;base64,{encoded}" alt="" aria-hidden="true"/>'
 
 
 def themed_pet_art(*, unread=False, small=False):
