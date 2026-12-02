@@ -7,7 +7,7 @@
 \section{Kết quả đạt được}
 Seminar chuyên đề đã xây dựng hoàn chỉnh nền tảng \textbf{Weather Hub} đáp ứng trọn vẹn bài toán thu thập, kiểm định, lưu trữ, phân tích dữ liệu khí tượng theo giờ và hỏi đáp thông qua trợ lý AI có căn cứ:
 
-\textbf{Thu thập dữ liệu tối ưu:} Weather Hub thu thập đồng bộ 6 biến khí tượng hiển thị theo giờ từ Open-Meteo (Historical Forecast và Live Forecast API — GFS Global), hỗ trợ tương thích ngược dữ liệu ERA5/ERA5-Land đã lưu. Cơ chế \textit{Shared Cache} dùng chung kết hợp \textit{Gap-Filling} theo ngày \text{UTC} và \textit{Singleflight} hai tầng giúp giảm thiểu lượt gọi API trùng lặp giữa các tài khoản.
+\textbf{Thu thập dữ liệu tối ưu:} Weather Hub thu thập đồng bộ 6 biến khí tượng hiển thị theo giờ từ Open-Meteo (Historical Forecast và Live Forecast API — GFS Global). Cơ chế \textit{Shared Cache} dùng chung kết hợp \textit{Gap-Filling} theo ngày \text{UTC} và \textit{Singleflight} hai tầng giúp giảm thiểu lượt gọi API trùng lặp giữa các tài khoản.
 
 \textbf{Quản lý, trực quan hóa và tự động hóa:} Kho lưu trữ riêng từng tài khoản bảo toàn tọa độ lưới, độ phủ theo giờ, cảnh báo chất lượng và lịch sử tác vụ; hỗ trợ hợp nhất bộ dữ liệu theo địa điểm (\code{collected_intervals}), hủy tác vụ mà vẫn bảo toàn dữ liệu đã công bố, vẽ 6 chế độ biểu đồ Plotly, so sánh 2 bộ dữ liệu, xuất CSV/Excel và lập lịch \textit{Live Refresh} căn mốc giờ chẵn kèm \textit{Adaptive Backoff}.
 

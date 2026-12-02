@@ -2,41 +2,55 @@
 % tables/chapter03/tab_db_schema.tex
 % ==============================================================================
 {\small\renewcommand{\arraystretch}{1.22}
-\begin{longtable}{@{}L{2.8cm} L{3.6cm} L{3.2cm} L{4.6cm}@{}}
+\begin{longtable}{|L{2.6cm}|L{3.4cm}|L{3.0cm}|L{4.6cm}|}
 \caption{Đặc tả cấu trúc các bảng cơ sở dữ liệu cốt lõi trong ba lớp SQLite.}
 \label{tab:db_schema} \\
-\toprule
+\hline
 \textbf{Tệp CSDL} & \textbf{Tên bảng} & \textbf{Khóa chính (PK)} & \textbf{Cột trọng tâm \& Ràng buộc} \\
-\midrule
+\hline
 \endfirsthead
-\toprule
+\hline
 \textbf{Tệp CSDL} & \textbf{Tên bảng} & \textbf{Khóa chính (PK)} & \textbf{Cột trọng tâm \& Ràng buộc} \\
-\midrule
+\hline
 \endhead
-\bottomrule
 \endfoot
+\endlastfoot
 
 \code{auth.sqlite3} & \code{users} & \code{id} & \code{username} (UNIQUE NOCASE), \code{password_hash}, \code{is_admin}, \code{is_active}, \code{last_active_at} \\
+\hline
 \code{auth.sqlite3} & \code{auth_sessions} & \code{token_hash} & \code{user_id} (FK CASCADE), \code{expires_at}, \code{revoked_at} \\
+\hline
 \code{auth.sqlite3} & \code{admin_handoffs} & \code{ticket_hash} & \code{user_id} (FK CASCADE), \code{expires_at}, \code{consumed_at} \\
+\hline
 \code{auth.sqlite3} & \code{admin_audit_logs} & \code{id} & \code{actor_username}, \code{action}, \code{target_type}, \code{target_id}, \code{created_at} \\
+\hline
 \code{auth.sqlite3} & \code{system_settings} & \code{key} & \code{value} (JSON: \code{era_policy}, \code{system_announcement}), \code{updated_at} \\
+\hline
 \code{auth.sqlite3} & \code{era_knowledge_cards} & \code{id} & \code{title}, \code{keywords}, \code{summary}, \code{is_active}, \code{is_builtin} \\
+\hline
 \code{auth.sqlite3} & \code{system_notifications} & \code{id} & \code{title}, \code{level}, \code{category}, \code{pinned}, \code{is_active} \\
+\hline
 \code{auth.sqlite3} & \code{notification_reads} & \code{(user_id, notification_id)} & \code{read_at} (FK CASCADE tới \code{users} và \code{system_notifications}) \\
+\hline
 \code{auth.sqlite3} & \code{era_usage_logs} & \code{id} & \code{user_id}, \code{latency_ms}, \code{ok}, \code{error}, \code{created_at} \\
+\hline
 \code{auth.sqlite3} & \code{collection_live_schedules} & \code{(user_id, collection_id)} & \code{enabled}, \code{requested_interval_hours} (CHECK 1, 3, 6, 24), \code{last_refreshed_at}, \code{disabled_reason} \\
-\midrule
+\hline
 \code{shared_open_meteo.sqlite3} & \code{shared_location_grids} & \code{(dataset, req_lat, req_lon)} & \code{grid_lat}, \code{grid_lon}, \code{updated_at} \\
+\hline
 \code{shared_open_meteo.sqlite3} & \code{shared_hourly_observations} & \code{(dataset, grid_lat, grid_lon, time_utc, variable)} & \code{unit}, \code{value}, \code{fetched_at}, \code{is_historical} \\
-\midrule
+\hline
 \code{climate.sqlite3} & \code{collections} & \code{id} & \code{job_id} (UNIQUE), \code{metadata} (JSON), \code{status}, \code{summary} (JSON), \code{worker_pid} \\
+\hline
 \code{climate.sqlite3} & \code{collection_observations} & \code{(collection_id, dataset, variable, grid_lat, grid_lon, time_utc)} & \code{unit}, \code{value} \\
+\hline
 \code{climate.sqlite3} & \code{collection_variables}, \code{collection_grids}, \code{collection_artifacts}, \code{collection_quality_issues} & \code{(collection_id, ...)} & Lưu danh sách biến, tọa độ lưới thực, SHA-256 tệp nguồn và nhật ký cảnh báo chất lượng \\
-\code{climate.sqlite3} & \code{climate_points}, \code{climate_locations}, \code{climate_areas} & \code{(dataset, variable, ...)} & Các bảng cache điểm/vùng kế thừa dùng cho tuyến \code{/stored/climate} \\
-\midrule
+\hline
+\code{climate.sqlite3} & \code{climate_points}, \code{climate_locations}, \code{climate_areas} & \code{(dataset, variable, ...)} & Các bảng cache điểm/vùng dùng cho tuyến \code{/stored/climate} \\
+\hline
 \code{jobs.sqlite3} & \code{download_jobs} & \code{job_id} & \code{request_key}, \code{collection_id}, \code{merged}, \code{status}, \code{progress}, \code{quality_json} \\
+\hline
 \code{jobs.sqlite3} & \code{download_quality_issues} & \code{id} & \code{job_id}, \code{payload} (JSON cảnh báo chất lượng từng tác vụ) \\
-\code{jobs.sqlite3} & \code{synchronization_states} & \code{sync_id} & \code{variable}, \code{last_synced_date}, \code{status} (đồng bộ ERA5 kế thừa) \\
+\hline
 \end{longtable}
 }

@@ -17,10 +17,6 @@ Hệ thống tổ chức lưu trữ trên SQLite thành ba lớp vật lý tách
 
 \input{tables/chapter03/tab_sqlite_layers.tex}
 
-\begin{notebox}[Ghi nhận đối chiếu từ mã nguồn]
-Kiểm tra trực tiếp mã nguồn tầng lưu trữ cho thấy \code{PRAGMA journal_mode=WAL} được kích hoạt tường minh cho \code{climate.sqlite3} (\code{ClimateRepository.__init__}) và \code{shared_open_meteo.sqlite3} (\code{SharedOpenMeteoCache.__init__}). Trong khi đó, \code{auth.sqlite3} (\code{AuthRepository}) bật \code{PRAGMA foreign_keys = ON} và \code{jobs.sqlite3} (\code{JobRepository}) sử dụng chế độ nhật ký mặc định của SQLite.
-\end{notebox}
-
 \subsection{Sơ đồ thực thể -- kết hợp (ERD) ba vùng dữ liệu}
 \figref{fig:database_erd} trình bày sơ đồ ERD của ba vùng lưu trữ SQLite. Các đường nét liền biểu diễn quan hệ khóa ngoại hoặc quan hệ phụ thuộc trong cùng một tệp CSDL, còn các đường nét đứt thể hiện liên kết nghiệp vụ xuyên tệp thông qua \code{user_id} và \code{collection_id}. \tabref{tab:db_schema} đặc tả chi tiết khóa chính và các cột trọng tâm của từng bảng.
 
@@ -59,9 +55,9 @@ Toàn bộ quá trình nhập dữ liệu được giám sát bởi \code{Qualit
 
 \textbf{Phát hiện giờ khuyết và giá trị phi hữu hạn:} Mọi điểm \code{None} hoặc \code{NaN}/\code{Inf} đều được gắn cờ \code{missing_hour} hoặc \code{nonfinite_value} thay vì nội suy ngầm hoặc điền số $0$.
 
-\textbf{Cảnh báo giá trị nghi vấn (\code{suspicious_value}):} Đối với tệp ERA5-Land CSV (\code{era5_land_timeseries_provider.py}), nếu nhiệt độ hoặc điểm sương nhỏ hơn ngưỡng \code{TEMPERATURE_UNIT_SUSPECT_BELOW_K = 100} (dấu hiệu nhầm đơn vị $^\circ\text{C}$ thành $\text{K}$), giá trị vẫn được nhập nhưng gắn cảnh báo \code{suspicious_value}. Với lượng mưa hoặc bức xạ tích lũy âm nhỏ do nhiễu số học trong khoảng $[-0.001, 0)$, hệ thống làm tròn về $0.0$; nếu nhỏ hơn $-0.001$ thì gắn cảnh báo \code{suspicious_value}.
+\textbf{Cảnh báo giá trị nghi vấn (\code{suspicious_value}):} Nếu nhiệt độ hoặc điểm sương nhỏ hơn ngưỡng \code{TEMPERATURE_UNIT_SUSPECT_BELOW_K = 100} (dấu hiệu nhầm đơn vị $^\circ\text{C}$ thành $\text{K}$), giá trị vẫn được nhập nhưng gắn cảnh báo \code{suspicious_value}. With lượng mưa hoặc bức xạ tích lũy âm nhỏ do nhiễu số học trong khoảng $[-0.001, 0)$, hệ thống làm tròn về $0.0$; nếu nhỏ hơn $-0.001$ thì gắn cảnh báo \code{suspicious_value}.
 
-\textbf{Hủy tác vụ hợp tác (\code{JobCancelled}):} Khi người dùng nhấn hủy tác vụ, cờ hủy được đánh dấu trong \code{jobs.sqlite3} và kiểm tra định kỳ qua \code{check_cancelled()} / \code{cancellable_wait(0.25s)} kể cả trong lúc chờ mạng CDS hoặc giữa các chunk tải. Giao dịch hợp nhất cuối cùng kiểm tra lại trạng thái hủy trước khi xác nhận, đảm bảo dữ liệu đã công bố trước đó không bị ghi đè hay xóa nhầm.
+\textbf{Hủy tác vụ hợp tác (\code{JobCancelled}):} Khi người dùng nhấn hủy tác vụ, cờ hủy được đánh dấu trong \code{jobs.sqlite3} và kiểm tra định kỳ qua \code{check_cancelled()} / \code{cancellable_wait(0.25s)} kể cả trong lúc chờ phản hồi mạng hoặc giữa các đợt tải. Giao dịch hợp nhất cuối cùng kiểm tra lại trạng thái hủy trước khi xác nhận, đảm bảo dữ liệu đã công bố trước đó không bị ghi đè hay xóa nhầm.
 
 \section{Thiết kế hệ thống cập nhật tự động và giãn chu kỳ}
 Hệ thống cập nhật tự động (\code{LiveRefreshService}, \code{backend/app/services/live_refresh_service.py}) cho phép giữ các bộ dữ liệu Open-Meteo luôn mới theo giờ mà vẫn kiểm soát chặt chẽ tải gọi API nguồn (\figref{fig:live_backoff_workflow}).
@@ -98,7 +94,7 @@ Trợ lý AI \textbf{ERA} (\code{backend/app/ai/}) được thiết kế theo m�
 
 \textit{Xác nhận thủ công và lưu lịch sử qua F5:} Công cụ \code{prepare_collection} chỉ tạo bản nháp có thể chỉnh sửa trên giao diện (\code{frontend/era_collection.py}), yêu cầu người dùng bấm \textit{Kiểm tra kho} và \textit{Xác nhận thu thập} chứ không tự động gửi tác vụ nền. Lịch sử hội thoại được lưu trên trình duyệt qua \code{localStorage} (\code{frontend/chat_history.py}, giới hạn \code{MAX_HISTORY_BYTES = 150_000} byte), bảo toàn trạng thái qua thao tác tải lại trang (F5). Tên mô hình LLM nội bộ được ẩn khỏi giao diện người dùng cuối.
 
-\textbf{Quản trị AI trên Admin Portal (\code{system.py} \& \code{probe.py}):} Quản trị viên có thể chuyển đổi nhà cung cấp (\textit{ModelAPI.vn, Gemini, OpenAI, Groq, OpenRouter, Mistral, Custom HTTPS}), phân biệt rõ giữa \textit{Kiểm tra kết nối} (\code{GET /models} trong 5 giây) và \textit{Kiểm thử gọi công cụ thực tế} (\code{probe.py:run_probe()} thực hiện 2 lượt gọi kiểm tra nonce và mã xác minh), đồng thời tùy biến chỉ thị hệ thống (\textit{ERA Training}) và quản lý 12 thẻ tri thức mặc định cùng các thẻ tự tạo (\textit{Knowledge Studio}).
+\textbf{Quản trị AI trên Admin Portal (\code{system.py} \& \code{probe.py}):} Quản trị viên có thể chuyển đổi nhà cung cấp mô hình AI (các dịch vụ chuẩn hóa qua HTTPS API), phân biệt rõ giữa \textit{Kiểm tra kết nối} (\code{GET /models} trong 5 giây) và \textit{Kiểm thử gọi công cụ thực tế} (\code{probe.py:run_probe()} thực hiện 2 lượt gọi kiểm tra nonce và mã xác minh), đồng thời tùy biến chỉ thị hệ thống (\textit{ERA Training}) và quản lý 12 thẻ tri thức mặc định cùng các thẻ tự tạo (\textit{Knowledge Studio}).
 
 \section{Thiết kế bảo mật và phân quyền}
 Hệ thống triển khai cơ chế phòng vệ theo nhiều lớp từ xác thực người dùng đến an toàn truy vấn AI:

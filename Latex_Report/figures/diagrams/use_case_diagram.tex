@@ -43,35 +43,38 @@
     \node[uc] (a5) at (7.6,-3.85) {Phát thông báo hệ thống\\\& Bảng tin cập nhật};
 
     % External Systems (Right)
-    \node[ext] (meteo) at (14.1,1.35) {\textbf{Dịch vụ ngoài}\\Open-Meteo API\\(Archive / Forecast)\\\& CDS ERA5 (kế thừa)};
-    \node[ext] (llm) at (14.1,-5.45) {\textbf{Dịch vụ ngoài}\\Nhà cung cấp LLM\\(ModelAPI, Gemini, OpenAI,\\Groq, OpenRouter, Mistral)};
+    \node[ext] (meteo) at (14.1,1.35) {\textbf{Dịch vụ ngoài}\\Open-Meteo API\\(Archive / Forecast)};
+    \node[ext] (llm) at (14.1,-5.45) {\textbf{Dịch vụ ngoài}\\Nhà cung cấp LLM\\(Dịch vụ mô hình AI\\chuẩn HTTPS API)};
 
-    % User links (clean fan + clean top channel to u6)
-    \draw[rel] (user.east) -- (u1.west);
-    \draw[rel] (user.east) -- (u2.west);
-    \draw[rel] (user.east) -- (u3.west);
-    \draw[rel] (user.east) -- (u4.west);
-    \draw[rel] (user.east) -- (u5.west);
+    % User links (orthogonal vertical bus at x=-3.95 + top channel to u6)
+    \draw[draw=SlateSecondary, line width=0.75pt] (user.east) -- (-3.95,2.55);
+    \draw[rel] (-3.95,2.55) |- (u1.west);
+    \draw[rel] (-3.95,2.55) |- (u2.west);
+    \draw[rel] (-3.95,2.55) -- (u3.west);
+    \draw[rel] (-3.95,2.55) |- (u4.west);
+    \draw[rel] (-3.95,2.55) |- (u5.west);
     \draw[rel] (user.north) -- (-5.8,6.75) -- (7.6,6.75) -- (u6.north);
 
-    % Admin links
-    \draw[rel] (admin.east) -- (a1.west);
-    \draw[rel] (admin.east) -- (a2.west);
-    \draw[rel] (admin.east) -- (a3.west);
-    \draw[rel] (admin.east) -- (a4.west);
+    % Admin links (orthogonal vertical bus at x=-3.95 + middle channel to a5)
+    \draw[draw=SlateSecondary, line width=0.75pt] (admin.east) -- (-3.95,-5.05);
+    \draw[rel] (-3.95,-5.05) |- (a1.west);
+    \draw[rel] (-3.95,-5.05) |- (a2.west);
+    \draw[rel] (-3.95,-5.05) |- (a3.west);
+    \draw[rel] (-3.95,-5.05) |- (a4.west);
     \draw[rel] (admin.north) -- (-5.8,-1.95) -- (7.6,-1.95) -- (a5.north);
 
-    % Internal include links
-    \draw[inc] (u2.east) -- node[lbl, above, sloped] {$\ll$include$\gg$} (s2.west);
+    % Internal include links (strictly 90-degree orthogonal routing)
+    \draw[inc] (u2.east) -- (3.7,4.15) |- (s2.west);
+    \node[lbl] at (3.7,4.48) {$\ll$include$\gg$};
     \draw[inc] (u6.south) -- node[lbl, right=1pt] {$\ll$include$\gg$} (s2.north);
     \draw[inc] (u5.east) -- node[lbl, above=1pt] {$\ll$include$\gg$} (s1.west);
 
-    % External links (non-crossing outer routing)
-    \draw[rel] (s2.east) -- (11.3,3.25) -- (11.3,1.85) -- (meteo.west);
-    \draw[rel] (s1.east) -- (11.3,-0.65) -- (11.3,0.95) -- (meteo.west);
-    \draw[rel] (a3.east) -- (10.3,-5.85) -- (10.3,0.35) -- (meteo.south west);
-    \draw[rel] (u6.east) -- (11.7,5.75) -- (11.7,-4.85) -- (llm.north west);
-    \draw[rel] (a4.east) -- (11.7,-7.45) -- (11.7,-6.05) -- (llm.south west);
+    % External links (strictly 90-degree orthogonal routing)
+    \draw[rel] (s2.east) -- (11.3,3.25) |- ([yshift=10pt]meteo.west);
+    \draw[rel] (s1.east) -- (11.3,-0.65) |- (meteo.west);
+    \draw[rel] (a3.east) -- (10.3,-5.85) |- ([yshift=-10pt]meteo.west);
+    \draw[rel] (u6.east) -- (11.7,5.75) |- ([yshift=8pt]llm.west);
+    \draw[rel] (a4.east) -- (11.7,-7.45) |- ([yshift=-8pt]llm.west);
 \end{tikzpicture}%
 }
 \caption{Sơ đồ Use Case tổng quát của hệ thống Weather Hub.}

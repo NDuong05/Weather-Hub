@@ -1,0 +1,31 @@
+﻿% ==============================================================================
+% tables/tab_api_summary.tex - Tom tat cac nhom REST API chinh
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Tổng hợp các nhóm REST API của Weather Hub Backend (\code{backend/app/api/}).}
+\label{tab:api_summary}
+{\footnotesize\renewcommand{\arraystretch}{1.04}
+\begin{tabularx}{\textwidth}{|L{3.4cm}|Y|L{2.5cm}|}
+\hline
+\textbf{Nhóm / Tệp} & \textbf{Các endpoint tiêu biểu} & \textbf{Quyền truy cập} \\
+\hline
+System (\code{routes.py}) & \code{GET /health}, \code{GET /api/v1/system/announcement}, \code{GET /api/v1/system/notifications}, \code{POST /api/v1/system/notifications/read} & Công khai / User \\
+\hline
+Auth (\code{auth.py}) & \code{POST /api/v1/auth/{register,login,logout}}, \code{GET /api/v1/auth/me}, \code{POST /api/v1/auth/admin/handoff{,/redeem}} & Công khai / User / Admin \\
+\hline
+Admin (\code{auth.py}) & \code{/api/v1/auth/users*}, \code{/api/v1/auth/admin/overview}, \code{era-control*}, \code{era-knowledge*}, \code{announcement}, \code{notifications*}, \code{shared-cache*}, \code{health/ping}, \code{live-schedules*}, \code{jobs/*}, \code{collections/*}, \code{audit-logs}, \code{collection-history} & Admin (\code{is_admin=True}) \\
+\hline
+Downloads (\code{downloads.py}) & \code{POST /api/v1/downloads} (202), \code{GET /api/v1/jobs}, \code{GET /api/v1/jobs/{job_id}}, \code{GET /api/v1/jobs/{job_id}/quality}, \code{POST /api/v1/jobs/{job_id}/cancel} & User \\
+\hline
+Collections (\code{collections.py}) & \code{GET /api/v1/collections}, \code{GET/DELETE /api/v1/collections/{id}}, \code{GET/PUT /api/v1/collections/live}, \code{PUT /api/v1/collections/{id}/live}, \code{POST /api/v1/collections/{id}/refresh}, \code{GET /api/v1/collections/{id}/{quality, timeseries, aggregate, statistics, trend, heatmap, map, timeseries.csv}} & User (Live cần đăng nhập) \\
+\hline
+Stored Climate (\code{stored_climate.py}) & \code{GET /api/v1/stored/climate/{catalog, timeseries, timeseries.csv, aggregate, statistics, trend, heatmap, map}} & User (Chỉ đọc DB) \\
+\hline
+Legacy (\code{climate.py}, \code{synchronization.py}) & \code{/api/v1/climate/*}; \code{/api/v1/synchronization/{, config, run, status/...}} (\code{POST /run} trả 409 nếu đang dùng \code{open_meteo}) & User \\
+\hline
+ERA AI (\code{agent.py}) & \code{GET /api/v1/agent/status}, \code{POST /api/v1/agent/chat}, \code{POST /api/v1/agent/resolve-action} & User + ERA bật \\
+\hline
+\end{tabularx}
+}
+\end{table}

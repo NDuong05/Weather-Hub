@@ -94,11 +94,12 @@
 
     \draw[fk] (cobs.west) -- (col.east);
     \draw[fk] (cmeta.north) -- (col.south);
-    \draw[cfk] (jobs.north west) -- (col.south east);
+    \draw[cfk] (jobs.west) -- (6.32, -0.85) |- ([yshift=-10pt]col.east);
 
     % Cross-DB logical dashed links through the 2.8cm center & 1.5cm middle channels
-    \draw[cfk] (live.east) -- node[lbl, above=2.5pt] {collection\_id} (col.west);
-    \draw[cfk] (users.east) -- (0.0, 6.45) -- node[lbl, fill=white, pos=0.42] {user\_id (cô lập)} (0.0, 2.15) -- ([yshift=8pt]col.west);
+    \draw[cfk] (live.east) -- node[lbl, above=2.5pt, pos=0.30] {collection\_id} (col.west);
+    \draw[cfk] (users.east) -- (0.55, 6.45) |- ([yshift=8pt]col.west);
+    \node[lbl] at (0.55, 4.35) {user\_id (cô lập)};
     \draw[cfk] (sobs.south) -- node[lbl] {nạp qua Singleflight} (8.8, 3.3);
 \end{tikzpicture}%
 }

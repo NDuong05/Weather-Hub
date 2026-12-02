@@ -13,12 +13,12 @@ Dữ liệu khí tượng theo giờ biểu diễn trạng thái của khí quy�
 
 Việc phân biệt hai nhóm biến này quyết định trực tiếp đến phương pháp tổng hợp theo ngày/tháng/năm cũng như cách căn chỉnh mốc giờ khi đọc từ kho dữ liệu.
 
-\section{ERA5, Historical Forecast API và Forecast API}
-Trong hệ sinh thái dữ liệu khí tượng được Weather Hub hỗ trợ, cần phân biệt rõ hai nhóm nguồn dữ liệu:
+\section{Open-Meteo Historical Forecast API và Forecast API}
+Khác với phương thức tải qua hàng đợi của các kho dữ liệu khí hậu truyền thống như Climate Data Store (CDS)~\cite{nguyen_cds_api} vốn đòi hỏi thời gian chờ xử lý tệp lớn, Weather Hub tập trung khai thác trực tiếp \textbf{Open-Meteo} để truy xuất chuỗi thời gian theo giờ nhanh chóng qua HTTP JSON:
 
-\textbf{ERA5 và ERA5-Land (ECMWF):} Là bộ dữ liệu tái phân tích khí hậu toàn cầu thế hệ thứ 5 của ECMWF~\cite{hersbach2020era5, munoz2021era5land}, kết hợp mô hình dự báo với số liệu quan trắc lịch sử. Tuy nhiên, ERA5 có độ trễ phát hành khoảng 5 ngày (\code{era5_sync_availability_lag_days = 5} trong \code{backend/app/core/config.py}) và quy trình tải qua CDS API mất nhiều thời gian chờ hàng đợi. Trong phiên bản hiện hành, Weather Hub duy trì mô-đun đọc NetCDF/CSV để tương thích ngược với dữ liệu ERA5/ERA5-Land đã lưu.
+\textbf{Historical Forecast API (Open-Meteo)~\cite{openmeteo_hist}:} Cung cấp dữ liệu mô hình lưu trữ liên tục theo giờ từ mốc \code{2021-03-23} (\code{GFS_FIRST_DATE}) trở về sau.
 
-\textbf{Open-Meteo Historical Forecast API và Forecast API (GFS Global):} Là nguồn dữ liệu mặc định của Weather Hub (\code{climate_provider = open_meteo}). Trong đó, \textit{Historical Forecast API} (\code{historical-forecast-api.open-meteo.com/v1/forecast}) lưu trữ các lượt chạy mô hình dự báo quá khứ theo giờ (GFS Global từ ngày \code{2021-03-23} trở về sau, được định nghĩa tại \code{GFS_FIRST_DATE} trong \code{backend/app/domain/recent_weather.py})~\cite{openmeteo_hist}; còn \textit{Forecast API} (\code{api.open-meteo.com/v1/forecast}) phục vụ giai đoạn cận hiện tại và thời gian thực~\cite{openmeteo_live}.
+\textbf{Forecast API (Open-Meteo)~\cite{openmeteo_live}:} Cung cấp dữ liệu dự báo thời gian thực và cận hiện tại theo giờ, kết hợp mượt mà với chuỗi lịch sử trong cùng kho lưu trữ.
 Khi người dùng chọn khoảng thời gian \textit{Hôm nay}, hệ thống xác định khoảng thu thập từ \code{00:00} đến mốc giờ hoàn tất gần nhất hiện tại theo giờ Việt Nam (\text{UTC+7}) thông qua hàm \code{latest_weather_hour()} trong \code{recent_weather.py}, đảm bảo chỉ truy vấn những giờ đã có quan sát/dự báo phát hành mà không tạo ra các giờ tương lai giả tạo.
 
 \section{Hệ tọa độ lưới, chuẩn thời gian UTC và UTC+7}
@@ -32,7 +32,7 @@ Sáu biến hiển thị trên giao diện người dùng được chuẩn hóa 
 \input{tables/chapter02/tab_weather_variables.tex}
 
 \subsection{Chuyển đổi nhiệt độ và điểm sương}
-API Open-Meteo trả về nhiệt độ và điểm sương ở đơn vị độ Celsius ($^\circ\text{C}$). Để lưu trữ đồng nhất với kho dữ liệu ERA5 kế thừa (vốn dùng đơn vị Kelvin), \code{OpenMeteoProvider._parse_payload()} quy đổi sang Kelvin khi nạp vào CSDL, và \code{ClimateService.get_timeseries()} / \code{StoredClimateService.timeseries()} thực hiện quy đổi ngược sang $^\circ\text{C}$ khi xuất kết quả:
+API Open-Meteo trả về nhiệt độ và điểm sương ở đơn vị độ Celsius ($^\circ\text{C}$). Để lưu trữ đồng nhất theo chuẩn vật lý (đơn vị Kelvin), \code{OpenMeteoProvider._parse_payload()} quy đổi sang Kelvin khi nạp vào CSDL, và \code{ClimateService.get_timeseries()} / \code{StoredClimateService.timeseries()} thực hiện quy đổi ngược sang $^\circ\text{C}$ khi xuất kết quả:
 \begin{equation}
     T_{^\circ\text{C}} = T_K - 273.15
     \label{eq:kelvin_to_celsius}
@@ -45,7 +45,6 @@ Trên \code{OpenMeteoProvider}, biến \code{shortwave_radiation} có đơn vị
     E_{\text{MJ/m}^2} = I_{\text{W/m}^2} \times \frac{3600}{10^6} = I_{\text{W/m}^2} \times 0.0036
     \label{eq:solar_w_to_mj}
 \end{equation}
-Đối với dữ liệu ERA5 kế thừa (\code{ssrd} tính bằng $\text{J/m}^2$), hệ thống nhân với $10^{-6}$ để quy đổi về cùng đơn vị $\text{MJ/m}^2$.
 
 \subsection{Phân tách thành phần gió và tính tốc độ, hướng gió}
 Khi thu thập từ Open-Meteo, tốc độ gió $V$ ($\text{m/s}$) và hướng gió khí tượng $\theta$ (độ, quy ước hướng gió thổi \textit{từ} đó tới) được hàm \code{_add_wind_components()} phân tách thành hai thành phần véc-tơ $u$ (hướng Đông) và $v$ (hướng Bắc) để lưu trữ đồng bộ:
@@ -86,7 +85,7 @@ Nếu $R < 10^{-12}$ (các hướng gió triệt tiêu hoàn toàn), trung bình
     \label{eq:coverage}
 \end{equation}
 
-\textbf{Tổng hợp theo chu kỳ (\code{services/aggregation.py}):} Dữ liệu giờ được gom nhóm theo ranh giới ngày/tháng/năm tính theo giờ Việt Nam (\text{UTC+7}). Các biến tích lũy (\code{total_precipitation}, \code{surface_solar_radiation_downwards}) sử dụng phép cộng (\code{sum}) kèm cơ chế dịch cửa sổ đọc $+1$ giờ và dịch nhãn thời gian $-1$ giờ (\code{time_basis = hour_start}) đối với nguồn ERA5 tích lũy cuối giờ; các biến nhiệt độ, điểm sương, tốc độ gió dùng trung bình (\code{mean}); hướng gió dùng \code{circular_mean}. Mỗi chu kỳ ghi nhận thêm \code{partial_period} và \code{complete} để cảnh báo chu kỳ chưa đủ 24 giờ hoặc thiếu ngày.
+\textbf{Tổng hợp theo chu kỳ (\code{services/aggregation.py}):} Dữ liệu giờ được gom nhóm theo ranh giới ngày/tháng/năm tính theo giờ Việt Nam (\text{UTC+7}). Các biến tích lũy (\code{total_precipitation}, \code{surface_solar_radiation_downwards}) sử dụng phép cộng (\code{sum}); các biến nhiệt độ, điểm sương, tốc độ gió dùng trung bình (\code{mean}); hướng gió dùng \code{circular_mean}. Mỗi chu kỳ ghi nhận thêm \code{partial_period} và \code{complete} để cảnh báo chu kỳ chưa đủ 24 giờ hoặc thiếu ngày.
 
 \textbf{Thống kê mô tả và so sánh chuỗi:} Với các biến vô hướng, \code{ClimateAnalysisService.statistics()} tính trung bình, cực tiểu, cực đại và độ lệch chuẩn tổng thể $\sigma = \sqrt{\frac{1}{N}\sum_{i=1}^{N}(y_i - \bar{y})^2}$. Chức năng \textit{So sánh 2 bộ dữ liệu} (\code{frontend/components/comparison_view.py}) hỗ trợ đối chiếu hai chuỗi theo cùng mốc thời gian thực (\text{UTC+7}) hoặc theo bước thời gian trôi qua (\code{elapsed}) kể từ điểm đầu mỗi chuỗi.
 

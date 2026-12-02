@@ -1,0 +1,27 @@
+% ==============================================================================
+% tables/tab_user_variables.tex - Sau chi so thoi tiet cho Nguoi dung cuoi
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Sáu chỉ số thời tiết theo giờ hiển thị trên giao diện người dùng.}
+\label{tab:user_variables}
+{\small
+\begin{tabularx}{\textwidth}{|L{3.2cm}|C{1.6cm}|Y|}
+\hline
+\textbf{Chỉ số trên màn hình} & \textbf{Đơn vị} & \textbf{Ý nghĩa và cách đọc nhanh} \\
+\hline
+Nhiệt độ & \textdegree C & Nhiệt độ không khí ở độ cao 2\,m tại đầu mỗi giờ. \\
+\hline
+Điểm sương & \textdegree C & Nhiệt độ bão hòa hơi ẩm; càng gần nhiệt độ không khí thì trời càng nồm ẩm hoặc dễ mưa/sương mù. \\
+\hline
+Lượng mưa & mm & Tổng lượng mưa trong khung giờ (0\,mm là không mưa). Tự động cộng tổng khi xem theo Ngày/Tháng. \\
+\hline
+Tốc độ gió & m/s & Cường độ gió ở độ cao 10\,m (nhân 3{,}6 để đổi sang km/h; ví dụ 5\,m/s = 18\,km/h). \\
+\hline
+Hướng gió & \textdegree & Hướng gió thổi tới (0\textdegree/360\textdegree: Bắc, 90\textdegree: Đông, 180\textdegree: Nam, 270\textdegree: Tây). Có thể trống khi lặng gió (0\,m/s). \\
+\hline
+Bức xạ mặt trời & MJ/m\textsuperscript{2} & Năng lượng bức xạ chiếu xuống bề mặt trong giờ (ban đêm bằng 0). Tự cộng tổng khi xem theo Ngày/Tháng. \\
+\hline
+\end{tabularx}
+}
+\end{table}
