@@ -303,12 +303,6 @@ def render_workspace(*, guest=False):
                                       height=44, border=False):
                         st.header(section, anchor=False)
                 render_section(section, guest=guest)
-        if switching:
-            st.html(f"""<script>
-                if (document.documentElement.dataset.weahubDestination === "{route_key}") {{
-                    delete document.documentElement.dataset.weahubDestination;
-                }}
-            </script>""", unsafe_allow_javascript=True)
         st.session_state['rendered_workflow_section'] = section
 
 
@@ -421,6 +415,8 @@ def location_search(prefix):
         }
     </script>""", unsafe_allow_javascript=True)
     if submitted:
+        st.session_state[prefix+"_places"] = []
+        st.session_state.pop(prefix+"_place", None)
         if len(query.strip()) < 2:
             msg = "Nhập ít nhất 2 ký tự để tìm địa điểm."
             notify_warning(msg, icon="ℹ️")
@@ -532,6 +528,8 @@ def render_open_meteo_collection_form():
             submitted = st.button("Bắt đầu thu thập", key="collect_now", type="primary",
                                   icon=":material/cloud_download:",
                                   disabled=mode == "Tìm theo tên" and selected_place is None)
+        if mode == "Tìm theo tên" and selected_place is None:
+            st.caption('Tìm và chọn một địa điểm để bắt đầu thu thập.')
     return start, end, point, selected_place, submitted
 
 

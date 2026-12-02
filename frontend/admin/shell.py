@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Callable, Literal
+from uuid import uuid4
 
 import streamlit as st
 
@@ -30,8 +31,8 @@ _BRIDGE = st.components.v2.component(
     html="<span aria-hidden='true'></span>",
     js="""
 export default function({data, parentElement, setStateValue}) {
-  if (data.mode === 'read' && !parentElement.adminSessionRead) {
-    parentElement.adminSessionRead = true;
+  if (data.mode === 'read' && parentElement.adminSessionRead !== data.request) {
+    parentElement.adminSessionRead = data.request;
     let session = null;
     try { session = JSON.parse(sessionStorage.getItem(data.key)); } catch (_) {}
     setStateValue('restored', {session});
@@ -203,7 +204,7 @@ def render_page_header(
     action_render: Callable[[], None] | None = None,
 ) -> None:
     with st.container(key="admin_page_header"):
-        intro, toolbar = st.columns([2.1, 2.9], vertical_alignment="center")
+        intro, toolbar = st.columns([3, 2], vertical_alignment="center")
         intro.header(title, anchor=False)
         intro.caption(subtitle)
         with toolbar.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
@@ -306,6 +307,7 @@ def main() -> None:
             --admin-primary-ink:#fff;
             --admin-surface:#fff;
             --admin-border:#d5e2df;
+            --admin-ink:#18332f;
             --admin-muted:#50645f;
             --admin-header:#edf5f3;
             --admin-hover:#f2f8f6;
@@ -334,6 +336,7 @@ def main() -> None:
             --admin-primary-ink:#0b1220;
             --admin-surface:#202124;
             --admin-border:#3c414a;
+            --admin-ink:#f3f3f3;
             --admin-muted:#b6bfce;
             --admin-header:#232d3d;
             --admin-hover:#242b38;
@@ -425,13 +428,12 @@ def main() -> None:
             outline-offset:2px;
         }
         .st-key-admin_page_header {
-            padding:.35rem 0 .9rem .95rem;
-            border-left:4px solid var(--admin-accent);
+            padding:0 0 .8rem;
             border-bottom:1px solid var(--admin-border);
-            border-radius:2px 0 0 2px;
-            background:linear-gradient(90deg, var(--admin-accent-soft) 0%, transparent 55%);
         }
-        .st-key-admin_page_header [data-testid="stCaptionContainer"] p {color:var(--admin-muted)}
+        .st-key-admin_page_header [data-testid="stCaptionContainer"] p {color:var(--admin-muted);opacity:1}
+        .st-key-admin_workspace [data-testid="stCaptionContainer"] p {color:var(--admin-muted);opacity:1}
+        .st-key-admin_workspace :is(h1, h2, h3) {color:var(--admin-ink)}
         .st-key-admin_workspace :is(.st-key-admin_health, [class*="st-key-admin_panel_"], .st-key-admin_live_inspector) {
             background:var(--admin-surface);
             border-color:var(--admin-border);
@@ -528,6 +530,7 @@ def main() -> None:
     with st.container(key="era5_admin_auth_bridge"):
         bridge = _BRIDGE(key="admin_browser_auth_bridge", data={
             "key": bridge_key,
+            "request": st.session_state.setdefault("admin_restore_request", uuid4().hex),
             "mode": "write" if valid_local else "clear" if st.session_state.get("admin_restore_ready") else "read",
             "session": {"access_token": token, "expires_at": expires_at} if valid_local else None,
         }, height=0, on_restored_change=lambda: None)
@@ -559,7 +562,6 @@ def main() -> None:
         elif st.session_state.get("admin_restore_ready") is False or st.context.headers.get("Sec-WebSocket-Key"):
             # A browser acknowledges the read even when it has no saved session.
             # AppTest and the HTTP agent can render the form without executing JavaScript.
-            stage.caption("Đang khôi phục phiên quản trị…")
             return
     if ticket and not already_redeemed:
         try:

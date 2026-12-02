@@ -95,6 +95,9 @@ def invalidate_job_list(*, keep_history=False):
 def collection_title(metadata):
     place = metadata['place_name']
     if metadata['source'] != 'open_meteo':
+        if place == 'Tọa độ nhập tay' and metadata.get('location'):
+            point = metadata['location']
+            place = f"{point['latitude']:.4f}, {point['longitude']:.4f}"
         return f"{variable_label(metadata['primary_variable'])} · {place}"
     number = r'[-]{0,1}\d+([.]\d+){0,1}'
     parts = re.sub(rf'\s+\({number},\s*{number}\)$', '', place).split(', ')
@@ -121,9 +124,9 @@ def label(entry):
 def decode_saved_view(raw):
     """URL state is untrusted; validate before issuing API reads or setting widgets."""
     saved = json.loads(raw)
-    if not isinstance(saved, list) or len(saved) != 4:
+    if not isinstance(saved, list) or len(saved) not in (4, 5):
         raise ValueError('Invalid saved view')
-    cid, kind, params, operation = saved
+    cid, kind, params, operation = saved[:4]
     if not isinstance(cid,str) or not cid or not isinstance(params,dict):
         raise ValueError('Invalid saved collection')
     operations = {'Chuỗi thời gian': {'timeseries','aggregate'}, 'Bản đồ nhiệt': {'heatmap'},
@@ -151,7 +154,40 @@ def decode_saved_view(raw):
                 or baseline_start > baseline_end
                 or not (baseline_end < start or baseline_start > end)):
             raise ValueError('Giai đoạn nền phải tách biệt với khoảng xem.')
+    saved_variables(saved)
     return cid,kind,params,operation
+
+
+def saved_variables(saved):
+    variables = saved[4] if len(saved) == 5 else [saved[2]['variable']]
+    if (not isinstance(variables, list) or not variables or len(variables) > 100
+            or any(not isinstance(value, str) or not value for value in variables)
+            or variables[0] != saved[2]['variable']):
+        raise ValueError('Invalid saved variables')
+    return list(dict.fromkeys(variables))
+
+
+def read_selected_payloads(api, collection_id, kind, params, operation, entry, variables, *, charts):
+    payload = (read_derived_chart(api, collection_id, kind, params, entry)
+               if kind in DERIVED_OPERATIONS
+               else cached_read(api, 'query_collection', collection_id, operation, params))
+    if operation == 'statistics' and params['variable'] != 'wind_direction':
+        payload['trend_result'] = cached_read(api, 'query_collection', collection_id, 'trend', params)
+    if kind not in DERIVED_OPERATIONS and len(variables) > 1:
+        payloads, errors = [dict(payload)], []
+        for variable in variables[1:]:
+            other_params = dict(params, variable=variable)
+            try:
+                other = cached_read(api, 'query_collection', collection_id, operation, other_params)
+                if operation == 'statistics' and variable != 'wind_direction':
+                    other['trend_result'] = cached_read(api, 'query_collection', collection_id, 'trend', other_params)
+                payloads.append(other)
+            except DashboardApiError as exc:
+                errors.append((variable, str(exc)))
+        name = 'chart' if charts else 'multi'
+        payload[name+'_payloads'] = payloads
+        payload[name+'_payload_errors'] = errors
+    return payload
 
 
 def open_chart(collection_id, variable=None, grid=None, interval=None, variables=None):
@@ -204,7 +240,7 @@ def open_chart_from_data(collection_id, payloads, grid_index):
     params = dict(variable=payload['variable'], **payload['grid_location'],
                   frequency='hourly', aggregation='auto', start=interval[0], end=interval[1])
     st.session_state['chart_result'] = (collection_id, kind, payload)
-    st.query_params['chart_applied'] = json.dumps([collection_id, kind, params, 'timeseries'], ensure_ascii=False)
+    st.query_params['chart_applied'] = json.dumps([collection_id, kind, params, 'timeseries', variables], ensure_ascii=False)
     st.session_state.pop('chart_restore_filters', None)
     st.session_state.pop('chart_defer_query', None)
     st.session_state['chart_action_open'] = collection_id
@@ -662,11 +698,14 @@ def render_saved(client, charts=False):
                 raise ValueError('Invalid saved view')
             st.session_state[prefix+'_collection'] = cid
             entry = cached_read(api, 'get_collection', cid)
-            payload = (read_derived_chart(api, cid, saved_kind, saved_params, entry)
-                       if saved_kind in DERIVED_OPERATIONS
-                       else cached_read(api, 'query_collection', cid, operation, saved_params))
-            if operation == 'statistics' and saved_params.get('variable') != 'wind_direction':
-                payload['trend_result'] = cached_read(api, 'query_collection', cid, 'trend', saved_params)
+            variables = saved_variables(json.loads(saved_view))
+            available_variables = public_variables(
+                [entry['metadata']['primary_variable']] + [item['variable'] for item in entry['variables']])
+            if not set(variables) <= set(available_variables):
+                raise ValueError('Saved variables do not belong to this collection')
+            payload = read_selected_payloads(api, cid, saved_kind, saved_params, operation,
+                                             entry, variables, charts=charts)
+            st.session_state[prefix+'_variables_'+cid] = variables
             st.session_state[prefix+'_result'] = (cid, saved_kind, payload)
             st.session_state['selected_collection_id'] = cid
             st.session_state[prefix+'_collection'] = cid
@@ -760,6 +799,7 @@ def render_saved(client, charts=False):
                     cid, saved_kind, params, _ = decode_saved_view(raw)
                     if cid == selected:
                         st.session_state[prefix+'_variable_'+selected] = params['variable']
+                        st.session_state[prefix+'_variables_'+selected] = saved_variables(json.loads(raw))
                         grid = dict(latitude=params['latitude'], longitude=params['longitude'])
                         st.session_state[prefix+'_grid_'+selected] = entry['grids'].index(grid)
                         for edge in ['start','end']:
@@ -859,12 +899,17 @@ def render_saved(client, charts=False):
                             or first>last or (first==last and from_hour>to_hour)
                             or bool(from_hour and (from_hour.minute or from_hour.second))
                             or bool(to_hour and (to_hour.minute or to_hour.second)))
+            if not invalid_window:
+                a=max(lo,datetime.combine(first,from_hour,local))
+                b=min(hi,datetime.combine(last,to_hour,local))
             if invalid_window and querying:
                 msg = 'Khoảng thời gian không hợp lệ: Chọn ngày/giờ bắt đầu trước hoặc bằng ngày/giờ kết thúc và phải là giờ tròn (00 phút)!'
                 notify_error(msg)
+            elif querying and a > b:
+                st.warning(f'Khoảng đã chọn không có giờ nào trong bộ dữ liệu. '
+                           f'Chọn từ {lo:%d/%m/%Y %H:%M} đến {hi:%d/%m/%Y %H:%M} (UTC+7). '
+                           'Kết quả đã áp dụng trước đó được giữ nguyên.')
             elif querying:
-                a=max(lo,datetime.combine(first,from_hour,local))
-                b=min(hi,datetime.combine(last,to_hour,local))
                 params=dict(variable=variable,**grids[idx],frequency=frequency,aggregation='auto',start=a.isoformat(),end=b.isoformat())
                 operation = (('timeseries' if frequency == 'hourly' else 'aggregate')
                              if kind == 'Chuỗi thời gian' else
@@ -878,37 +923,8 @@ def render_saved(client, charts=False):
                         params.update(baseline_start=ref_a.isoformat(), baseline_end=ref_b.isoformat())
                 with st.spinner('Đang cập nhật kết quả…'):
                     try:
-                        payload = (read_derived_chart(api, selected, kind, params, entry)
-                                   if kind in DERIVED_OPERATIONS
-                                   else cached_read(api, 'query_collection', selected, operation, params))
-                        if kind=='Thống kê và xu hướng' and variable!='wind_direction':
-                            payload['trend_result']=cached_read(api, 'query_collection', selected,'trend',params)
-                        if charts and kind not in DERIVED_OPERATIONS and len(selected_vars) > 1:
-                            chart_payloads = [payload]
-                            chart_payload_errors = []
-                            for other_var in selected_vars:
-                                if other_var == variable:
-                                    continue
-                                try:
-                                    other_p = cached_read(api, 'query_collection', selected, operation, dict(params, variable=other_var))
-                                    if kind == 'Thống kê và xu hướng' and other_var != 'wind_direction':
-                                        other_p['trend_result'] = cached_read(api, 'query_collection', selected, 'trend', dict(params, variable=other_var))
-                                    chart_payloads.append(other_p)
-                                except DashboardApiError as exc:
-                                    chart_payload_errors.append((other_var, str(exc)))
-                            payload['chart_payloads'] = chart_payloads
-                            payload['chart_payload_errors'] = chart_payload_errors
-                        if not charts and len(selected_vars) > 1:
-                            multi_payloads = [payload]
-                            for other_var in selected_vars:
-                                if other_var == variable:
-                                    continue
-                                try:
-                                    other_payload = cached_read(api, 'query_collection', selected, operation, dict(params, variable=other_var))
-                                    multi_payloads.append(other_payload)
-                                except DashboardApiError:
-                                    pass
-                            payload['multi_payloads'] = multi_payloads
+                        payload = read_selected_payloads(api, selected, kind, params, operation,
+                                                         entry, selected_vars, charts=charts)
                     except (DashboardApiError, ValueError) as exc:
                         msg = 'Chưa áp dụng bộ lọc mới: ' + str(exc)
                         if kind in DERIVED_OPERATIONS:
@@ -918,7 +934,7 @@ def render_saved(client, charts=False):
                     else:
                         st.session_state.pop(prefix+'_defer_query',None)
                         st.session_state[prefix+'_result']=(selected,kind,payload)
-                        st.query_params[prefix+'_applied'] = json.dumps([selected, kind, params, operation], ensure_ascii=False)
+                        st.query_params[prefix+'_applied'] = json.dumps([selected, kind, params, operation, selected_vars], ensure_ascii=False)
                         applied = True
                         if submit:
                             st.session_state[prefix+'_collapse_filters'] = selected
@@ -977,6 +993,9 @@ def render_saved(client, charts=False):
                     st.warning(f"Có {payload['available_count']}/{payload['expected_count']} giờ. Khoảng thiếu được giữ trống.")
                     with st.expander('Khoảng giờ thiếu'): st.json(payload['missing_ranges'])
                 if not charts:
+                    for failed_var, error in payload.get('multi_payload_errors', []):
+                        st.warning(f'Không tải được {variable_label(failed_var)}: {error}. '
+                                   'Bảng và file tải xuống chỉ chứa các biến tải thành công.')
                     if multi and len(multi) > 1:
                         time_map = {}
                         for p in multi:
@@ -1208,7 +1227,7 @@ def render_library_list(api, prefix):
             if item['id'] == st.session_state.get('latest_collection_id'):
                 metadata.append('Vừa thu thập')
             if summary:
-                metadata.append(f"Đã lưu {summary.get('available_count', 0)}/{summary.get('expected_count', '—')} giá trị chính")
+                metadata.append(f"Có dữ liệu {summary.get('available_count', 0)}/{summary.get('expected_count', '—')} giờ")
             collected_at = datetime.fromisoformat(item['created_at']).astimezone(local)
             st.caption(' · '.join(metadata) + f'  \nThu thập lúc: {collected_at:%d/%m/%Y %H:%M} (UTC+7)')
             with st.container(horizontal=True, horizontal_alignment='distribute',

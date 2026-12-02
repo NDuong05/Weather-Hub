@@ -1,153 +1,147 @@
-# Weather Hub — Nền tảng hỗ trợ thu thập, phân tích dữ liệu khí tượng có tích hợp trợ lý AI
+# Weather Hub
 
-**Weather Hub** là nền tảng web phục vụ thu thập, lưu trữ, kiểm định chất lượng, phân tích trực quan chuỗi thời gian khí tượng từ **Open-Meteo** (Historical Forecast / Forecast API — GFS Global) và **ERA5 / ERA5-Land**, tích hợp trợ lý AI **ERA** (hoạt động theo nguyên tắc *DB-Only Grounding*).
+Weather Hub là ứng dụng web thu thập, lưu trữ và phân tích dữ liệu khí tượng từ Open-Meteo và ERA5/ERA5-Land, có trợ lý AI ERA. Hướng dẫn dưới đây dành cho người dùng và giảng viên chạy **bản cài mới bằng Docker Compose và PostgreSQL**.
 
-**Chạy thử nhanh trên Windows:** cài môi trường theo mục 3, chạy `.\run_all.bat mock` và mở [User App](http://localhost:8501) hoặc [Admin Portal](http://localhost:8502). Chế độ `mock` dùng dữ liệu giả lập để thử toàn bộ quy trình thu thập, xem biểu đồ, xuất CSV/Excel và quản trị mà không cần kết nối nguồn ngoài.
+## Chức năng chính
 
-- [1. Tính năng chính](#1-tính-năng-chính)
-- [2. Kiến trúc & mã nguồn](#2-kiến-trúc--mã-nguồn)
-- [3. Cài đặt & chạy ứng dụng](#3-cài-đặt--chạy-ứng-dụng)
-- [4. Hướng dẫn sử dụng & kiểm thử](#4-hướng-dẫn-sử-dụng--kiểm-thử)
+- Thu thập dữ liệu theo địa điểm hoặc vùng, quản lý bộ sưu tập, độ phủ và cảnh báo chất lượng; xuất CSV/Excel. Open-Meteo có cache dùng chung và cơ chế bổ sung khoảng dữ liệu thiếu.
+- Phân tích trực quan bằng Plotly: chuỗi thời gian, hoa gió, dị thường nhiệt độ, khí hậu tháng, bản đồ thời tiết và thống kê/xu hướng; hỗ trợ so sánh chuỗi.
+- Cập nhật Live theo lịch, có điều chỉnh chu kỳ theo mức độ hoạt động.
+- Trợ lý ERA hỏi đáp dựa trên dữ liệu tài khoản, hỗ trợ phân tích biểu đồ và tra cứu kiến thức dự án; tính năng AI cần cấu hình nhà cung cấp phù hợp.
+- Admin Portal quản lý người dùng, thu thập, lịch cập nhật, thông báo và cấu hình AI.
 
----
+Các biến giao diện gồm nhiệt độ và điểm sương ở 2 m, lượng mưa, tốc độ và hướng gió ở 10 m, bức xạ mặt trời. Thời gian trên giao diện dùng UTC+7.
 
-## 1. Tính năng chính
+## Yêu cầu
 
-| Phân hệ | Mô tả chức năng |
-| --- | --- |
-| **Thu thập dữ liệu** | Tạo tác vụ nền theo tọa độ/vùng, hợp nhất theo địa điểm (*Location-Merged Collections*), tái sử dụng dữ liệu qua **Shared Cache**, **Gap-Filling** và **Singleflight**. |
-| **Kho dữ liệu** | Quản lý bộ sưu tập theo từng tài khoản, kiểm tra điểm lưới, độ phủ theo giờ, cảnh báo chất lượng và xuất **CSV / Excel**. |
-| **Phân tích & Biểu đồ** | 6 chế độ trực quan hóa Plotly (Chuỗi thời gian, Hoa gió, Heatmap dị thường nhiệt độ, Khí hậu tháng, Bản đồ thời tiết, Thống kê & xu hướng OLS), so sánh đa chuỗi. |
-| **Cập nhật tự động (Live)** | Lịch cập nhật tự động căn theo **mốc giờ chẵn** (chu kỳ 1, 3, 6, 24 giờ) kết hợp **Adaptive Backoff** tự giãn chu kỳ theo độ không hoạt động (6h / 24h / tự tắt sau 7 ngày). |
-| **Trợ lý AI ERA** | Hỏi đáp tiếng Việt có căn cứ từ SQLite tài khoản (*DB-Only Grounding*), phân tích biểu đồ đang xem, tra cứu kho tri thức dự án và giới hạn tần suất theo cửa sổ trượt 1 giờ. |
-| **Admin Portal (6 trang)** | **Tổng quan**, **Quản lý người dùng** (kèm xếp hạng dùng ERA), **Quản lý thu thập**, **Quản lý cập nhật**, **Quản lý thông báo**, **Cấu hình AI** (*ERA Training & Knowledge Studio*). |
+- Docker Engine hoặc Docker Desktop đang chạy, có Docker Compose plugin (`docker compose`). Dùng Compose phiên bản hỗ trợ `env_file.required` (Compose 2.24 trở lên).
+- Git để tải mã nguồn hoặc một bản sao thư mục dự án. Mở terminal tại thư mục chứa `docker-compose.yml`.
+- Các cổng mặc định 8000, 8501 và 8502 còn trống; đủ dung lượng để tải image, build và lưu dữ liệu.
+- Kết nối mạng để tải image và dependencies khi build. Thu thập dữ liệu thật và gọi AI còn cần kết nối tới nhà cung cấp tương ứng; ERA5 cần thông tin CDS hợp lệ.
 
-Sáu biến khí tượng hiển thị trên giao diện gồm **nhiệt độ (2 m)**, **điểm sương (2 m)**, **tổng lượng mưa**, **tốc độ gió (10 m)**, **hướng gió (10 m)** và **bức xạ mặt trời** (hai thành phần gió `u`, `v` được xử lý nội bộ). Giao diện hiển thị theo giờ Việt Nam (**UTC+7**).
+Không cần cài Python trên máy để chạy ứng dụng bằng Compose. Các lệnh dưới đây dùng PowerShell; trên Linux/macOS, tạo cấu hình bằng `[ -f .env ] || cp .env.example .env` để không ghi đè file đã có.
 
----
+## Cài đặt mới và khởi chạy
 
-## 2. Kiến trúc & mã nguồn
+### 1. Tạo cấu hình
 
-```text
-User App (:8501) & Admin Portal (:8502)  [Streamlit]
-                  │ HTTP JSON + Bearer Token (SHA-256)
-                  ▼
-       FastAPI Backend (:8000)  +  Background Workers (Live Scheduler)
-          ├── Open-Meteo / CDS API & AI Providers (ModelAPI, Gemini, OpenAI...)
-          └── 3 lớp SQLite WAL:
-                ├─ data/cache/auth.sqlite3               (Tài khoản, phiên, lịch Live, ERA Knowledge)
-                ├─ data/cache/shared_open_meteo.sqlite3  (Bộ nhớ đệm Open-Meteo dùng chung)
-                └─ data/users/<id>/cache/                (climate.sqlite3 & jobs.sqlite3 riêng từng tài khoản)
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-| Đường dẫn | Vai trò |
+Lệnh trên chỉ tạo file khi chưa có `.env`, tránh ghi đè cấu hình và khóa đang dùng. Trên Linux/macOS, chỉ sao chép nếu `.env` chưa tồn tại. Nếu đã có dữ liệu, đọc mục **Dữ liệu và môi trường đã có sẵn** trước khi khởi chạy.
+
+Mở `.env` bằng trình soạn thảo và điền các giá trị còn trống:
+
+| Biến | Ý nghĩa |
 | --- | --- |
-| [app.py](app.py), [admin_app.py](admin_app.py) | Điểm khởi chạy User App (`:8501`) và Admin Portal (`:8502`) |
-| [frontend/](frontend/) | Giao diện User App, HTTP client, biểu đồ Plotly và khung chat ERA |
-| [frontend/admin/](frontend/admin/) | 6 trang quản trị Admin Portal (`overview`, `users`, `collections`, `live_schedules`, `notifications_page`, `system`) |
-| [backend/app/api/](backend/app/api/) | Tuyến REST API FastAPI, xác thực Argon2id & vé chuyển phiên quản trị 1 lần |
-| [backend/app/domain/](backend/app/domain/) | Quy tắc khí tượng, biến công khai và chính sách Adaptive Backoff |
-| [backend/app/services/](backend/app/services/) | Tác vụ thu thập nền, Live Scheduler và dịch vụ phân tích |
-| [backend/app/providers/](backend/app/providers/) | Provider Open-Meteo (Shared Cache/Gap-Filling/Singleflight), ERA5 và mock |
-| [backend/app/storage/](backend/app/storage/) | Kho lưu trữ SQLite 3 lớp và hợp nhất giao dịch từ vùng tạm |
-| [backend/app/ai/](backend/app/ai/) | Bộ điều phối ERA, 6 công cụ DB-only, `analyze_chart` và `project_knowledge` |
-| [tests/](tests/), [scripts/](scripts/) | Bộ kiểm thử tự động (704 ca pytest / 55 tệp) và công cụ kiểm tra kết nối |
+| `POSTGRES_PASSWORD` | Bắt buộc cho Compose. Tạo mật khẩu ngẫu nhiên riêng, chỉ gồm chữ, số, dấu `-` hoặc `_` để an toàn trong URL kết nối. Không để trống. |
+| `ADMIN_PASSWORD` | Đặt mật khẩu riêng từ 8 đến 128 ký tự để bootstrap tài khoản quản trị lần đầu. Giá trị cấu hình này vẫn phải hợp lệ khi tài khoản đã tồn tại; không đặt mật khẩu ngắn vào `.env`. |
+| `ADMIN_USERNAME` | Tên admin bootstrap; mặc định `admin`. |
+| `CLIMATE_PROVIDER` | Mặc định `open_meteo`; có thể dùng `mock` để thử dữ liệu giả lập. Mock không thay thế PostgreSQL. |
+| `CDS_URL`, `CDS_API_KEY` | Cấu hình cho nguồn ERA5 khi sử dụng CDS. |
+| `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | Tùy chọn theo nhà cung cấp AI; không cần để khởi động các dịch vụ cơ bản. |
 
----
+Không đưa `.env`, mật khẩu hoặc khóa thật vào Git hay chia sẻ công khai. Compose tự cung cấp `DATABASE_URL` cho API, trỏ tới dịch vụ PostgreSQL nội bộ; giá trị `DATABASE_URL` trong `.env` không thay thế giá trị Compose này. Runtime yêu cầu URL PostgreSQL hợp lệ và không fallback sang SQLite.
 
-## 3. Cài đặt & chạy ứng dụng
+Khi xác thực bật, startup tạo admin nếu username chưa tồn tại; nếu đã tồn tại, mật khẩu băm trong database được giữ nguyên, **không reset theo `ADMIN_PASSWORD`**. Đổi mật khẩu qua Admin Portal được lưu trong database. Không đổi `ADMIN_USERNAME` tùy tiện trên database đang dùng: username mới có thể tạo thêm admin.
 
-Yêu cầu **Git** và **Python 3.11+**. Mở PowerShell tại thư mục gốc dự án:
+### 2. Khởi chạy
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Compose khởi động PostgreSQL 16, đợi database sẵn sàng, rồi khởi động API và hai giao diện. Lần đầu build/tải image có thể mất thời gian.
+
+Địa chỉ mặc định cho cả bản cài mới và cấu hình máy hiện tại:
+
+| Dịch vụ | Địa chỉ trên máy chạy Docker |
+| --- | --- |
+| User App | http://localhost:8501 |
+| Admin Portal | http://localhost:8502 |
+| Tài liệu API | http://localhost:8000/docs |
+| Kiểm tra API | http://localhost:8000/health |
+
+Các cổng này chỉ bind vào `127.0.0.1`; PostgreSQL không được publish ra host trong Compose cơ sở. Có thể đặt `APP_PORT`, `ADMIN_PORT`, `API_PORT` trong `.env` để đổi cổng host; khi đổi cổng giao diện, đồng thời đặt `MAIN_APP_URL` và/hoặc `ADMIN_BASE_URL` tương ứng để liên kết giữa hai giao diện đúng địa chỉ trình duyệt.
+
+### 3. Xem log và dừng
+
+```powershell
+docker compose logs -f
+docker compose logs -f api
+docker compose stop
+```
+
+Nhấn `Ctrl+C` để thoát chế độ xem log. `docker compose stop` dừng container; chạy lại bằng `docker compose up -d`. Có thể dùng `docker compose down` để gỡ container và mạng mà vẫn giữ named volume mặc định. **Không dùng `docker compose down -v` khi cần giữ dữ liệu**: tùy chọn này xóa volume của Compose.
+
+## Dữ liệu và môi trường đã có sẵn
+
+Compose cơ sở khai báo named volume `pgdata` cho dữ liệu PostgreSQL và `artifacts` cho file thu thập tại `/app/data`. Dữ liệu tồn tại qua việc dừng hoặc tạo lại container, nhưng không thay thế việc sao lưu. Thay `POSTGRES_PASSWORD` trong `.env` không tự đổi mật khẩu của database đã được khởi tạo; thông tin kết nối phải khớp database hiện có.
+
+Hướng dẫn cài mới ở trên dùng database và volume do **Compose project hiện tại** quản lý; không mặc định kết nối tới dữ liệu đã migrate trong một project, database hoặc volume khác. Với môi trường đã có dữ liệu, xác định và sao lưu database, artifacts và cấu hình triển khai hiện hành trước khi thay đổi; tiếp tục dùng đúng cấu hình kết nối và volume của môi trường đó. Không chạy cài mới rồi kết luận dữ liệu cũ đã mất hoặc đã được chuyển sang volume mới.
+
+### Cấu hình triển khai riêng trên máy hiện tại
+
+Nếu `.env` có `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE` và `COMPOSE_PATH_SEPARATOR`, Compose sẽ chọn project và các file triển khai đã chỉ định thay vì chỉ dùng cấu hình cơ sở. File `docker-compose.local.yml` là cấu hình riêng cho máy có dữ liệu cũ, được bỏ qua bởi Git; giữ file này cùng `.env` khi sao lưu cấu hình. File local này không cần cho bản cài mới từ `.env.example`.
+
+Với môi trường đã cấu hình như trên, vẫn dùng `docker compose up --build -d` và `docker compose ps`. Các cổng thực tế lấy từ `.env`, không nhất thiết là các cổng mặc định trong bảng. Không xóa các biến chọn project/file hoặc file local khi chưa xác định lại database và volume đang dùng.
+
+Biến `$env:...` đã đặt trong PowerShell được ưu tiên hơn `.env`. Nếu đã thử cấu hình khác trong terminal cũ, mở terminal mới trước khi chạy. Kiểm tra cấu hình mà không in mật khẩu bằng `docker compose config --quiet`, rồi kiểm tra dịch vụ bằng `docker compose ps`.
+
+Công cụ `scripts/migrate_sqlite_to_postgres.py` vẫn tồn tại cho trường hợp chuyển dữ liệu SQLite lịch sử, không phải đường chạy runtime thông thường. Chỉ xử lý ngoại lệ này ngoại tuyến: dừng các tiến trình ghi nguồn và đích, sao lưu trước, kiểm tra hướng dẫn/tùy chọn của công cụ và chạy thử `--dry-run` trước khi chuyển thật. Cần xem xét cả artifact và đường dẫn cũ; không xóa nguồn hoặc volume. Các nhánh tương thích SQLite và công cụ lịch sử vẫn còn trong mã nguồn; đuôi `.sqlite3` ở một số đường dẫn cache còn được dùng làm định danh tương thích để suy ra tenant, không biểu thị database runtime.
+
+## Sử dụng cơ bản
+
+1. Mở User App, đăng ký/đăng nhập, chọn địa điểm và khoảng thời gian tại mục thu thập.
+2. Mở kho dữ liệu để xem bộ sưu tập, độ phủ và chất lượng; xuất dữ liệu hoặc bật Live nếu phù hợp.
+3. Dùng mục biểu đồ để phân tích, so sánh; dùng ERA khi đã cấu hình AI.
+4. Đăng nhập Admin Portal bằng tài khoản quản trị đã bootstrap để quản lý hệ thống.
+
+## Kiến trúc và mã nguồn
+
+```text
+Trình duyệt
+  ├── User App :8501 ────┐
+  └── Admin Portal :8502 ├── HTTP ── FastAPI :8000 ── PostgreSQL
+                         │              ├── tác vụ nền / lịch Live
+                         │              ├── Open-Meteo / CDS / nhà cung cấp AI
+                         │              └── file thu thập: volume artifacts
+```
+
+Hai giao diện dùng Streamlit; API dùng FastAPI. PostgreSQL lưu tài khoản, phiên, bộ sưu tập, lịch và cache dùng chung; dữ liệu theo tài khoản được giới hạn bằng `user_id` và row-level security. Các cổng trong sơ đồ là cổng mặc định trên host.
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| `app.py`, `admin_app.py`, `frontend/` | Giao diện người dùng và quản trị |
+| `backend/app/api/`, `backend/app/services/` | API, nghiệp vụ và tác vụ nền |
+| `backend/app/providers/` | Nguồn Open-Meteo, ERA5 và mock |
+| `backend/app/storage/` | Lưu trữ và tương thích dữ liệu |
+| `backend/app/ai/` | Điều phối trợ lý ERA và công cụ |
+| `tests/`, `scripts/` | Kiểm thử và công cụ vận hành/chuyển dữ liệu |
+
+## Kiểm thử
+
+Các lệnh sau chạy trên máy chủ, không chạy qua Compose; cần Python 3.11+ và dependencies trong `requirements.txt`. Ví dụ PowerShell:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:RUN_CDS_INTEGRATION = '0'
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Sao chép `.env.example` thành `.env` và điền thông tin cấu hình cục bộ (tuyệt đối không commit tệp `.env` chứa khóa thật):
+Test CDS trực tiếp chỉ được bật với `RUN_CDS_INTEGRATION=1` và cần cấu hình/kết nối ngoài. Các test tích hợp PostgreSQL được chọn riêng qua biến môi trường bên dưới; nếu không đặt, các fixture tương ứng sẽ bỏ qua. Một số test cũ có thể vẫn giả định nhánh lưu trữ lịch sử, nên không coi việc chạy toàn bộ suite là bằng chứng tất cả test tương thích runtime PostgreSQL mới.
 
-```powershell
-Copy-Item .env.example .env
-```
-
-Khởi chạy đồng thời cả 3 dịch vụ:
-
-```powershell
-.\run_all.bat
-```
-
-*(Hoặc chạy chế độ giả lập ngoại tuyến: `.\run_all.bat mock`)*
-
-| Dịch vụ | Địa chỉ |
-| --- | --- |
-| User App (Dashboard) | http://localhost:8501 |
-| Admin Portal | http://localhost:8502 |
-| Tài liệu API (OpenAPI) | http://localhost:8000/docs |
-| Kiểm tra sức khỏe Backend | http://localhost:8000/health |
-
-### Docker + PostgreSQL
-
-Không đặt `DATABASE_URL` để tiếp tục dùng SQLite cục bộ. Khi có `DATABASE_URL`, các repository dùng PostgreSQL tập trung; dữ liệu từng tài khoản được giới hạn bằng row-level security và `user_id`.
-
-Để chạy Docker, đặt `POSTGRES_PASSWORD` ngẫu nhiên, chỉ gồm chữ, số, dấu `-` hoặc `_` trong `.env`. Với hệ thống mới, đặt thêm `ADMIN_PASSWORD` (ít nhất 8 ký tự) để tạo tài khoản quản trị, rồi chạy:
-
-```powershell
-docker compose up --build -d
-```
-
-Compose chạy PostgreSQL 16, API, User App và Admin Portal tại các cổng trong bảng trên. Named volume `pgdata` lưu database, `artifacts` lưu file thu thập. Không dùng `docker compose down -v` nếu cần giữ dữ liệu.
-
-**Chuyển dữ liệu SQLite có sẵn:** dừng API/worker cũ và sao lưu toàn bộ `data/` trước. Khởi động riêng PostgreSQL và chạy migrate **trước khi API tạo admin** để tránh xung đột ID/username. PostgreSQL mặc định chỉ truy cập nội bộ Docker, vì vậy chạy script trong container API với dữ liệu nguồn mount chỉ đọc:
-
-```powershell
-docker compose build
-docker compose up -d postgres
-docker compose run --rm --no-deps -v "${PWD}/data:/source:ro" api python -m scripts.migrate_sqlite_to_postgres --data-dir /source --dry-run
-docker compose run --rm --no-deps -v "${PWD}/data:/source:ro" api python -m scripts.migrate_sqlite_to_postgres --data-dir /source
-docker compose up -d
-```
-
-Migrate không sửa SQLite nguồn và không ghi đè bản ghi đích có nội dung khác. Mặc định chỉ chuyển database. Để chuyển cả file được tham chiếu bởi artifact/job và đổi đường dẫn artifact Windows sang Linux, thêm đủ ba tùy chọn sau vào **cả lệnh dry-run và lệnh migrate thật**, thay `C:\old-project\data` bằng đường dẫn tuyệt đối của thư mục data gốc đã ghi trong database:
-
-```text
---original-data-root 'C:\old-project\data' --container-data-root /app/data --artifact-destination /app/data
-```
-
-Nguồn vẫn mount tại `/source:ro`; file được sao chép vào volume `artifacts` tại `/app/data`. Đường dẫn job tương đối được giữ nguyên. Chỉ các file được tham chiếu mới được sao chép, không phải toàn bộ thư mục data. File đích giống nguồn được giữ lại; file khác nội dung, file thiếu, đường dẫn vượt thư mục hoặc symlink bị phát hiện sẽ làm lệnh dừng. `--dry-run` kiểm tra nhưng không sao chép. Các file đã sao chép trước một lỗi sau đó **không rollback cùng database**; không xóa chúng tự động. Dừng các tiến trình ghi cả nguồn và đích trong lúc chuyển. Quan trắc trong database không cần mở lại artifact để xem bảng/biểu đồ.
-
-`ADMIN_PASSWORD` (ít nhất 8 ký tự) chỉ dùng để tạo admin khi tài khoản chưa tồn tại. Mật khẩu được lưu dưới dạng băm trong database; đổi mật khẩu qua Admin Portal được giữ nguyên sau khi khởi động lại, không bị cấu hình này ghi đè.
-
-Integration test PostgreSQL chỉ chạy khi đặt `TEST_POSTGRES_URL` trỏ tới **database test riêng**; fixture xóa schema `weatherhub` trước và sau khi chạy:
+**Cảnh báo:** fixture của hai nhóm tích hợp dưới đây xóa schema `weatherhub` trước và sau test. Chỉ dùng các database test riêng có thể xóa, tuyệt đối không trỏ tới database ứng dụng hoặc database đã migrate.
 
 ```powershell
 $env:TEST_POSTGRES_URL = 'postgresql://USER:PASSWORD@HOST:PORT/TEST_DATABASE'
-python -m pytest tests/test_postgres_storage.py -q
-# Bộ test migrate cũng cần database test riêng và sẽ xóa schema weatherhub:
+.\.venv\Scripts\python.exe -m pytest tests/test_postgres_storage.py -q
+
 $env:TEST_MIGRATION_POSTGRES_URL = 'postgresql://USER:PASSWORD@HOST:PORT/MIGRATION_TEST_DATABASE'
-python -m pytest tests/test_postgres_migration.py -q
+.\.venv\Scripts\python.exe -m pytest tests/test_postgres_migration.py -q
 ```
 
-### Chạy từng dịch vụ riêng để gỡ lỗi
-
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-.\.venv\Scripts\python.exe -m streamlit run app.py --server.port 8501
-.\.venv\Scripts\python.exe -m streamlit run admin_app.py --server.port 8502
-```
-
----
-
-## 4. Hướng dẫn sử dụng & kiểm thử
-
-### Luồng sử dụng cơ bản
-1. **Đăng nhập & Thu thập:** Đăng ký/đăng nhập tại User App → vào **Thu thập**, chọn tọa độ/địa điểm và khoảng ngày → bấm **Bắt đầu thu thập**.
-2. **Kho dữ liệu & Biểu đồ:** Mở **Kho dữ liệu** để xem độ phủ giờ, cảnh báo chất lượng, bật **Cập nhật tự động (Live)** hoặc xuất CSV/Excel → chuyển sang **Biểu đồ** để phân tích và so sánh.
-3. **Trợ lý AI ERA:** Nhấn biểu tượng đám mây góc dưới phải để hỏi về kho dữ liệu, phân tích biểu đồ đang xem hoặc tra cứu kiến thức hệ thống.
-4. **Admin Portal:** Đăng nhập bằng tài khoản quản trị để giám sát trạng thái dịch vụ, lọc người dùng, điều hành lịch Live, phát thông báo và tùy biến ERA Training / Knowledge Studio.
-
-### Chạy bộ kiểm thử tự động
-
-```powershell
-$env:RUN_CDS_INTEGRATION = "0"
-.\.venv\Scripts\python.exe -m pytest -q
-```
+Thay các giá trị mẫu bằng thông tin database test riêng; không lưu thông tin thật vào README hoặc Git.

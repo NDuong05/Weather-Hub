@@ -12,7 +12,7 @@
   background-color: #082037;
 
 }
-.st-key-era5_home_hero :is(h1, .era5-intro-title) {
+.st-key-era5_home_hero h1 {
   max-width: 10em;
   margin: 0;
   padding-block: 0 .2rem;
@@ -25,22 +25,12 @@
 .st-key-era5_home_hero button p {color: inherit;}
 .st-key-era5_home_hero .st-key-era5_home_intro {display: grid; max-width: 29rem;}
 .st-key-era5_home_intro > * {grid-area: 1 / 1; align-self: start; min-width: 0;}
-.era5-intro-second {display: grid; gap: .5rem; opacity: 0;}
-.st-key-era5_home_intro :is([data-testid="stMarkdownContainer"], .era5-intro-second) p {
+.st-key-era5_home_intro [data-testid="stMarkdownContainer"] p {
   max-width: 43ch;
   margin: 0;
   line-height: 1.5;
   color: #deebf4;
   text-wrap: pretty;
-}
-/* 8 seconds at rest, then a 400 ms crossfade in each half of the cycle. */
-@media (prefers-reduced-motion: no-preference) {
-  .st-key-era5_intro_first {animation: era5-intro-fade 16.8s ease-in-out infinite;}
-  .era5-intro-second {animation: era5-intro-fade 16.8s ease-in-out -8.4s infinite;}
-}
-@keyframes era5-intro-fade {
-  0%, 47.619%, 100% {opacity: 1;}
-  50%, 97.619% {opacity: 0;}
 }
 .st-key-era5_home_hero > :has(> .st-key-era5_home_actions) {margin-top: auto;}
 .st-key-era5_home_actions {padding-top: 1rem;}
@@ -205,7 +195,7 @@ body:has(.era5-shell[data-theme="dark"]) .st-key-era5_home_sources {
   .era5-home-clouds {
     mask-image: linear-gradient(100deg, rgb(0 0 0 / 65%), rgb(0 0 0 / 70%) 64%, rgb(0 0 0 / 75%));
   }
-  .st-key-era5_home_hero :is(h1, .era5-intro-title) {
+  .st-key-era5_home_hero h1 {
     max-width: 17ch;
     font-size: clamp(1.65rem, 5.6vw, 2.25rem) !important;
   }

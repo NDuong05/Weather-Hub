@@ -25,6 +25,35 @@ render_stored_table(frame, times, [{'variable': 'temperature', 'unit': '°C'}], 
     assert app.dataframe[0].value.iloc[0, 0] == '02/01/2025 01:00'
 
 
+def test_table_level_survives_variable_changes_and_cleared_selection():
+    app = AppTest.from_string("""
+import pandas as pd
+import streamlit as st
+from frontend.components.stored_table import render_stored_table
+multi = st.checkbox('Hai biến')
+times = pd.Series(pd.date_range('2025-01-01', periods=48, freq='h', tz='Asia/Ho_Chi_Minh'))
+frame = pd.DataFrame({'Thời gian (UTC+7)': times.dt.strftime('%d/%m/%Y %H:%M'), 'Nhiệt độ (°C)': 27.0})
+variables = [{'variable': 'temperature', 'unit': '°C'}]
+if multi:
+    frame['Điểm sương (°C)'] = 22.0
+    variables.append({'variable': '2m_dewpoint_temperature', 'unit': '°C'})
+render_stored_table(frame, times, variables, 'transition', times.iloc[0].isoformat(), times.iloc[-1].isoformat())
+""").run()
+    assert not app.exception
+    app.get('segmented_control')[0].set_value('Ngày').run()
+    app.checkbox[0].check().run()
+    assert not app.exception
+    assert app.get('segmented_control')[0].value == 'Ngày'
+    assert len(app.dataframe[0].value.columns) == 3
+    key = app.get('segmented_control')[0].key
+    app.session_state[key] = None
+    app.run()
+    assert not app.exception
+    assert app.get('segmented_control')[0].value == 'Giờ'
+    app.checkbox[0].uncheck().run()
+    assert not app.exception
+
+
 def test_summary_uses_local_day_totals_and_circular_wind_mean():
     times = pd.Series(pd.to_datetime(['2025-01-01T17:00:00Z', '2025-01-01T18:00:00Z']))
     times = times.dt.tz_convert('Asia/Ho_Chi_Minh')

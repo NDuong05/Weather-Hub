@@ -95,14 +95,8 @@ def _render_hero():
         )
         with st.container(key='era5_home_intro', gap='small'):
             with st.container(key='era5_intro_first', gap='small'):
-                st.title('Khám phá dữ liệu khí tượng', anchor=False)
-                st.write('Chọn địa điểm và khoảng thời gian để xem dữ liệu khí hậu theo giờ.')
-            st.html("""
-                <div class="era5-intro-second" aria-hidden="true">
-                  <div class="era5-intro-title">Ngày ấy, nơi ấy,<br>trời thế nào?</div>
-                  <p>Chọn một nơi quen thuộc và một ngày bạn nhớ để xem lại nhiệt độ, lượng mưa và gió theo từng giờ.</p>
-                </div>
-            """)
+                st.title('Thu thập và phân tích dữ liệu khí tượng', anchor=False)
+                st.write('Chọn địa điểm, khoảng thời gian và khám phá nhiệt độ, lượng mưa, gió theo giờ.')
         with st.container(horizontal=True, gap='xsmall', key='era5_home_actions'):
             if st.button('Bắt đầu thu thập', key='home_open_cloud_download', type='primary',
                          icon=':material/cloud_download:'):
@@ -285,8 +279,8 @@ def render_home(api, *, guest=False):
 @st.fragment
 def _render_home_panels(api, recent, *, guest=False):
     with st.container(key='era5_home_panels'):
-        preview_column, recent_column = st.columns([2, 1], gap='small', border=True)
-        with preview_column, st.container(key='era5_home_preview', gap='small'):
+        preview_column, recent_column = st.columns([2, 1], gap='small')
+        with preview_column, st.container(key='era5_home_preview', gap='small', border=True):
             header = st.container()
             details = st.container()
             with st.container(gap='xxsmall'):
@@ -300,7 +294,7 @@ def _render_home_panels(api, recent, *, guest=False):
             with header:
                 _render_preview_header(preview, guest=guest)
             _render_preview(preview, label, details, guest=guest)
-        with recent_column, st.container(key='era5_home_recent', gap='small'):
+        with recent_column, st.container(key='era5_home_recent', gap='small', border=True):
             _render_recent(recent, selected['id'] if selected else preview[0]['id'] if preview else None,
                            guest=guest)
 

@@ -72,6 +72,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     scheduler = None
     live_scheduler = None
     settings = get_settings()
+    postgres.configured()
     if settings.auth_enabled and settings.admin_password:
         get_auth_service().provision_admin(settings.admin_username, settings.admin_password)
     from backend.app.storage.collection_repository import (

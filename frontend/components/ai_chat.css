@@ -1,7 +1,7 @@
 /* Public key classes scope all native-widget customization to the mini chat. */
 :root {
  --era-top-bar-height:61px;
- --era-chat-width:clamp(360px, 29vw, 440px);
+ --era-chat-width:clamp(380px, 30vw, 480px);
  --era-chat-right:12px;
 }
 .st-key-ai_chat_persistence {display:none;}
@@ -69,10 +69,12 @@ body:has(.st-key-ai_chat_shell) > .era-notice,
 @media(prefers-reduced-motion:reduce) {.pet-launch-lines {display:none;}}
 .st-key-ai_chat_toggle {position:absolute;inset:0;z-index:2;}
 .st-key-ai_chat_toggle button {position:absolute;inset:0;width:99px;height:55px;
- background:transparent!important;border:0!important;box-shadow:none!important;border-radius:8px;cursor:pointer;}
+ background:transparent!important;border:0!important;box-shadow:none!important;outline:none!important;border-radius:8px;cursor:pointer;}
 .st-key-ai_chat_toggle button p {opacity:0;}
-.st-key-ai_chat_toggle button:hover {background:#79b8b112!important;}
-.st-key-ai_chat_toggle button:focus-visible {outline:3px solid #0f766e!important;outline-offset:2px;}
+.st-key-ai_chat_toggle button:hover,
+.st-key-ai_chat_toggle button:focus,
+.st-key-ai_chat_toggle button:focus-visible,
+.st-key-ai_chat_toggle button:active {background:transparent!important;border:0!important;box-shadow:none!important;outline:none!important;}
 .st-key-ai_chat_shell {
  --chat-surface:var(--background-color,#fff);
  --chat-card:color-mix(in srgb,var(--secondary-background-color,#edf4f1) 48%,var(--chat-surface));
@@ -94,12 +96,14 @@ body:has(.era5-shell[data-theme="dark"]) .st-key-ai_chat_shell {
  --chat-surface:#232627;
  --chat-card:#2b3031;
  --chat-ink:#f0f5f4;
- --chat-accent:#86d7cc;
- --chat-tint:#293e3c;
- --chat-tint-line:#46655f;
+ --chat-accent:#a7cbfc;
+ --chat-tint:#2a3648;
+ --chat-tint-line:#4a6076;
  --chat-code:#1e2527;
  --chat-shadow:0 14px 40px #0006;
 }
+/* Keep dark theme selector harmless without drawing a focus box on the ERA toggle. */
+body:has(.era5-shell[data-theme="dark"]) .st-key-ai_chat_toggle button:focus-visible {outline:none!important;}
 .weather-pet[data-mode="moon"],
 body:has(.era5-shell[data-theme="dark"]) .weather-pet[data-mode="sun"] {display:none;}
 body:has(.era5-shell[data-theme="dark"]) .weather-pet[data-mode="moon"] {display:block;}
@@ -122,16 +126,19 @@ body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
 .st-key-ai_chat_context .st-key-ai_chat_unselect {flex:0 0 auto;width:auto!important;}
 .pet-heading {display:flex;align-items:center;gap:8px;min-width:0;}
 .pet-heading-art {
- width:40px;height:40px;flex:none;padding:2px;border-radius:12px;background:var(--chat-tint);
+ width:40px;height:40px;flex:none;padding:2px;border-radius:12px;background:transparent;
 }
 .pet-quota-menu {position:relative;flex:none;}
 .pet-quota-menu > summary {
  list-style:none;cursor:pointer;display:block;
- border:1px solid transparent;transition:border-color .16s ease,transform .16s ease;
+ border:0;outline:none;background:transparent;box-shadow:none;
 }
 .pet-quota-menu > summary::-webkit-details-marker {display:none;}
 .pet-quota-menu > summary:hover,
-.pet-quota-menu[open] > summary {border-color:var(--chat-accent);}
+.pet-quota-menu > summary:focus,
+.pet-quota-menu > summary:focus-visible,
+.pet-quota-menu > summary:active,
+.pet-quota-menu[open] > summary {border:0;outline:none;background:transparent;box-shadow:none;}
 .pet-quota-card {
  position:absolute;top:calc(100% + 6px);left:0;z-index:20;
  width:236px;padding:10px 12px;border-radius:12px;
@@ -261,7 +268,7 @@ body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
 .pet-welcome {text-align:center;padding:0 4px 7px;}
 .pet-welcome-art {
  width:66px;height:66px;margin:0 auto 9px;padding:4px;
- border:1px solid var(--chat-tint-line);border-radius:21px;background:var(--chat-tint);
+ border:0;border-radius:21px;background:transparent;
 }
 .pet-welcome h2 {
  margin:0;padding:0;color:var(--chat-ink);
@@ -392,6 +399,12 @@ body:has(.era5-shell[data-theme="dark"]) .pet-launch-lines span {
  }
 }
 body:has(.st-key-ai_chat_shell) .st-key-ai_chat_launcher :is(.pet-launch-art,.st-key-ai_chat_toggle) {visibility:hidden;}
+@media (max-width:760px) {
+ .st-key-ai_chat_shell {padding-bottom:max(12px, env(safe-area-inset-bottom));}
+ .st-key-ai_chat_shell :is(.st-key-ai_chat_close,.st-key-ai_chat_clear,.st-key-ai_chat_expand) button {
+  width:44px;height:44px;min-height:44px;
+ }
+}
 body:has(.st-key-ai_chat_shell) .pet-launch-lines {display:none;}
 @media(max-width:760px) {
  .st-key-ai_chat_launcher::before {left:0;}

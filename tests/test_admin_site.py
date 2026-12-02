@@ -597,7 +597,8 @@ def test_admin_waits_for_browser_before_showing_login(admin_app, admin_session, 
 
     assert not admin_app.exception
     assert not admin_app.text_input
-    assert admin_app.caption[0].value == "Đang khôi phục phiên quản trị…"
+    assert not admin_app.caption
+    assert not admin_app.button
 
     bridge.restored = {"session": admin_session if has_saved_session else None}
     admin_app.run()
@@ -605,6 +606,18 @@ def test_admin_waits_for_browser_before_showing_login(admin_app, admin_session, 
     assert not admin_app.exception
     assert admin_app.session_state["admin_restore_ready"] is True
     assert admin_app.header[0].value == ("Tổng quan hệ thống" if has_saved_session else "Đăng nhập Quản trị")
+
+
+def test_admin_new_session_gets_new_browser_restore_request(admin_app, monkeypatch):
+    mount = Mock(return_value=SimpleNamespace(restored=None))
+    monkeypatch.setattr(shell, "_BRIDGE", mount)
+    admin_app.run()
+    first = mount.call_args.kwargs["data"]["request"]
+    admin_app.run()
+    assert mount.call_args.kwargs["data"]["request"] == first
+    other = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "admin_app.py"), default_timeout=15).run()
+    assert not other.exception
+    assert mount.call_args.kwargs["data"]["request"] != first
 
 
 @pytest.mark.parametrize("revocation_fails", [False, True])

@@ -397,9 +397,10 @@ class AuthRepository:
             columns.append("""(SELECT COUNT(*) FROM notification_reads AS reads
                                 WHERE reads.notification_id = notifications.id) AS read_count""")
         active_filter = "" if include_inactive else "WHERE is_active = 1"
+        limit_clause = "" if limit == -1 else "LIMIT :limit"
         rows = connection.execute(
             f"""SELECT {", ".join(columns)} FROM system_notifications AS notifications
-                {active_filter} ORDER BY {_NOTIFICATION_ORDER} LIMIT :limit""",
+                {active_filter} ORDER BY {_NOTIFICATION_ORDER} {limit_clause}""",
             {"user_id": user_id, "limit": limit},
         )
         return [_notification_dict(row) for row in rows]

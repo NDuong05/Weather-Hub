@@ -93,15 +93,12 @@ export default function({data, parentElement, setTriggerValue}) {
     nav.append(navLabel);
     for (const item of data.navigation) {
       const row = button(item.label, item.icon, "era5-sidebar-row", () => {
+        const wasDrawer = state.drawer;
         state.drawer = false;
         render();
+        if (wasDrawer) root.querySelector(".era5-mobile-menu")?.focus();
         if (item.id !== data.active) {
-          if (data.workspaceNavigation) {
-            if (!data.guest) {
-              document.documentElement.dataset.weahubDestination = String(data.navigation.indexOf(item));
-            }
-            document.querySelector('[data-testid="stMain"]')?.scrollTo(0, 0);
-          }
+          document.querySelector('[data-testid="stMain"]')?.scrollTo(0, 0);
           if (data.dismissAdminNoticeOnNavigate) {
             document.querySelector(".admin-notice button")?.click();
           }
@@ -158,13 +155,50 @@ export default function({data, parentElement, setTriggerValue}) {
     backdrop.className = "era5-sidebar-backdrop";
     backdrop.onclick = () => { state.drawer = false; render(); root.querySelector(".era5-mobile-menu")?.focus(); };
     root.replaceChildren(open, backdrop, panel);
-    root.onkeydown = event => {
-      if (event.key === "Escape" && state.drawer) {
-        state.drawer = false;
-        render();
-        root.querySelector(".era5-mobile-menu")?.focus();
-      }
-    };
   }
+  if (state.detachHandlers) state.detachHandlers();
+  const onKeydown = event => {
+    if (!state.drawer || !matchMedia(MOBILE).matches) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      state.drawer = false;
+      render();
+      root.querySelector(".era5-mobile-menu")?.focus();
+    } else if (event.key === "Tab") {
+      const panel = root.querySelector(".era5-workspace-sidebar");
+      const controls = Array.from(panel.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+      const active = root.getRootNode().activeElement;
+      const index = controls.indexOf(active);
+      if (index === -1 || (event.shiftKey && index === 0) || (!event.shiftKey && index === controls.length - 1)) {
+        event.preventDefault();
+        (event.shiftKey ? controls[controls.length - 1] : controls[0])?.focus();
+      }
+    }
+  };
+  const onFocus = event => {
+    if (state.drawer && matchMedia(MOBILE).matches && !event.composedPath().includes(root.querySelector(".era5-workspace-sidebar"))) {
+      root.querySelector(".era5-sidebar-collapse")?.focus();
+    }
+  };
+  document.addEventListener("keydown", onKeydown, true);
+  document.addEventListener("focusin", onFocus, true);
+  state.detachHandlers = () => {
+    document.removeEventListener("keydown", onKeydown, true);
+    document.removeEventListener("focusin", onFocus, true);
+  };
+  state.cleanup = () => {
+    state.detachHandlers();
+    if (state.drawer) {
+      state.drawer = false;
+      root.querySelector(".era5-mobile-menu")?.focus();
+    }
+  };
+  const focused = root.getRootNode().activeElement;
+  const focusedButton = state.drawer && root.contains(focused) ? focused : null;
+  const focusIndex = focusedButton ? Array.from(root.querySelectorAll(".era5-workspace-sidebar button")).indexOf(focusedButton) : -1;
   render();
+  if (state.drawer && matchMedia(MOBILE).matches) {
+    (root.querySelectorAll(".era5-workspace-sidebar button")[focusIndex] || root.querySelector(".era5-sidebar-collapse"))?.focus();
+  }
+  return () => state.cleanup();
 }

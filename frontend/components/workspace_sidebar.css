@@ -8,6 +8,7 @@
   --wordmark-ink:#fff;
   --hub-background:#ff9d24;
   --hub-text:#101010;
+  --hub-border:color-mix(in srgb, #ff9d24 55%, #fff);
 }
 body:has(.era5-shell[data-collapsed="true"]) { --era5-sidebar-width: 4.5rem; }
 body:has(.era5-shell) [data-testid="stMain"] {
@@ -85,8 +86,10 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
   border-radius:.27em;
   background:var(--hub-background);
   color:var(--hub-text);
+  border:1px solid transparent;
   font-weight:650;
 }
+:root:has(.era5-shell[data-theme="dark"]) .weahub-wordmark span {border-color:var(--hub-border);}
 .era5-shell button {
   display:inline-flex;
   align-items:center;

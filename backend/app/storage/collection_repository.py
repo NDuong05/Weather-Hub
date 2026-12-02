@@ -33,16 +33,7 @@ COLLECTION_TABLES = ('collection_observations', 'collection_variables', 'collect
 
 
 def _jobs_schema(connection, db_path, jobs_path, *, read_only=False):
-    if postgres.configured():
-        return "weatherhub"
-    jobs_path = Path(jobs_path)
-    if not jobs_path.is_file():
-        return None
-    if jobs_path.resolve() == db_path.resolve():
-        return 'main'
-    path = jobs_path.resolve().as_uri() + '?mode=ro' if read_only else str(jobs_path.resolve())
-    connection.execute('ATTACH DATABASE ? AS jobs_db', (path,))
-    return 'jobs_db'
+    return "weatherhub"
 
 
 def _has_table(connection, schema, table):

@@ -17,6 +17,11 @@ secondaryBackgroundColor = "#343434"
 textColor = "#F3F3F3"
 borderColor = "#505050"
 
+[client]
+# Hide developer controls (including Deploy), keeping the theme menu available
+# to the custom sidebar's light/dark toggle.
+toolbarMode = "viewer"
+
 [server]
 fileWatcherType = "poll"
 runOnSave = true

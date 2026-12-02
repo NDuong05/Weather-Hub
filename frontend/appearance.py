@@ -5,9 +5,10 @@ import streamlit as st
 def apply_appearance():
     st.markdown("""<style>
     /* Keep the native theme menu mounted for the sidebar's appearance toggle. */
-    [data-testid="stHeader"], [data-testid="stDecoration"] {
-        visibility: hidden;
-        pointer-events: none;
+    [data-testid="stHeader"], [data-testid="stDecoration"],
+    [data-testid="stMainMenuButton"] {
+        visibility: hidden !important;
+        pointer-events: none !important;
     }
     .block-container {
         max-width: 96% !important;
@@ -29,11 +30,7 @@ def apply_appearance():
         line-height:1.2;
         letter-spacing:-.025em;
     }
-    html[data-weahub-destination="0"] [class*="st-key-workflow_page_"]:not(.st-key-workflow_page_0),
-    html[data-weahub-destination="1"] [class*="st-key-workflow_page_"]:not(.st-key-workflow_page_1),
-    html[data-weahub-destination="2"] [class*="st-key-workflow_page_"]:not(.st-key-workflow_page_2),
-    html[data-weahub-destination="3"] [class*="st-key-workflow_page_"]:not(.st-key-workflow_page_3),
-    html[data-weahub-destination] .st-key-workflow_content [data-stale="true"] {display:none;}
+    .st-key-era_workspace [data-testid="stCaptionContainer"] p {opacity:1;}
     .latest-job-pulse {
         display:flex;align-items:center;gap:.22rem;
     }

@@ -19,11 +19,16 @@ _lock = Lock()
 
 
 def configured():
-    return bool(get_settings().database_url)
+    database_url = get_settings().database_url
+    if database_url is None or not database_url.get_secret_value().strip():
+        raise ValueError("DATABASE_URL is required and must use PostgreSQL")
+    if not database_url.get_secret_value().startswith(("postgresql://", "postgres://")):
+        raise ValueError("DATABASE_URL must use PostgreSQL")
+    return True
 
 
 def storage_exists(path):
-    return configured() or Path(path).is_file()
+    return configured()
 
 
 def tenant_for_path(path):
@@ -34,6 +39,7 @@ def tenant_for_path(path):
 
 
 def pool():
+    configured()
     url = get_settings().database_url.get_secret_value()
     if not url.startswith(("postgresql://", "postgres://")):
         raise ValueError("DATABASE_URL must use PostgreSQL")
