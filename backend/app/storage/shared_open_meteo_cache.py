@@ -8,7 +8,6 @@ from itertools import groupby
 from pathlib import Path
 from backend.app.storage import postgres
 
-import sqlite3
 from threading import Event, Lock
 from time import time
 from typing import Any, TypeVar
@@ -26,40 +25,12 @@ class SharedOpenMeteoCache:
         self._db_path = db_path
         self._metrics_lock = Lock()
         self._metrics = dict.fromkeys(_METRIC_NAMES, 0)
-        if postgres.configured():
-            postgres.pool()
-            return
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            connection.execute("PRAGMA journal_mode=WAL")
-            connection.executescript("""
-                CREATE TABLE IF NOT EXISTS shared_location_grids (
-                    dataset TEXT, req_lat REAL, req_lon REAL, grid_lat REAL,
-                    grid_lon REAL, updated_at INTEGER,
-                    PRIMARY KEY (dataset, req_lat, req_lon)
-                );
-                CREATE TABLE IF NOT EXISTS shared_hourly_observations (
-                    dataset TEXT, grid_lat REAL, grid_lon REAL, time_utc TEXT,
-                    variable TEXT, unit TEXT, value REAL, fetched_at INTEGER,
-                    is_historical INTEGER NOT NULL DEFAULT 1,
-                    PRIMARY KEY (dataset, grid_lat, grid_lon, time_utc, variable)
-                );
-                CREATE INDEX IF NOT EXISTS ix_shared_obs_lookup
-                    ON shared_hourly_observations(dataset, grid_lat, grid_lon, time_utc);
-            """)
+        postgres.pool()
 
     @contextmanager
     def _connect(self):
-        if postgres.configured():
-            with postgres.session(self._db_path) as connection:
-                yield connection
-            return
-        connection = sqlite3.connect(self._db_path, timeout=10)
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+        with postgres.session(self._db_path) as connection:
+            yield connection
 
     def lookup_grid(self, dataset: str, location: Location) -> Location | None:
         with self._connect() as connection:
@@ -162,7 +133,7 @@ class SharedOpenMeteoCache:
                     GROUP BY dataset, grid_lat, grid_lon
                 )
             """).fetchone()
-            return dict(total_rows=total_rows, unique_grids=unique_grids, db_bytes=(connection.execute("SELECT pg_total_relation_size('weatherhub.shared_hourly_observations') + pg_total_relation_size('weatherhub.shared_location_grids')").fetchone()[0] if postgres.configured() else self._db_path.stat().st_size),
+            return dict(total_rows=total_rows, unique_grids=unique_grids, db_bytes=connection.execute("SELECT pg_total_relation_size('weatherhub.shared_hourly_observations') + pg_total_relation_size('weatherhub.shared_location_grids')").fetchone()[0],
                         historical_rows=historical_rows, live_rows=live_rows, **self._metrics)
 
 

@@ -16,29 +16,37 @@ Copy-Item .env.example .env
 \section{Cấu hình biến môi trường mẫu (\code{.env.example})}
 Tệp cấu hình mẫu sử dụng các giá trị giữ chỗ an toàn; tuyệt đối không đưa mật khẩu hoặc khóa API thật vào kho mã nguồn:
 
-\begin{lstlisting}[caption={Nội dung cấu hình mẫu từ .env.example.}]
+\begin{lstlisting}[caption={Nội dung cấu hình mẫu từ .env.example (không commit mật khẩu/khóa thật).}]
 CLIMATE_PROVIDER=open_meteo
 AUTH_ENABLED=true
 ADMIN_USERNAME=admin
-# ADMIN_PASSWORD=your-strong-admin-password
-# AI_BASE_URL=https://api.example.com/v1
-# AI_MODEL=your-ai-model
-# AI_API_KEY=your-api-key-here
+ADMIN_PASSWORD=
+# AI_BASE_URL=https://modelapi.vn/v1
+# AI_MODEL=gpt-6-luna
+# AI_API_KEY=
 # AI_REASONING_EFFORT=low
 # AI_TIMEOUT_SECONDS=30
 # AI_MAX_OUTPUT_TOKENS=1024
+POSTGRES_PASSWORD=
+API_PORT=8000
+APP_PORT=8501
+ADMIN_PORT=8502
+MAIN_APP_URL=http://localhost:8501
+ADMIN_BASE_URL=http://localhost:8502
+# DATABASE_URL do Docker Compose cấp; PostgreSQL không publish ra host.
 \end{lstlisting}
 
 \section{Khởi chạy hệ thống và bộ kiểm thử}
-Sử dụng kịch bản \code{run_all.bat} để khởi chạy đồng thời FastAPI Backend (\code{:8000}), User App (\code{:8501}) và Admin Portal (\code{:8502}), hoặc chạy ở chế độ giả lập ngoại tuyến (\code{mock}):
+Đường chạy chính là Docker Compose (4 dịch vụ \code{postgres}, \code{api}, \code{app}, \code{admin}); \code{DATABASE_URL=postgresql://...} là bắt buộc, \code{lifespan} từ chối khởi động nếu thiếu:
 
-\begin{lstlisting}[language=bash, caption={Lệnh khởi chạy dịch vụ và chạy bộ kiểm thử tự động pytest.}]
-# Khoi chay 3 dich vu (dung cau hinh trong .env)
-.\run_all.bat
+\begin{lstlisting}[language=bash, caption={Lệnh khởi chạy Docker và chạy bộ kiểm thử tự động pytest.}]
+# Cau hinh .env toi thieu (khong commit mat khau that)
+# POSTGRES_PASSWORD=<chu-cai-so-gach-ngang>
+# ADMIN_PASSWORD=<toi-thieu-8-ky-tu>
 
-# Hoac chay che do gia lap ngoai tuyen (khong can mang / API key)
-.\run_all.bat mock
+# Khoi chay toan bo stack
+docker compose up --build -d
 
-# Chay bo kiem thu tu dong ngoai tuyen
+# Chay bo kiem thu tu dong (58 tep test_*.py, 540 ham def test_*)
 .\.venv\Scripts\python.exe -m pytest -q
 \end{lstlisting}

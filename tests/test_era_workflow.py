@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from backend.app.ai.agent import AgentRequest, ClimateAgent
 from backend.app.ai.chart_analysis import daily_pattern
 from test_ai_agent import FakeClient, tools
@@ -27,6 +29,24 @@ def test_pattern_compares_same_local_hours_and_excludes_partial_day():
     assert report['excluded_days']==1
     assert report['notable_day']=='2026-11-12'
     assert report['notable_delta']==4
+
+@pytest.mark.parametrize('result,alert', [(None, 'warning'), ([], 'info')])
+def test_collection_geocoding_failure_message(monkeypatch, result, alert):
+    from streamlit.testing.v1 import AppTest
+    from frontend import era_collection
+
+    monkeypatch.setattr(era_collection, 'search_places', lambda _: result)
+    app = AppTest.from_string('''
+import streamlit as st
+from frontend.era_collection import render_collection_draft
+st.session_state.setdefault('ai_chat_messages', [{'result': {}}])
+render_collection_draft(None, {'place': 'Example'}, 0)
+''').run()
+    app.button(key='era_collect_0_geocode').click().run()
+    assert not app.exception
+    assert len(getattr(app, alert)) == 1
+    assert not app.form_submit_button
+
 
 def test_collection_preview_requires_explicit_confirmation():
     from streamlit.testing.v1 import AppTest

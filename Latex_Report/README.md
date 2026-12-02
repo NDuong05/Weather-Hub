@@ -8,7 +8,7 @@ Thư mục này chứa toàn bộ mã nguồn LaTeX, sơ đồ vector TikZ, bả
 - `frontmatter/`: Trang bìa chính (`cover.tex`), trang bìa phụ (`cover_secondary.tex`), lời cam đoan, lời cảm ơn, tóm tắt Seminar chuyên đề, mục tích hợp phân công công việc thành viên (`team_allocation.tex`), danh mục chữ viết tắt và Phần Mở đầu (`introduction.tex`).
 - `chapters/chapter01/` – `chapters/chapter05/`: Nội dung 5 chương chính bám sát mã nguồn thực tế.
 - `figures/`: 6 sơ đồ vector TikZ đã căn chỉnh chống chồng lấn (`use_case_diagram`, `system_architecture`, `database_erd`, `cache_singleflight_sequence`, `live_backoff_workflow`, `era_ai_sequence`).
-- `tables/`: Các bảng đặc tả yêu cầu, biến khí tượng, ngăn xếp công nghệ, kiến trúc, schema 3 lớp SQLite, đánh giá Cache/Singleflight và ma trận 12 ca kiểm thử.
+- `tables/`: Các bảng đặc tả yêu cầu, biến khí tượng, ngăn xếp công nghệ, kiến trúc, schema PostgreSQL `weatherhub`, đánh giá Cache/Singleflight và ma trận 12 ca kiểm thử.
 - `screenshots/`: Lưu trực tiếp 24 ảnh chụp thực tế phiên bản hiện hành (17 `.jpg` + 7 `.png`, dùng hậu tố `.1`, `.2`..`.6` cho các nhóm ảnh bổ trợ) cùng tệp theo dõi `screenshots/SCREENSHOT_NOTES.txt`.
 - `logs/`: Lưu `main.log` và `main.blg` sau khi chạy `run.bat` để hỗ trợ kiểm tra/debug mà không làm rối thư mục gốc.
 - `references/references.bib`: Danh mục tài liệu tham khảo chuẩn IEEE.

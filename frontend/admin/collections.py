@@ -8,7 +8,7 @@ from frontend.api_client import DashboardApiClient, DashboardApiError
 from frontend.components.charts import variable_label
 from frontend.dashboard import _translate_status
 
-from .shell import format_vn_time, render_kpi, render_page_header, vietnam_datetime
+from .shell import format_vn_time, render_kpi, render_page_header, status_color, vietnam_datetime
 
 
 ALL_USERS = "Tất cả người dùng"
@@ -83,7 +83,8 @@ def _format_date_range(start: str | None, end: str | None) -> str:
         except ValueError:
             return raw
 
-    return f"{_fmt(start)} → {_fmt(end)}"
+    first, last = _fmt(start), _fmt(end)
+    return first if first == last else f"{first} → {last}"
 
 
 def _source_label(source: str | None) -> str:
@@ -202,14 +203,14 @@ def _render_collection_inspector(api: DashboardApiClient, job: dict) -> None:
             )
             st.markdown(
                 f"- **Tọa độ:** `{coords}`\n"
-                f"- **Khoảng dữ liệu:** {_format_date_range(job.get('start_date'), job.get('end_date'))}\n"
+                f"- **Khoảng yêu cầu:** {_format_date_range(job.get('start_date'), job.get('end_date'))}\n"
                 f"- **Biến khí tượng:** {var_names}\n"
                 f"- **Độ phủ dữ liệu:** {coverage_text}"
             )
         with right:
             imported = job.get("imported_values")
             imported_text = f"{imported:,}" if isinstance(imported, int) else "—"
-            live_text = "Đang ghim Live" if job.get("has_live_schedule") else "Không ghim"
+            live_text = "Có lịch" if job.get("has_live_schedule") else "Chưa có lịch"
             st.markdown(
                 f"- **Điểm quan trắc:** {imported_text}\n"
                 f"- **Thời lượng xử lý:** {_format_duration(job.get('duration_seconds'))}\n"
@@ -228,14 +229,15 @@ def _render_collection_inspector(api: DashboardApiClient, job: dict) -> None:
 
 
 def _render_collections(api: DashboardApiClient) -> None:
+    render_page_header(
+        "Quản lý thu thập",
+        "Giám sát tác vụ thu thập, độ phủ dữ liệu và chất lượng kho khí tượng (UTC+7).",
+    )
     try:
-        users = api.list_users()
-        history = api.admin_collection_history()
+        with st.spinner("Đang tải tác vụ thu thập…"):
+            users = api.list_users()
+            history = api.admin_collection_history()
     except DashboardApiError as exc:
-        render_page_header(
-            "Quản lý thu thập",
-            "Giám sát tác vụ thu thập, độ phủ dữ liệu và chất lượng kho khí tượng (UTC+7).",
-        )
         st.error(str(exc))
         return
 
@@ -247,18 +249,12 @@ def _render_collections(api: DashboardApiClient) -> None:
             for job in history
         )
 
-    def render_cleanup_action():
+    with st.container(horizontal=True, horizontal_alignment="right"):
         if st.button(
             "Dọn tác vụ lỗi / hủy", key="admin_cleanup_failed", icon=":material/cleaning_services:",
             disabled=not cleanup_available,
         ):
             _confirm_cleanup_failed_collections(api)
-
-    render_page_header(
-        "Quản lý thu thập",
-        "Giám sát tác vụ thu thập, độ phủ dữ liệu và chất lượng kho khí tượng (UTC+7).",
-        action_render=render_cleanup_action,
-    )
 
     total = len(history)
     completed = sum(1 for j in history if j.get("status") == "completed")
@@ -395,54 +391,63 @@ def _render_collections_body(api: DashboardApiClient, users: list[dict], history
     frame = pd.DataFrame([
         {
             "Tài khoản": job.get("username") or "—",
-            "Địa điểm": _short_place(job.get("place_name")),
+            "Địa điểm": (
+                f"Tọa độ {job['latitude']:.4f}, {job['longitude']:.4f}"
+                if job.get("place_name") == "Tọa độ nhập tay"
+                and job.get("latitude") is not None and job.get("longitude") is not None
+                else _short_place(job.get("place_name"))
+            ),
             "Khoảng dữ liệu": _format_date_range(job.get("start_date"), job.get("end_date")),
             "Độ phủ (%)": _coverage_percent(job),
             "Điểm dữ liệu": int(job.get("imported_values") or 0),
             "Trạng thái": _display_status(job),
             "Thời lượng": _format_duration(job.get("duration_seconds")),
             "Tạo lúc (UTC+7)": format_vn_time(job.get("created_at")),
-            "Live": "Đang ghim" if job.get("has_live_schedule") else "—",
+            "Live": "Có lịch" if job.get("has_live_schedule") else "—",
         }
         for job in rows
     ])
     frame["Độ phủ (%)"] = pd.to_numeric(frame["Độ phủ (%)"], errors="coerce")
 
     with st.container(key="admin_history"):
-        bar_left, bar_right = st.columns([3, 1], vertical_alignment="center")
-        bar_left.caption(f"Hiển thị **{len(rows)}/{len(history)}** tác vụ · Chọn một dòng để xem chi tiết & thao tác.")
-        with bar_right.container(horizontal=True, horizontal_alignment="right"):
-            st.download_button(
-                "Xuất CSV", frame.to_csv(index=False).encode("utf-8-sig"),
-                file_name="lich-su-thu-thap.csv", mime="text/csv", key="admin_history_csv",
-                on_click="ignore", icon=":material/download:",
-            )
+        st.caption(f"**{len(rows)}/{len(history)}** tác vụ · Chọn một dòng để xem chi tiết.")
 
         selection = st.dataframe(
-            frame,
+            frame.style.map(
+                lambda status: status_color({
+                    "Hoàn tất": "green", "Đang chạy": "blue", "Thiếu dữ liệu": "orange",
+                    "Thất bại": "red", "Gián đoạn": "red", "Đã hủy": "gray",
+                }.get(status)),
+                subset=["Trạng thái"],
+            ).map(lambda coverage: status_color("orange")
+                  if pd.notna(coverage) and coverage < 100 else "", subset=["Độ phủ (%)"]),
             hide_index=True,
             width="stretch",
             selection_mode="single-row",
             on_select="rerun",
             key="admin_history_table",
             alt="Danh sách tác vụ thu thập",
+            column_order=("Địa điểm", "Trạng thái", "Độ phủ (%)", "Tài khoản",
+                          "Khoảng dữ liệu", "Tạo lúc (UTC+7)", "Live"),
             column_config={
-                "Tài khoản": st.column_config.TextColumn(width="small"),
-                "Địa điểm": st.column_config.TextColumn(width="medium"),
-                "Khoảng dữ liệu": st.column_config.TextColumn(width="medium"),
-                "Độ phủ (%)": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%", width="small"),
-                "Điểm dữ liệu": st.column_config.NumberColumn(format="%d", width="small"),
-                "Trạng thái": st.column_config.TextColumn(width="small"),
-                "Thời lượng": st.column_config.TextColumn(width="small"),
-                "Tạo lúc (UTC+7)": st.column_config.TextColumn(width="medium"),
-                "Live": st.column_config.TextColumn(width="small"),
+                "Địa điểm": st.column_config.TextColumn(width=250, pinned=True),
+                "Trạng thái": st.column_config.TextColumn(width=124),
+                "Tài khoản": st.column_config.TextColumn(width=156),
+                "Khoảng dữ liệu": st.column_config.TextColumn("Khoảng yêu cầu", width=200),
+                "Độ phủ (%)": st.column_config.NumberColumn("Độ phủ", format="%.1f%%", width=90),
+                "Tạo lúc (UTC+7)": st.column_config.TextColumn(width=166),
+                "Live": st.column_config.TextColumn("Lịch Live", width=90),
             },
         )
+        with st.container(horizontal=True, horizontal_alignment="right"):
+            st.download_button(
+                "Xuất CSV", frame.to_csv(index=False).encode("utf-8-sig"),
+                file_name="lich-su-thu-thap.csv", mime="text/csv", key="admin_history_csv",
+                on_click="ignore", icon=":material/download:",
+            )
 
     selected_indices = selection.selection.rows if selection and hasattr(selection, "selection") else []
     if selected_indices:
         idx = selected_indices[0]
         if 0 <= idx < len(rows):
             _render_collection_inspector(api, rows[idx])
-    else:
-        st.caption("Chọn một dòng trong bảng để xem chi tiết kỹ thuật, lỗi chất lượng và thao tác quản trị.")

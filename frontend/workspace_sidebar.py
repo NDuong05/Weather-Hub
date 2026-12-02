@@ -49,7 +49,9 @@ def render_sidebar(api, *, guest=False):
         'active': None if guest and st.session_state.get('workflow_login_requested')
                   else st.session_state['workflow_section'],
         'workspaceNavigation': True,
+        'theme': st.context.theme.type or 'light',
         'guest': guest,
         'username': '' if guest else st.session_state.get('auth_username', ''),
-    }, on_navigate_change=_navigate, on_login_change=_login if guest else None,
+    }, on_theme_change=lambda: None,
+        on_navigate_change=_navigate, on_login_change=_login if guest else None,
         on_logout_change=None if guest else lambda: logout_account(api))

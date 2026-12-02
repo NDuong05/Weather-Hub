@@ -11,6 +11,27 @@ import pytest
 from backend.app.storage import postgres
 
 
+@pytest.mark.parametrize('url', [None, '', 'sqlite:///local.db'])
+def test_postgres_configuration_required(monkeypatch, url, tmp_path):
+    from types import SimpleNamespace
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(postgres, 'get_settings', lambda: SimpleNamespace(
+        database_url=SecretStr(url) if url is not None else None,
+    ))
+    with pytest.raises(ValueError, match='DATABASE_URL'):
+        postgres.storage_exists(tmp_path / 'existing.sqlite3')
+    with pytest.raises(ValueError, match='DATABASE_URL'):
+        postgres.pool()
+
+
+def test_tenant_path_mapping():
+    from pathlib import Path
+
+    assert postgres.tenant_for_path(Path('data/users/42/cache/climate.sqlite3')) == 42
+    assert postgres.tenant_for_path(Path('data/cache/climate.sqlite3')) == 0
+
+
 def test_sql_translation():
     session = postgres.RepositorySession(None, 12)
     query, _ = session._statement("SELECT 1 FROM main.sqlite_master WHERE name=?")
@@ -25,6 +46,25 @@ def test_sql_translation():
         'INSERT INTO climate_points VALUES (?,?,?,?,?,?,?) ON CONFLICT(dataset,variable) DO NOTHING'
     )
     assert 'ON CONFLICT(user_id,dataset,variable)' in query
+
+
+def test_notification_admin_list_uses_postgres_rows_and_unlimited_query():
+    from types import SimpleNamespace
+    from backend.app.storage.auth_repository import AuthRepository
+
+    fields = ['id', 'pinned', 'is_active', 'read_count']
+    record = postgres.rows(SimpleNamespace(description=[SimpleNamespace(name=name) for name in fields]))
+
+    class Connection:
+        def execute(self, query, params):
+            statement, _ = postgres.RepositorySession(None, 0)._statement(query)
+            assert 'LIMIT' not in statement
+            assert params['limit'] == -1
+            return [record((1, 1, 0, 2))]
+
+    assert AuthRepository._list_notifications(
+        Connection(), user_id=None, include_inactive=True, limit=-1,
+    ) == [{'id': 1, 'pinned': True, 'is_active': False, 'read_count': 2}]
 
 
 @pytest.fixture(scope='module')
@@ -54,6 +94,19 @@ def pg_database():
         else:
             os.environ['DATABASE_URL'] = previous
         get_settings.cache_clear()
+
+
+def test_postgres_notification_admin_list(pg_database, tmp_path):
+    from backend.app.storage.auth_repository import AuthRepository
+
+    repository = AuthRepository(tmp_path / 'system' / 'auth.sqlite3')
+    first = repository.create_notification(title='First', message='Content', now=100)
+    second = repository.create_notification(title='Second', message='Content', pinned=True, now=200)
+    repository.update_notification(first['id'], is_active=False)
+    assert repository.list_notifications(include_inactive=True, limit=-1) == [
+        {**second, 'read_count': 0}, {**first, 'is_active': False, 'read_count': 0},
+    ]
+    assert repository.list_notifications(limit=1) == [second]
 
 
 def test_postgres_tenant_isolation_and_rollback(pg_database, tmp_path):

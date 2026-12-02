@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 
 from backend.app.api.auth import router as auth_router
+import backend.app.api.google_auth  # registers the Google routes on auth_router
 from backend.app.api.auth_dependencies import require_current_user
 from backend.app.api.climate import router as climate_router
 from backend.app.api.downloads import router as downloads_router
@@ -72,6 +73,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     scheduler = None
     live_scheduler = None
     settings = get_settings()
+    postgres.configured()
     if settings.auth_enabled and settings.admin_password:
         get_auth_service().provision_admin(settings.admin_username, settings.admin_password)
     from backend.app.storage.collection_repository import (

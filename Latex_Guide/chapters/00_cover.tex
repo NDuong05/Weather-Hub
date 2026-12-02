@@ -1,61 +1,57 @@
 % ==============================================================================
-% chapters/00_cover.tex - Trang bia Tai lieu Huong dan User & Developer
+% chapters/00_cover.tex - Trang bia (dong bo layout voi Latex_Report/frontmatter/cover.tex)
 % ==============================================================================
 \begin{titlepage}
 \thispagestyle{empty}
 \begin{tikzpicture}[remember picture, overlay]
-    \draw[draw=NavyPrimary, line width=1.4pt]
-        ([xshift=1.4cm, yshift=-1.4cm]current page.north west)
+    \draw[line width=1.8pt, color=NavyPrimary]
+        ($(current page.north west)+(2.2cm,-2.0cm)$)
         rectangle
-        ([xshift=-1.4cm, yshift=1.4cm]current page.south east);
-    \draw[draw=TealAccent, line width=0.6pt]
-        ([xshift=1.55cm, yshift=-1.55cm]current page.north west)
+        ($(current page.south east)+(-1.6cm,2.0cm)$);
+    \draw[line width=0.6pt, color=NavyPrimary]
+        ($(current page.north west)+(2.35cm,-2.15cm)$)
         rectangle
-        ([xshift=-1.55cm, yshift=1.55cm]current page.south east);
+        ($(current page.south east)+(-1.75cm,2.15cm)$);
 \end{tikzpicture}
 
-\centering
-\vspace*{0.6cm}
-{\fontsize{13pt}{17pt}\selectfont\bfseries TRƯỜNG ĐẠI HỌC SÀI GÒN}\\
-{\fontsize{12pt}{16pt}\selectfont\bfseries KHOA CÔNG NGHỆ THÔNG TIN}\\[0.6cm]
+\begin{center}
+    {\fontsize{14pt}{17pt}\selectfont\bfseries TRƯỜNG ĐẠI HỌC SÀI GÒN}\\[4pt]
+    {\fontsize{13pt}{16pt}\selectfont\bfseries KHOA CÔNG NGHỆ THÔNG TIN}\\[6pt]
+    \rule{6cm}{0.8pt}
 
-\includegraphics[width=3.0cm]{figures/sgu_logo.jpg}\\[0.8cm]
+    \vspace{0.8cm}
 
-{\fontsize{13pt}{17pt}\selectfont\bfseries\color{SlateSecondary} HỌC PHẦN: SEMINAR CHUYÊN ĐỀ}\\[0.5cm]
+    \includegraphics[width=2.8cm]{figures/sgu_logo.jpg}
 
-\begin{tcolorbox}[
-    colback=SoftTint,
-    colframe=NavyPrimary,
-    boxrule=1pt,
-    arc=3pt,
-    width=0.90\textwidth,
-    top=14pt,
-    bottom=14pt,
-    halign=center
-]
-    {\fontsize{16pt}{22pt}\selectfont\bfseries\color{NavyPrimary}
-    TÀI LIỆU HƯỚNG DẪN SỬ DỤNG \& PHÁT TRIỂN\\
-    HỆ THỐNG WEATHER HUB}\\[0.35cm]
-    {\fontsize{11.5pt}{16pt}\selectfont\itshape\color{TextDark}
-    Nền tảng thu thập, kiểm định, phân tích dữ liệu khí tượng Open-Meteo\\
-    và Trợ lý AI tích hợp (ERA)}
-\end{tcolorbox}
+    \vspace{0.9cm}
 
-\vspace{0.9cm}
-\begin{flushleft}
-\hspace{2.0cm}
-\begin{tabular}{@{}L{4.5cm}L{7.5cm}@{}}
-    \textbf{Giảng viên hướng dẫn:} & \textbf{ThS. Phạm Thế Bảo} \\[6pt]
-    \textbf{Nhóm thực hiện:} & \textbf{Nhóm 21} \\[4pt]
-    & 1. Nguyễn Dương \hfill MSSV: 3123560011 \\
-    & 2. Hồ Quốc Đạt \hfill MSSV: 3123560016 \\
-    & 3. Đỗ Hữu Lộc \hfill MSSV: 3123410201 \\
-    & 4. Nguyễn Đức Minh \hfill MSSV: 3123410218 \\
-    & 5. Nguyễn Tuấn Kiệt \hfill MSSV: 3123560044 \\
-\end{tabular}
-\end{flushleft}
+    {\fontsize{14pt}{18pt}\selectfont\bfseries MÔN: SEMINAR CHUYÊN ĐỀ}
 
-\vfill
-{\fontsize{11.5pt}{15pt}\selectfont\bfseries Thành phố Hồ Chí Minh, năm 2026}
-\vspace*{0.4cm}
+    \vspace{0.8cm}
+
+    {\fontsize{15pt}{21pt}\selectfont\bfseries\color{NavyPrimary}
+        ĐỀ TÀI: XÂY DỰNG NỀN TẢNG HỖ TRỢ THU THẬP\\
+        VÀ PHÂN TÍCH DỮ LIỆU KHÍ TƯỢNG\\
+        TÍCH HỢP TRỢ LÝ AI (WEATHER HUB)
+    }
+
+    \vspace{1.0cm}
+
+    {\fontsize{13pt}{17pt}\selectfont\bfseries NHÓM 21}\\[8pt]
+    \begin{tabular}{ll}
+        1. Nguyễn Dương     & MSSV: 3123560011 \\
+        2. Hồ Quốc Đạt      & MSSV: 3123560016 \\
+        3. Đỗ Hữu Lộc       & MSSV: 3123410201 \\
+        4. Nguyễn Đức Minh  & MSSV: 3123410218 \\
+        5. Nguyễn Tuấn Kiệt & MSSV: 3123560044 \\
+    \end{tabular}
+
+    \vspace{1.1cm}
+
+    {\fontsize{13pt}{17pt}\selectfont\bfseries Giảng viên hướng dẫn: GV: Phạm Thế Bảo}
+
+    \vfill
+
+    {\fontsize{13pt}{17pt}\selectfont\bfseries Thành phố Hồ Chí Minh, năm 2026}
+\end{center}
 \end{titlepage}

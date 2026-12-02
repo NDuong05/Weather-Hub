@@ -14,7 +14,7 @@ API Backend & \code{FastAPI >= 0.115.0}, \code{Uvicorn >= 0.30.0}, \code{Pydanti
 \hline
 Giao diện Web & \code{Streamlit >= 1.67.0,<2}, Custom Components v2 & Vận hành \code{User App} (\code{:8501}) và \code{Admin Portal} (\code{:8502}); cầu nối JS lưu lịch sử ERA qua \code{localStorage} và phiên qua \code{sessionStorage}. \\
 \hline
-Lưu trữ CSDL & \code{SQLite 3} (chế độ \code{WAL}) & Lưu trữ 3 tầng (quản trị, cache dùng chung, kho riêng từng tài khoản) không cần máy chủ CSDL ngoài. \\
+Lưu trữ CSDL & \code{PostgreSQL 16} (schema \code{weatherhub} + RLS theo \code{user_id}) & Lưu trữ tập trung bắt buộc qua \code{DATABASE_URL=postgresql://...} khi chạy Docker. \\
 \hline
 Lập lịch nền & \code{APScheduler >= 3.10.0} & Chạy tác vụ nền định kỳ mỗi 60 giây cho hệ thống cập nhật tự động \textit{Live Refresh} và \textit{Adaptive Backoff}. \\
 \hline

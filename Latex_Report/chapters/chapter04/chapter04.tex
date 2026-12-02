@@ -5,7 +5,7 @@
 \label{chap:implementation}
 
 \section{Môi trường triển khai và tổ chức mã nguồn}
-Hệ thống Weather Hub được phân tích và đối chiếu trực tiếp trên phiên bản mã nguồn hiện hành. Môi trường mục tiêu yêu cầu Python \code{3.11+} cùng các thư viện khai báo trong \code{requirements.txt} (\code{FastAPI >= 0.115.0}, \code{Uvicorn >= 0.30.0}, \code{Streamlit >= 1.67.0,<2}, \code{APScheduler >= 3.10.0}, \code{Plotly >= 5.24.0}, \code{OpenPyXL >= 3.1.0}, \code{pwdlib[argon2] >= 0.2.1}). Hệ thống hỗ trợ khởi chạy đồng thời ba dịch vụ qua \code{run_all.bat} hoặc chế độ giả lập ngoại tuyến \code{run_all.bat mock}.
+Hệ thống Weather Hub được phân tích và đối chiếu trực tiếp trên phiên bản mã nguồn hiện hành. Môi trường mục tiêu yêu cầu Python \code{3.11+} cùng các thư viện khai báo trong \code{requirements.txt} (\code{FastAPI >= 0.115.0}, \code{Uvicorn >= 0.30.0}, \code{Streamlit >= 1.67.0,<2}, \code{APScheduler >= 3.10.0}, \code{Plotly >= 5.24.0}, \code{OpenPyXL >= 3.1.0}, \code{pwdlib[argon2] >= 0.2.1}). Đường chạy chính là Docker Compose 4 dịch vụ (\code{postgres}, \code{api}, \code{app}, \code{admin}). Trên Windows vẫn còn \code{run_all.bat} / \code{run_all.bat mock} để mở ba cửa sổ cục bộ khi đã có PostgreSQL qua \code{DATABASE_URL}.
 
 Cấu trúc mã nguồn được tổ chức thành bốn thư mục chính (đếm trực tiếp theo tệp hiện hữu trong repository, không bao gồm \code{.git}, \code{__pycache__}):
 
@@ -13,16 +13,16 @@ Cấu trúc mã nguồn được tổ chức thành bốn thư mục chính (đ�
 
 \textbf{Thư mục \code{frontend/}:} Chứa giao diện \code{User App} (\code{workflow.py}, \code{home.py}, \code{library.py}, \code{ai_chat.py}, ...), thư mục \code{frontend/admin/} cho 6 trang \code{Admin Portal}, và \code{frontend/components/} cho các thành phần Plotly, Custom Components v2, JS/CSS.
 
-\textbf{Thư mục \code{tests/}:} Bao gồm 57 tệp Python với \code{conftest.py} cùng 56 tệp kiểm thử tự động (\code{test_*.py}), chứa 507 hàm \code{def test_*} tĩnh và các ca nhân bản qua \code{@pytest.mark.parametrize}.
+\textbf{Thư mục \code{tests/}:} Bao gồm 58 tệp \code{test_*.py}, chứa 540 hàm \code{def test_*} tĩnh và các ca nhân bản qua \code{@pytest.mark.parametrize}.
 
-\textbf{Thư mục \code{scripts/}:} Chứa 10 kịch bản kiểm tra và đánh giá (\code{baseline_offline.py}, \code{compare_ai_models.py}, \code{browser_review.py}, \code{review_ai_chat.py}, \code{review_era_dialogue.py}, \code{check_*.py}, \code{agent_fixtures.py}).
+\textbf{Thư mục \code{scripts/}:} Chứa các kịch bản kiểm tra và xuất/nhập dữ liệu (\code{baseline_offline.py}, \code{compare_ai_models.py}, \code{browser_review.py}, \code{review_ai_chat.py}, \code{review_era_dialogue.py}, \code{check_*.py}, \code{agent_fixtures.py}, \code{export_data.py}, \code{import_data.py}).
 
 \subsection{Kết quả triển khai dịch vụ REST API Backend (OpenAPI / Swagger UI)}
-Dịch vụ lõi \code{Weather Data API} (\code{backend/app/main.py}, cổng \code{:8000}) tự động xuất bản đặc tả \code{OpenAPI 3.1} tương tác tại đường dẫn \code{http://127.0.0.1:8000/docs}, tích hợp xác thực \code{Bearer} qua nút \textit{Authorize} và tổ chức các tuyến REST API theo đúng phân tách chức năng của hệ thống (chi tiết từng tuyến được đặc tả tại \appref{app:rest_api}). Kết quả triển khai thực tế giao diện Swagger~UI được thể hiện qua ba cặp khung hình liên tiếp: nhóm kiểm tra sức khỏe, thông báo hệ thống, xác thực và phân tích trực tiếp (\figref{fig:ui_swagger_core}), nhóm truy vấn và quản lý kho dữ liệu lưu trữ nội bộ SQLite (\figref{fig:ui_swagger_sqlite}), cùng nhóm trợ lý AI \textbf{ERA}, tiến trình thu thập nền và đồng bộ hóa dữ liệu (\figref{fig:ui_swagger_services}).
+Dịch vụ lõi \code{Weather Data API} (\code{backend/app/main.py}, cổng \code{:8000}) tự động xuất bản đặc tả \code{OpenAPI 3.1} tương tác tại đường dẫn \code{http://127.0.0.1:8000/docs}, tích hợp xác thực \code{Bearer} qua nút \textit{Authorize} và tổ chức các tuyến REST API theo đúng phân tách chức năng của hệ thống (chi tiết từng tuyến được đặc tả tại \appref{app:rest_api}). Kết quả triển khai thực tế giao diện Swagger~UI được thể hiện qua ba cặp khung hình liên tiếp: nhóm kiểm tra sức khỏe, thông báo hệ thống, xác thực và phân tích trực tiếp (\figref{fig:ui_swagger_core}), nhóm truy vấn và quản lý kho dữ liệu lưu trữ nội bộ PostgreSQL (\figref{fig:ui_swagger_storage}), cùng nhóm trợ lý AI \textbf{ERA}, tiến trình thu thập nền và đồng bộ hóa dữ liệu (\figref{fig:ui_swagger_services}).
 
 \screenshotpair{backend_swagger_openapi.1.png}{Phần đầu trang OpenAPI 3.1 (Weather Data API 0.1.0), nút xác thực Authorize và các nhóm endpoint health, system.}{backend_swagger_openapi.2.png}{Nhóm xác thực auth và nhóm phân tích khí tượng trực tiếp climate (/api/v1/climate/*).}{Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 1: Nhóm hệ thống, xác thực và phân tích trực tiếp.}{fig:ui_swagger_core}
 
-\screenshotpair{backend_swagger_openapi.3.png}{Nhóm truy vấn dữ liệu khí tượng lưu trữ nội bộ stored climate (SQLite only).}{backend_swagger_openapi.4.png}{Nhóm quản lý bộ dữ liệu, kiểm định chất lượng và lịch cập nhật tự động collections (SQLite only).}{Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 2: Nhóm truy vấn và quản lý kho dữ liệu SQLite.}{fig:ui_swagger_sqlite}
+\screenshotpair{backend_swagger_openapi.3.png}{Nhóm truy vấn dữ liệu khí tượng lưu trữ nội bộ stored climate (PostgreSQL).}{backend_swagger_openapi.4.png}{Nhóm quản lý bộ dữ liệu, kiểm định chất lượng và lịch cập nhật tự động collections (PostgreSQL).}{Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 2: Nhóm truy vấn và quản lý kho dữ liệu PostgreSQL.}{fig:ui_swagger_storage}
 
 \screenshotpair{backend_swagger_openapi.5.png}{Nhóm trợ lý AI ERA (agent) và nhóm quản lý tiến trình tác vụ thu thập nền (downloads).}{backend_swagger_openapi.6.png}{Nhóm điều phối và kiểm tra trạng thái đồng bộ hóa dữ liệu (synchronization).}{Giao diện tài liệu REST API tương tác (Swagger UI) tại cổng 8000 -- Phần 3: Nhóm trợ lý AI, tác vụ nền và đồng bộ hóa.}{fig:ui_swagger_services}
 
@@ -51,7 +51,7 @@ Chuyển sang phân khu \textit{Biểu đồ}, người dùng có thể bật tr
 
 \screenshotpair{user_chart_comparison.1.jpg}{Khung cấu hình đối chiếu hai bộ dữ liệu (Hà Nội và Thành phố New York) cùng 3 chỉ số trung bình và độ chênh lệch (+12.65~°C).}{user_chart_comparison.2.jpg}{Đồ thị đường chồng 2 chuỗi nhiệt độ theo giờ (UTC+7), bảng thống kê đối chiếu chi tiết và nút tải Excel (.xlsx).}{Giao diện chế độ So sánh 2 bộ dữ liệu khí tượng trên phân khu Biểu đồ.}{fig:ui_comparison}
 
-\screenshotfigure{era_ai_conversation.png}{Khung hội thoại trợ lý AI ERA đọc ngữ cảnh biểu đồ nhiệt độ Hà Nội đang xem và trả lời có căn cứ từ SQLite.}{fig:ui_era_chat}{Mở biểu tượng ERA ở góc phải màn hình Biểu đồ và đặt câu hỏi nhận xét số liệu đang hiển thị.}
+\screenshotfigure{era_ai_conversation.png}{Khung hội thoại trợ lý AI ERA đọc ngữ cảnh biểu đồ nhiệt độ Hà Nội đang xem và trả lời có căn cứ từ PostgreSQL.}{fig:ui_era_chat}{Mở biểu tượng ERA ở góc phải màn hình Biểu đồ và đặt câu hỏi nhận xét số liệu đang hiển thị.}
 
 \section{Kết quả triển khai giao diện quản trị}
 Cổng quản trị \code{Admin Portal} (\code{admin_app.py}, cổng \code{:8502}) tiếp nhận phiên quản trị thông qua vé bàn giao 1 lần (\code{?handoff=<ticket>}) hoặc đăng nhập trực tiếp, bao gồm đầy đủ 6 trang chức năng chuyên biệt trong \code{frontend/admin/} được trình bày trực tiếp theo đúng thứ tự điều hướng dưới đây:
@@ -117,7 +117,7 @@ Kịch bản đánh giá tự động trên bộ tình huống giả lập giúp
 \section{Kiểm thử hệ thống}
 Công tác kiểm thử của Weather Hub được tổ chức thành ba lớp bổ trợ lẫn nhau:
 
-\textbf{Kiểm thử tự động \code{pytest} (Unit \& Integration):} Kiểm tra tĩnh toàn bộ thư mục \code{tests/} ghi nhận tổng cộng 56 tệp \code{test_*.py} với 507 hàm \code{def test_*} tĩnh trước khi mở rộng \code{parametrize}. Theo tài liệu \code{README.md} và đề cương hiện hành, khi chạy bộ kiểm thử ngoại tuyến ghi nhận tổng cộng \textbf{704 ca kiểm thử} (gồm \textbf{703 ca đạt} và \textbf{1 ca tích hợp trực tuyến bỏ qua} theo cấu hình ngoại tuyến).
+\textbf{Kiểm thử tự động \code{pytest} (Unit \& Integration):} Kiểm tra tĩnh toàn bộ thư mục \code{tests/} ghi nhận tổng cộng 58 tệp \code{test_*.py} với 540 hàm \code{def test_*} tĩnh trước khi mở rộng \code{parametrize} (đếm trực tiếp trên mã nguồn hiện hành).
 
 \textbf{Kiểm thử giao diện \code{Streamlit AppTest}:} Các tệp như \code{test_phase3_workflow.py}, \code{test_ai_chat_ui.py}, \code{test_admin_site.py} kiểm chứng luồng tương tác biểu mẫu, trạng thái session và hiển thị lỗi không cần mở trình duyệt.
 
@@ -127,4 +127,4 @@ Công tác kiểm thử của Weather Hub được tổ chức thành ba lớp b
 \input{tables/chapter04/tab_test_matrix.tex}
 
 \section{Đánh giá kết quả và hạn chế}
-Qua quá trình triển khai và kiểm chứng mã nguồn, hệ thống đã đáp ứng đầy đủ các mục tiêu kỹ thuật đề ra: tách bạch 3 tiến trình và 3 lớp lưu trữ SQLite, tối ưu thu thập Open-Meteo qua \textit{Shared Cache}, \textit{Gap-Filling} và \textit{Singleflight}, tự động hóa cập nhật theo mốc giờ chẵn kèm \textit{Adaptive Backoff}, và đảm bảo an toàn cho trợ lý AI \textbf{ERA} theo nguyên tắc \textit{DB-Only Grounding}. Bộ ảnh chụp thực tế gồm 24/24 khung hình đã bao phủ đầy đủ \code{User App} (bao gồm \textit{So sánh 2 bộ dữ liệu} và phiên hội thoại \textbf{ERA} tại \figref{fig:ui_era_chat}), toàn bộ 6 trang \code{Admin Portal} và giao diện tài liệu OpenAPI~3.1. Đồng thời, thực nghiệm đo hiệu năng \textit{Shared Cache / Singleflight} (\tabref{tab:cache_singleflight_eval}) đã được thực thi và ghi nhận số liệu đầy đủ trên môi trường thực tế.
+Qua quá trình triển khai và kiểm chứng mã nguồn, hệ thống đã đáp ứng đầy đủ các mục tiêu kỹ thuật đề ra: tách bạch 3 tiến trình và lưu trữ PostgreSQL tập trung, tối ưu thu thập Open-Meteo qua \textit{Shared Cache}, \textit{Gap-Filling} và \textit{Singleflight}, tự động hóa cập nhật theo mốc giờ chẵn kèm \textit{Adaptive Backoff}, và đảm bảo an toàn cho trợ lý AI \textbf{ERA} theo nguyên tắc \textit{DB-Only Grounding}. Bộ ảnh chụp thực tế gồm 24/24 khung hình đã bao phủ đầy đủ \code{User App} (bao gồm \textit{So sánh 2 bộ dữ liệu} và phiên hội thoại \textbf{ERA} tại \figref{fig:ui_era_chat}), toàn bộ 6 trang \code{Admin Portal} và giao diện tài liệu OpenAPI~3.1. Đồng thời, thực nghiệm đo hiệu năng \textit{Shared Cache / Singleflight} (\tabref{tab:cache_singleflight_eval}) đã được thực thi và ghi nhận số liệu đầy đủ trên môi trường thực tế.

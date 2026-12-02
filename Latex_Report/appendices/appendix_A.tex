@@ -4,7 +4,7 @@
 \chapter{DANH SÁCH REST API CỦA HỆ THỐNG}
 \label{app:rest_api}
 
-Phụ lục này tổng hợp đầy đủ các tuyến REST API hiện thực trong \code{backend/app/api/} (tương ứng với giao diện Swagger~UI đã trình bày tại \figref{fig:ui_swagger_core}, \figref{fig:ui_swagger_sqlite} và \figref{fig:ui_swagger_services}), bao gồm đường dẫn, phương thức HTTP, yêu cầu phân quyền và chức năng xử lý.
+Phụ lục này tổng hợp đầy đủ các tuyến REST API hiện thực trong \code{backend/app/api/} (tương ứng với giao diện Swagger~UI đã trình bày tại \figref{fig:ui_swagger_core}, \figref{fig:ui_swagger_storage} và \figref{fig:ui_swagger_services}), bao gồm đường dẫn, phương thức HTTP, yêu cầu phân quyền và chức năng xử lý.
 
 {\small\urlstyle{tt}
 \begin{longtable}{|L{1.8cm}|L{5.0cm}|L{1.9cm}|L{4.9cm}|}
@@ -91,7 +91,7 @@ Phụ lục này tổng hợp đầy đủ các tuyến REST API hiện thực t
 \hline
 \code{POST} & \nolinkurl{/api/v1/agent/chat} & User & Gửi câu hỏi tới ERA AI kèm \code{view_context}. \\
 \hline
-\code{POST} & \nolinkurl{/api/v1/agent/resolve-action} & User & Xác thực lại nút điều hướng \code{UIAction} trên SQLite. \\
+\code{POST} & \nolinkurl{/api/v1/agent/resolve-action} & User & Xác thực lại nút điều hướng \code{UIAction} trên PostgreSQL. \\
 \hline
 \end{longtable}
 }

@@ -3,34 +3,34 @@
 % ==============================================================================
 \begin{table}[H]
 \centering
-\caption{Các biến môi trường chính của Backend, AI và Frontend (đối chiếu \code{config.py}, \code{ai/config.py}, \code{.env.example}).}
+\caption{Các biến môi trường chính (đối chiếu \code{config.py}, \code{ai/config.py}, \code{.env.example}).}
 \label{tab:env_vars}
 {\footnotesize
 \begin{tabularx}{\textwidth}{|L{4.1cm}|L{3.5cm}|Y|}
 \hline
 \textbf{Biến môi trường} & \textbf{Mặc định} & \textbf{Ý nghĩa và ràng buộc} \\
 \hline
-\code{CLIMATE_PROVIDER} & \code{open_meteo} & Nguồn thu thập chính: \code{open_meteo}, \code{mock}, \code{era5}, \code{era5_land_timeseries}. \\
+\code{CLIMATE_PROVIDER} & \code{open_meteo} & Nguồn chính \code{open_meteo} (+ \code{mock} dev); \code{era5}, \code{era5_land_timeseries} chỉ còn legacy xem lại bộ cũ (bị chặn tạo mới). \\
 \hline
-\code{DATABASE_URL} & \code{None} (dùng SQLite) & Chuỗi kết nối \code{postgresql://...}. Khi đặt, toàn bộ repository chuyển sang PostgreSQL với RLS theo \code{user_id}. \\
+\code{DATABASE_URL} & Bắt buộc \code{postgresql://...} (Docker) & Runtime yêu cầu PostgreSQL; \code{lifespan} từ chối khởi động nếu thiếu/sai scheme. \\
 \hline
 \code{POSTGRES_PASSWORD} & Bắt buộc với Docker & Mật khẩu cho PostgreSQL trong \code{docker-compose.yml} (chỉ dùng chữ, số, \code{-}, \code{_}). \\
 \hline
-\code{DATA_DIR} & \code{data} (Docker: \code{/app/data}) & Thư mục lưu SQLite cục bộ hoặc artifact tải về. \\
+\code{DATA_DIR} & \code{/app/data} (Docker) & Thư mục artifact tải về trong container (volume \code{artifacts}). \\
 \hline
 \code{AUTH_ENABLED} & \code{true} & Bật xác thực Bearer token và cô lập dữ liệu theo từng tài khoản. \\
 \hline
 \code{ADMIN_USERNAME}, \code{ADMIN_PASSWORD} & \code{admin}, \code{None} & \code{ADMIN_PASSWORD} (8--128 ký tự) tạo admin khi khởi động nếu tài khoản chưa tồn tại; không ghi đè mật khẩu admin đã đổi. \\
 \hline
-\code{CDS_URL}, \code{CDS_API_KEY} & \code{None} & Thông tin kết nối Copernicus CDS (chỉ dùng khi bật nguồn \code{era5} kế thừa). \\
+\code{CDS_URL}, \code{CDS_API_KEY} & \code{None} & Legacy ERA5/CDS (chỉ xem lại bộ cũ, không dùng cho thu thập mới). \\
 \hline
-\code{ERA5_SYNC_ENABLED} & \code{false} & Bộ đồng bộ ERA5 kế thừa (không chạy nếu \code{CLIMATE_PROVIDER=open_meteo}). \\
+\code{ERA5_SYNC_ENABLED} & \code{false} & Legacy (không chạy khi \code{CLIMATE_PROVIDER=open_meteo}). \\
 \hline
 \code{AI_BASE_URL}, \code{AI_MODEL}, \code{AI_API_KEY} & \code{https://modelapi.vn/v1}, \code{gpt-6-luna}, \code{None} & Cấu hình LLM mặc định (\code{AI_BASE_URL} bắt buộc \code{https://}). Có thể bị ghi đè qua Admin Portal trong DB. \\
 \hline
 \code{AI_REASONING_EFFORT}, \code{AI_TIMEOUT_SECONDS}, \code{AI_MAX_OUTPUT_TOKENS} & \code{low}, \code{25} (\code{.env.example}: \code{30}), \code{1024} & Mức suy luận (\code{low/medium/high}), timeout (>0..120s) và giới hạn token (256..4096). \\
 \hline
-\code{API_BASE_URL}, \code{API_TIMEOUT_SECONDS} & \code{http://localhost:8000}, \code{180.0} & URL và timeout HTTP từ Streamlit (\code{run_all.bat}: User 900s, Admin 60s). \\
+\code{API_BASE_URL}, \code{API_TIMEOUT_SECONDS} & \code{http://localhost:8000}, \code{180.0} & URL và timeout HTTP từ Streamlit. \\
 \hline
 \code{ADMIN_BASE_URL}, \code{MAIN_APP_URL} & \code{http://localhost:8502}, \code{http://localhost:8501} & Địa chỉ chuyển tiếp phiên giữa User App và Admin Portal. \\
 \hline

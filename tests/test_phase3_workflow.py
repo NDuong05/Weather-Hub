@@ -89,7 +89,7 @@ def test_home_recent_uses_latest_three_complete_collections_across_pages(monkeyp
 def test_home_is_default_and_shortcut_opens_collection(ui):
     app = AppTest.from_file(str(Path('app.py').resolve())).run(timeout=15)
     assert app.session_state['workflow_section'] == 'Trang chủ'
-    assert app.title[0].value == 'Khám phá dữ liệu khí tượng'
+    assert app.title[0].value == 'Thu thập và phân tích dữ liệu khí tượng'
     assert app.button(key='home_open_folder_open')
     assert app.button(key='home_open_monitoring')
     assert not any(button.key == 'collect_now' for button in app.button)
@@ -124,7 +124,7 @@ def test_guest_home_previews_all_six_hourly_weather_variables(monkeypatch):
     try:
         app = AppTest.from_file(str(Path('app.py').resolve()), default_timeout=15).run()
         assert app.session_state['workflow_section'] == 'Trang chủ'
-        assert app.title[0].value == 'Khám phá dữ liệu khí tượng'
+        assert app.title[0].value == 'Thu thập và phân tích dữ liệu khí tượng'
         assert not app.tabs
         assert not any(button.key == 'home_ask_era' for button in app.button)
         assert any('Chế độ xem thử · Dữ liệu demo' in item.value for item in app.markdown)

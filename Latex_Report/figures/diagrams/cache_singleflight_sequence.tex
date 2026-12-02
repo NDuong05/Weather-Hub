@@ -17,7 +17,7 @@
     \node[part] (sf)  at (8.0,0) {\textbf{Singleflight}\\(Trong tiến trình)};
     \node[part] (sc)  at (12.0,0) {\textbf{SharedCache}\\(TTL = 1800s)};
     \node[part] (om)  at (16.0,0) {\textbf{Open-Meteo}\\(Archive / Live)};
-    \node[part] (db)  at (20.0,0) {\textbf{Kho User}\\(BEGIN IMMEDIATE)};
+    \node[part] (db)  at (20.0,0) {\textbf{Kho User}\\(PostgreSQL)};
 
     \foreach \x in {0.0, 4.0, 8.0, 12.0, 16.0, 20.0} {
         \draw[draw=BorderGray, line width=0.8pt] (\x,-0.55) -- (\x,-10.9);

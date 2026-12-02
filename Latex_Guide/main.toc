@@ -1,0 +1,49 @@
+\contentsline {chapter}{\numberline {1}HƯỚNG DẪN SỬ DỤNG (USER GUIDE)}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Giới thiệu, quy ước dữ liệu và cổng truy cập}{1}{section.1.1}%
+\contentsline {subsection}{Ba quy ước cốt lõi khi đọc số liệu}{1}{subsection*.2}%
+\contentsline {subsection}{Cổng truy cập cho người dùng}{1}{subsection*.3}%
+\contentsline {section}{\numberline {1.2}Làm quen giao diện và 6 chỉ số thời tiết}{1}{section.1.2}%
+\contentsline {subsection}{Bốn khu vực chính trên màn hình làm việc}{1}{subsection*.4}%
+\contentsline {subsection}{Sáu chỉ số thời tiết nhận được}{1}{subsection*.5}%
+\contentsline {section}{\numberline {1.3}Xem thử, đăng ký và đăng nhập}{1}{section.1.3}%
+\contentsline {subsection}{Chế độ xem thử (Khách tham quan)}{1}{subsection*.7}%
+\contentsline {subsection}{Tạo tài khoản mới}{2}{subsection*.8}%
+\contentsline {subsection}{Đăng nhập và quy tắc phiên 12 giờ}{2}{subsection*.9}%
+\contentsline {section}{\numberline {1.4}Thu thập dữ liệu thời tiết}{2}{section.1.4}%
+\contentsline {subsection}{Bước 1: Chọn địa điểm (2 cách)}{2}{subsection*.10}%
+\contentsline {subsection}{Bước 2: Chọn khoảng thời gian (UTC+7)}{2}{subsection*.11}%
+\contentsline {subsection}{Bước 3: Bấm thu thập, theo dõi và hủy hoặc gộp bộ dữ liệu}{3}{subsection*.13}%
+\contentsline {section}{\numberline {1.5}Quản lý Kho dữ liệu và xuất CSV / Excel}{3}{section.1.5}%
+\contentsline {section}{\numberline {1.6}Vẽ biểu đồ và so sánh hai bộ dữ liệu}{4}{section.1.6}%
+\contentsline {subsection}{Chế độ Biểu đồ đơn}{4}{subsection*.14}%
+\contentsline {subsection}{Chế độ So sánh 2 bộ dữ liệu}{4}{subsection*.16}%
+\contentsline {section}{\numberline {1.7}Tự động cập nhật theo giờ (Live Refresh)}{4}{section.1.7}%
+\contentsline {section}{\numberline {1.8}Trợ lý AI ERA, Thông báo và Cổng Quản trị (:8502)}{5}{section.1.8}%
+\contentsline {subsection}{Trợ lý AI ERA, Thông báo và Giao diện}{5}{subsection*.18}%
+\contentsline {subsection}{Hướng dẫn nhanh Cổng Quản trị (:8502)}{5}{subsection*.19}%
+\contentsline {section}{\numberline {1.9}Xử lý sự cố thường gặp cho người dùng}{6}{section.1.9}%
+\contentsline {chapter}{\numberline {2}HƯỚNG DẪN PHÁT TRIỂN (DEVELOPER GUIDE)}{7}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Kiến trúc tổng thể và cấu trúc mã nguồn}{7}{section.2.1}%
+\contentsline {subsection}{Ngăn xếp công nghệ chính (\code {requirements.txt})}{7}{subsection*.22}%
+\contentsline {subsection}{Tổ chức thư mục mã nguồn}{8}{subsection*.23}%
+\contentsline {section}{\numberline {2.2}Thiết lập môi trường, khởi chạy và triển khai}{8}{section.2.2}%
+\contentsline {subsection}{Triển khai chuẩn bằng Docker Compose + PostgreSQL 16}{8}{subsection*.25}%
+\contentsline {subsection}{Danh mục biến môi trường}{9}{subsection*.26}%
+\contentsline {section}{\numberline {2.3}Quyết định thiết kế và lưu ý kỹ thuật quan trọng}{9}{section.2.3}%
+\contentsline {subsection}{Nguồn mặc định Open-Meteo và nguồn ERA5 kế thừa}{9}{subsection*.28}%
+\contentsline {subsection}{Ba thế hệ API đọc dữ liệu}{9}{subsection*.29}%
+\contentsline {subsection}{Lưu trữ Kelvin và dịch giờ biến tích lũy}{9}{subsection*.30}%
+\contentsline {subsection}{Thứ tự render Streamlit và bất đối xứng UI/API}{10}{subsection*.31}%
+\contentsline {section}{\numberline {2.4}Lưu trữ dữ liệu: PostgreSQL tập trung}{10}{section.2.4}%
+\contentsline {section}{\numberline {2.5}Luồng xử lý cốt lõi và Trợ lý AI ERA}{10}{section.2.5}%
+\contentsline {subsection}{Thu thập nền, Shared Cache, Singleflight và Hợp nhất nguyên tử}{11}{subsection*.33}%
+\contentsline {subsection}{Live Scheduler và quy tắc chuyển đổi biến}{11}{subsection*.34}%
+\contentsline {subsection}{Trợ lý AI ERA (DB-Only Grounding)}{11}{subsection*.35}%
+\contentsline {section}{\numberline {2.6}Bảo mật, REST API và Checklist mở rộng}{11}{section.2.6}%
+\contentsline {subsection}{Cơ chế bảo mật cốt lõi}{11}{subsection*.36}%
+\contentsline {subsection}{Danh mục các nhóm REST API chính}{11}{subsection*.37}%
+\contentsline {subsection}{Checklist mở rộng hệ thống}{13}{subsection*.39}%
+\contentsline {section}{\numberline {2.7}Kiểm thử tự động, Scripts và Cẩm nang gỡ lỗi}{14}{section.2.7}%
+\contentsline {subsection}{Chạy kiểm thử tự động và công cụ hỗ trợ}{14}{subsection*.40}%
+\contentsline {subsection}{Cẩm nang gỡ lỗi và vận hành cho Developer}{14}{subsection*.41}%
+\contentsfinish 

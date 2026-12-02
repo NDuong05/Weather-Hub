@@ -13,6 +13,7 @@ from .shell import (
     navigate_admin,
     render_kpi,
     render_page_header,
+    status_color,
     vietnam_datetime,
 )
 
@@ -178,6 +179,7 @@ def _render_live_inspector(api: DashboardApiClient, row: dict) -> None:
             st.badge(status_label, color=color)
 
         st.markdown(_backoff_explanation(row))
+        st.caption(f"Cập nhật gần nhất · {format_vn_time(row.get('last_refreshed_at'))} (UTC+7)")
 
         if user_id is None or not collection_id:
             return
@@ -242,13 +244,14 @@ def _render_live_inspector(api: DashboardApiClient, row: dict) -> None:
 
 
 def _render_live_schedules(api: DashboardApiClient) -> None:
+    render_page_header(
+        "Quản lý cập nhật",
+        "Điều phối lịch tự động cập nhật Open-Meteo và cơ chế tự giãn chu kỳ (Adaptive Backoff).",
+    )
     try:
-        schedules = api.admin_live_schedules()
+        with st.spinner("Đang tải lịch cập nhật…"):
+            schedules = api.admin_live_schedules()
     except DashboardApiError as exc:
-        render_page_header(
-            "Quản lý cập nhật",
-            "Điều phối lịch tự động cập nhật Open-Meteo và cơ chế tự giãn chu kỳ (Adaptive Backoff).",
-        )
         st.error(str(exc))
         return
 
@@ -294,11 +297,8 @@ def _render_live_schedules(api: DashboardApiClient) -> None:
                 disabled=True,
             )
 
-    render_page_header(
-        "Quản lý cập nhật",
-        "Điều phối lịch tự động cập nhật Open-Meteo và cơ chế tự giãn chu kỳ (Adaptive Backoff).",
-        action_render=_header_actions,
-    )
+    with st.container(horizontal=True, horizontal_alignment="right", gap="small"):
+        _header_actions()
 
     running, backed_off, load, stopped = st.columns(4, gap="small")
     with running:
@@ -400,7 +400,10 @@ def _render_live_body(api: DashboardApiClient, schedules: list[dict]) -> None:
             "Bộ dữ liệu": _short_place(row.get("place_name")),
             "Mã bộ": (row.get("collection_id") or "—")[:8],
             "Chu kỳ": (
-                f"{row.get('requested_interval_hours', '—')}g → "
+                f"{row['effective_interval_hours']}g"
+                if row.get("effective_interval_hours") == row.get("requested_interval_hours")
+                and row.get("effective_interval_hours") is not None
+                else f"{row.get('requested_interval_hours', '—')}g → "
                 + (f"{row['effective_interval_hours']}g" if row.get("effective_interval_hours") is not None else "—")
             ),
             "Trạng thái": _live_status(row)[0],
@@ -411,24 +414,26 @@ def _render_live_body(api: DashboardApiClient, schedules: list[dict]) -> None:
         for row in rows
     ])
 
-    st.caption(f"Hiển thị **{len(rows)}/{len(schedules)}** lịch · Chọn một dòng để xem giải thích Adaptive Backoff & điều khiển.")
+    st.caption(f"**{len(rows)}/{len(schedules)}** lịch · Chọn một dòng để xem chi tiết và điều khiển lịch.")
+    colors = dict(_live_status(row) for row in rows)
     selection = st.dataframe(
-        frame,
+        frame.style.map(lambda status: status_color(colors.get(status)), subset=["Trạng thái"]),
         hide_index=True,
         width="stretch",
         selection_mode="single-row",
         on_select="rerun",
         key="admin_live_table",
         alt="Danh sách lịch tự động cập nhật",
+        column_order=("Bộ dữ liệu", "Trạng thái", "Chu kỳ", "Lần chạy kế tiếp",
+                      "Tài khoản", "Cập nhật gần nhất (UTC+7)"),
         column_config={
-            "Tài khoản": st.column_config.TextColumn(width="small"),
-            "Bộ dữ liệu": st.column_config.TextColumn(width="medium"),
-            "Mã bộ": st.column_config.TextColumn(width="small"),
-            "Chu kỳ": st.column_config.TextColumn(width="small"),
-            "Trạng thái": st.column_config.TextColumn(width="small"),
-            "Hoạt động gần nhất": st.column_config.TextColumn(width="small"),
-            "Cập nhật gần nhất (UTC+7)": st.column_config.TextColumn(width="medium"),
-            "Lần chạy kế tiếp": st.column_config.TextColumn(width="small"),
+            "Tài khoản": st.column_config.TextColumn(width=156),
+            "Bộ dữ liệu": st.column_config.TextColumn(width=250, pinned=True),
+            "Chu kỳ": st.column_config.TextColumn(width=92),
+            "Trạng thái": st.column_config.TextColumn(width=155),
+            "Cập nhật gần nhất (UTC+7)": st.column_config.TextColumn("Cập nhật cuối",
+                help="Thời gian cập nhật gần nhất theo UTC+7", width=170),
+            "Lần chạy kế tiếp": st.column_config.TextColumn("Chạy tiếp", width=132),
         },
     )
 
@@ -437,5 +442,3 @@ def _render_live_body(api: DashboardApiClient, schedules: list[dict]) -> None:
         idx = selected_indices[0]
         if 0 <= idx < len(rows):
             _render_live_inspector(api, rows[idx])
-    else:
-        st.caption("Chọn một lịch trong bảng để xem chi tiết Adaptive Backoff và điều khiển.")

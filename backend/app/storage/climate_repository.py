@@ -5,7 +5,6 @@ from math import isfinite
 from pathlib import Path
 from backend.app.storage import postgres
 
-import sqlite3
 import json
 
 from backend.app.domain.schemas import ClimatePoint, DownloadArea, Location
@@ -18,59 +17,12 @@ class ClimateRepository:
     def __init__(self, db_path: Path, *, read_only: bool = False) -> None:
         self._db_path = db_path
         self._read_only = read_only
-        if postgres.configured():
-            postgres.pool()
-            return
-        if read_only:
-            return  # A query must not create a database or migrate its schema.
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            connection.execute("PRAGMA journal_mode=WAL")
-            connection.executescript("""
-                CREATE TABLE IF NOT EXISTS climate_points (
-                    dataset TEXT NOT NULL,
-                    variable TEXT NOT NULL,
-                    grid_latitude REAL NOT NULL,
-                    grid_longitude REAL NOT NULL,
-                    time_utc TEXT NOT NULL,
-                    unit TEXT NOT NULL,
-                    value REAL NOT NULL,
-                    PRIMARY KEY (dataset, variable, grid_latitude, grid_longitude, time_utc)
-                );
-                CREATE TABLE IF NOT EXISTS climate_locations (
-                    dataset TEXT NOT NULL,
-                    variable TEXT NOT NULL,
-                    requested_latitude REAL NOT NULL,
-                    requested_longitude REAL NOT NULL,
-                    grid_latitude REAL NOT NULL,
-                    grid_longitude REAL NOT NULL,
-                    PRIMARY KEY (dataset, variable, requested_latitude, requested_longitude)
-                );
-                CREATE TABLE IF NOT EXISTS climate_areas (
-                    dataset TEXT NOT NULL,
-                    variable TEXT NOT NULL,
-                    north REAL NOT NULL, west REAL NOT NULL,
-                    south REAL NOT NULL, east REAL NOT NULL,
-                    latitudes_json TEXT NOT NULL,
-                    longitudes_json TEXT NOT NULL,
-                    PRIMARY KEY (dataset, variable, north, west, south, east)
-                );
-            """)
+        postgres.pool()
 
     @contextmanager
     def _connect(self):
-        if postgres.configured():
-            with postgres.session(self._db_path, read_only=self._read_only) as connection:
-                yield connection
-            return
-        connection = (sqlite3.connect(self._db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
-                      if self._read_only else sqlite3.connect(self._db_path, timeout=30))
-        connection.row_factory = sqlite3.Row
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+        with postgres.session(self._db_path, read_only=self._read_only) as connection:
+            yield connection
 
     def save(
         self, *, dataset: str, variable: str, requested_location: Location,

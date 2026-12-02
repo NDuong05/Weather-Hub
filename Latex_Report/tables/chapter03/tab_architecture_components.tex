@@ -6,7 +6,7 @@
 \caption{Các thành phần kiến trúc chính của hệ thống Weather Hub.}
 \label{tab:architecture_components}
 \small
-\begin{tabularx}{\textwidth}{|L{3.3cm}|L{2.2cm}|L{3.5cm}|Y|}
+\begin{tabularx}{\textwidth}{|L{3.2cm}|L{2.5cm}|L{3.4cm}|Y|}
 \hline
 \textbf{Thành phần} & \textbf{Cổng / Vị trí} & \textbf{Tệp khởi chạy / Lõi} & \textbf{Trách nhiệm kiến trúc} \\
 \hline
@@ -18,9 +18,9 @@ FastAPI Backend & \code{:8000} & \code{backend/app/main.py} & Điểm tiếp nh�
 \hline
 Data Providers & Trong Backend & \code{backend/app/providers/} & Giao tiếp Open-Meteo Archive/Forecast, tích hợp \code{SharedCache}/\code{Singleflight} và Mock. \\
 \hline
-ERA AI Agent & Trong Backend & \code{backend/app/ai/} & Vòng lặp gọi công cụ tối đa 4 lượt/95s, kiểm tra quyền và sinh câu trả lời từ SQLite. \\
+ERA AI Agent & Trong Backend & \code{backend/app/ai/} & Vòng lặp gọi công cụ tối đa 4 lượt/95s, kiểm tra quyền và sinh câu trả lời từ PostgreSQL. \\
 \hline
-SQLite 3-Layer & \code{data/} & \code{backend/app/storage/} & Tách biệt tệp quản trị, tệp đệm dùng chung và kho dữ liệu/tác vụ riêng của mỗi người dùng. \\
+PostgreSQL tập trung & \code{postgres}:5432 & \code{backend/app/storage/} & Schema \code{weatherhub} + RLS theo \code{user_id}. \\
 \hline
 \end{tabularx}
 \end{table}

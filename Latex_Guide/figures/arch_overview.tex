@@ -1,7 +1,7 @@
 % ==============================================================================
 % figures/arch_overview.tex - So do kien truc 3 tien trinh & luu tru kep
 % ==============================================================================
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
@@ -34,15 +34,10 @@
     \node[subbox, text width=3.1cm] (ai) at (5.2, 1.15) {\textbf{ERA AI (ai/)}\\ \scriptsize ClimateAgent, DB Tools};
 
     % Storage (Bottom)
-    \node[db] (sqlite) at (-3.8, -1.65) {
-        \textbf{SQLite 3 lớp (mặc định cục bộ)}\\
-        \scriptsize auth.sqlite3 | shared\_open\_meteo.sqlite3\\
-        \scriptsize data/users/<id>/cache/ (climate, jobs)
-    };
-    \node[db, draw=NavyPrimary] (pg) at (3.8, -1.65) {
-        \textbf{PostgreSQL 16 (khi đặt DATABASE\_URL)}\\
+    \node[db] (pg) at (0, -1.65) {
+        \textbf{PostgreSQL 16 (bắt buộc, Docker)}\\
         \scriptsize Schema weatherhub + Row-Level Security (RLS)\\
-        \scriptsize Cô lập dữ liệu theo user\_id (Docker pgdata)
+        \scriptsize Cô lập dữ liệu theo user\_id (volume pgdata)
     };
 
     % External APIs (Right)
@@ -52,7 +47,8 @@
     };
     \node[ext] (ext_ai) at (10.8, 0.1) {
         \textbf{Nhà cung cấp LLM}\\
-        \scriptsize ModelAPI, Gemini, OpenAI...
+        \scriptsize Dịch vụ mô hình AI\\
+        \scriptsize chuẩn HTTPS API
     };
 
     % Strictly 90-degree / straight arrows
@@ -63,13 +59,12 @@
     \draw[arr] (api.east) -- (svc.west);
     \draw[arr] (svc.east) -- (prov.west);
 
-    \draw[darr] (-3.8, 0.2) -- (sqlite.north);
-    \draw[darr] (3.8, 0.2) -- (pg.north);
+    \draw[darr] (0, 0.2) -- (pg.north);
 
     \draw[darr] (7.2, 2.0) -- (ext_om.west);
     \draw[darr] (7.2, 0.1) -- (ext_ai.west);
 \end{tikzpicture}%
 }
-\caption{Kiến trúc 3 tiến trình và hai chế độ lưu trữ (SQLite cục bộ hoặc PostgreSQL RLS) của Weather Hub.}
+\caption{Kiến trúc 3 tiến trình và lưu trữ PostgreSQL tập trung của Weather Hub.}
 \label{fig:arch_overview}
 \end{figure}

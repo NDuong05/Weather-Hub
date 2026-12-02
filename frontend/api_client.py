@@ -56,6 +56,9 @@ class DashboardApiClient:
             authenticated=False,
         )
 
+    def redeem_google_ticket(self, ticket: str, verifier: str) -> dict[str, Any]:
+        return self._post("/api/v1/auth/google/redeem", {"ticket": ticket, "verifier": verifier}, authenticated=False)
+
     def logout(self) -> dict[str, Any]:
         return self._post("/api/v1/auth/logout", {})
 

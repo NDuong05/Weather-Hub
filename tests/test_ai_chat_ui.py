@@ -167,7 +167,7 @@ def test_chat_header_actions_without_model_calls(ui):
     app.session_state['workflow_section'] = 'Biểu đồ'
     app.run()
     app.button(key='ai_chat_toggle').click().run()
-    assert app.button(key='ai_chat_clear').label=='Làm mới'
+    assert app.button(key='ai_chat_clear').label=='Cuộc trò chuyện mới'
     assert app.button(key='ai_chat_close').label=='Đóng chat'
     assert not any(p.key=='ai_pet_theme' for p in app.pills)
     assert not any('/agent/' in call[1] for call in bridge.calls)

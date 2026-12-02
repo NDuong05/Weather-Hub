@@ -89,7 +89,8 @@ def _render_notification_manager(api: DashboardApiClient) -> None:
 
     st.markdown("**Thông báo đã đăng**")
     try:
-        notifications = api.admin_list_notifications()
+        with st.spinner("Đang tải danh sách thông báo…"):
+            notifications = api.admin_list_notifications()
     except DashboardApiError as exc:
         st.caption(f"Không tải được danh sách thông báo. {exc}")
         return

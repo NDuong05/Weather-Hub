@@ -4,10 +4,11 @@
   --hub-background:#237845;
   --hub-text:#fff;
 }
-:root:has(.era5-shell[data-theme="dark"]) {
+html[data-era-theme="dark"] {
   --wordmark-ink:#fff;
   --hub-background:#ff9d24;
   --hub-text:#101010;
+  --hub-border:color-mix(in srgb, #ff9d24 55%, #fff);
 }
 body:has(.era5-shell[data-collapsed="true"]) { --era5-sidebar-width: 4.5rem; }
 body:has(.era5-shell) [data-testid="stMain"] {
@@ -26,23 +27,23 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
 
 .era5-shell {
   height:0;
-  --rail-bg:#f7fbf9;
+  --rail-bg:#f2f8f6;
   --rail-card:#fff;
   --rail-ink:#18332f;
   --rail-muted:#49615c;
-  --rail-line:#d5e2df;
-  --rail-hover:#edf5f2;
+  --rail-line:#cde0db;
+  --rail-hover:#e5f1ed;
   --rail-accent:#0f766e;
   --rail-current:color-mix(in srgb, #0f766e 10%, var(--rail-card));
   --rail-current-border:color-mix(in srgb, #0f766e 28%, transparent);
 }
 .era5-shell[data-theme="dark"] {
-  --rail-bg:#181818;
-  --rail-card:#242424;
-  --rail-ink:#f3f3f3;
-  --rail-muted:#bdbdbd;
-  --rail-line:#363636;
-  --rail-hover:#2d2d2d;
+  --rail-bg:#121721;
+  --rail-card:#1a2230;
+  --rail-ink:#f1f5f9;
+  --rail-muted:#94a3b8;
+  --rail-line:#273245;
+  --rail-hover:#212b3c;
   --rail-accent:#60a5fa;
   --rail-current:color-mix(in srgb, #2563eb 22%, var(--rail-card));
   --rail-current-border:color-mix(in srgb, #3b82f6 42%, transparent);
@@ -60,6 +61,8 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
   color:var(--rail-ink);
   background:var(--rail-bg);
   border-inline-end:1px solid var(--rail-line);
+  contain:layout;
+  transition:none !important;
 }
 .era5-sidebar-header {
   position:relative;
@@ -79,14 +82,17 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
   line-height:1;
 }
 .era5-sidebar-header .weahub-wordmark {transform:translateX(-20px);}
+.st-key-era5_admin_sidebar .era5-sidebar-header .weahub-wordmark {transform:translateX(-20px) scale(1.05);}
 .weahub-wordmark span {
   display:inline-block;
   padding:.14em .23em .17em;
   border-radius:.27em;
   background:var(--hub-background);
   color:var(--hub-text);
+  border:1px solid transparent;
   font-weight:650;
 }
+html[data-era-theme="dark"] .weahub-wordmark span {border-color:var(--hub-border);}
 .era5-shell button {
   display:inline-flex;
   align-items:center;
@@ -97,7 +103,7 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
   border-radius:12px;
   cursor:pointer;
   font:inherit;
-  transition:background-color 150ms ease, color 150ms ease;
+  transition:none;
 }
 .era5-shell button:focus-visible {outline:2px solid var(--rail-accent);outline-offset:2px;}
 .era5-shell button:hover {background:var(--rail-hover);}
@@ -209,6 +215,7 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
 .era5-shell .era5-mobile-menu, .era5-sidebar-backdrop {display:none;}
 
 @media (min-width:761px) {
+  .era5-workspace-sidebar {transition:none;}
   .era5-shell[data-collapsed="true"] .era5-workspace-sidebar {padding-inline:.55rem;}
   .era5-shell[data-collapsed="true"] :is(.era5-button-label, .weahub-wordmark, .era5-sidebar-nav-label, .era5-sidebar-status) {
     display:none;
@@ -226,13 +233,18 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
     visibility:hidden;
     pointer-events:none;
     transform:translateX(-100%);
-    transition:transform .2s ease, visibility .2s;
+    transition:transform .12s ease, visibility .12s;
   }
   .era5-shell[data-drawer="true"] .era5-workspace-sidebar {
     visibility:visible;pointer-events:auto;transform:none;
   }
-  .era5-shell[data-drawer="true"] .era5-sidebar-backdrop {
+  .era5-shell .era5-sidebar-backdrop {
     display:block;position:fixed;inset:0;background:#0007;z-index:999990;
+    opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity .12s ease, visibility .12s;
+  }
+  .era5-shell[data-drawer="true"] .era5-sidebar-backdrop {
+    opacity:1;visibility:visible;pointer-events:auto;
   }
   .era5-shell .era5-mobile-menu {
     display:inline-flex;position:fixed;top:.65rem;left:.7rem;z-index:999989;
@@ -241,5 +253,6 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
   }
 }
 @media (prefers-reduced-motion:reduce) {
-  .era5-workspace-sidebar, .era5-shell button {transition:none;}
+  .era5-workspace-sidebar, .era5-shell button, .era5-shell .era5-sidebar-backdrop,
+  body:has(.era5-shell) [data-testid="stMain"] {transition:none;}
 }

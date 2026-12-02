@@ -33,6 +33,7 @@ data/*.db*
 # File cấu hình bảo mật cá nhân (chứa API Key)
 .cdsapirc
 .env
+docker-compose.local.yml
 
 # IDE & OS
 .vscode/

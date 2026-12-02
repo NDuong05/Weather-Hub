@@ -5,20 +5,20 @@
 \label{chap:architecture}
 
 \section{Kiến trúc tổng thể hệ thống}
-Weather Hub được thiết kế theo kiến trúc ba tiến trình độc lập chạy cục bộ (có thể khởi động đồng thời bằng \code{run_all.bat}), tách biệt hoàn toàn tầng trình bày hướng người dùng, tầng trình bày hướng quản trị và tầng dịch vụ lõi xử lý dữ liệu. \figref{fig:system_architecture} và \tabref{tab:architecture_components} minh họa cấu trúc tổng thể cùng trách nhiệm của từng thành phần.
+Weather Hub được thiết kế theo kiến trúc ba tiến trình độc lập triển khai bằng Docker Compose (4 dịch vụ \code{postgres}, \code{api}, \code{app}, \code{admin}), tách biệt hoàn toàn tầng trình bày hướng người dùng, tầng trình bày hướng quản trị và tầng dịch vụ lõi xử lý dữ liệu. \figref{fig:system_architecture} và \tabref{tab:architecture_components} minh họa cấu trúc tổng thể cùng trách nhiệm của từng thành phần.
 
 \input{figures/architecture/system_architecture.tex}
 \input{tables/chapter03/tab_architecture_components.tex}
 
-\textbf{Đường đi của một yêu cầu từ giao diện đến Backend:} Khi người dùng thao tác trên \code{User App} (\code{:8501}) hoặc \code{Admin Portal} (\code{:8502}), lớp \code{DashboardApiClient} (\code{frontend/api_client.py}) sử dụng kết nối HTTP giữ phiên (\code{requests.Session} theo từng luồng) gửi yêu cầu JSON kèm tiêu đề \code{Authorization: Bearer <token>} tới \code{FastAPI} (\code{:8000}). Tại đây, hàm phụ thuộc \code{require_current_user} (\code{backend/app/api/auth_dependencies.py}) băm token bằng SHA-256, đối chiếu với bảng \code{auth_sessions} trong \code{auth.sqlite3}, gắn mã định danh tài khoản vào biến ngữ cảnh \code{current_user_id} (\code{ContextVar}) và cập nhật thời điểm hoạt động \code{last_active_at} (ngoại trừ các lượt polling \code{GET} thụ động hoặc làm mới tự động). Nhờ cơ chế \code{get_settings_for_user()}, mọi truy vấn sau đó đều được định tuyến đúng vào kho dữ liệu riêng của tài khoản đang đăng nhập.
+\textbf{Đường đi của một yêu cầu từ giao diện đến Backend:} Khi người dùng thao tác trên \code{User App} (\code{:8501}) hoặc \code{Admin Portal} (\code{:8502}), lớp \code{DashboardApiClient} (\code{frontend/api_client.py}) sử dụng kết nối HTTP giữ phiên (\code{requests.Session} theo từng luồng) gửi yêu cầu JSON kèm tiêu đề \code{Authorization: Bearer <token>} tới \code{FastAPI} (\code{:8000}). Tại đây, hàm phụ thuộc \code{require_current_user} (\code{backend/app/api/auth_dependencies.py}) băm token bằng SHA-256, đối chiếu với bảng \code{auth_sessions} trong schema \code{weatherhub} (PostgreSQL), gắn mã định danh tài khoản vào biến ngữ cảnh \code{current_user_id} (\code{ContextVar}) và cập nhật thời điểm hoạt động \code{last_active_at} (ngoại trừ các lượt polling \code{GET} thụ động hoặc làm mới tự động). Nhờ cơ chế \code{get_settings_for_user()}, mọi truy vấn sau đó đều được định tuyến đúng vào kho dữ liệu riêng của tài khoản đang đăng nhập.
 
 \section{Thiết kế cơ sở dữ liệu và luồng lưu trữ}
-Hệ thống tổ chức lưu trữ trên SQLite thành ba lớp vật lý tách biệt nhằm cân bằng giữa khả năng dùng chung dữ liệu khí tượng, tính cô lập dữ liệu cá nhân và hiệu năng đọc/ghi đồng thời (\tabref{tab:sqlite_layers}).
+Hệ thống lưu trữ tập trung trên \textbf{PostgreSQL 16} (schema \code{weatherhub}, role \code{weatherhub_runtime}, RLS theo \code{user_id}) nhằm cân bằng giữa khả năng dùng chung dữ liệu khí tượng, tính cô lập dữ liệu cá nhân và hiệu năng ghi đồng thời (\tabref{tab:db_layers}).
 
-\input{tables/chapter03/tab_sqlite_layers.tex}
+\input{tables/chapter03/tab_db_layers.tex}
 
 \subsection{Sơ đồ thực thể -- kết hợp (ERD) ba vùng dữ liệu}
-\figref{fig:database_erd} trình bày sơ đồ ERD của ba vùng lưu trữ SQLite. Các đường nét liền biểu diễn quan hệ khóa ngoại hoặc quan hệ phụ thuộc trong cùng một tệp CSDL, còn các đường nét đứt thể hiện liên kết nghiệp vụ xuyên tệp thông qua \code{user_id} và \code{collection_id}. \tabref{tab:db_schema} đặc tả chi tiết khóa chính và các cột trọng tâm của từng bảng.
+\figref{fig:database_erd} trình bày sơ đồ ERD của ba vùng lưu trữ trong schema \code{weatherhub} (PostgreSQL). Các đường nét liền biểu diễn quan hệ khóa ngoại hoặc quan hệ phụ thuộc trong cùng schema, còn các đường nét đứt thể hiện liên kết nghiệp vụ xuyên vùng thông qua \code{user_id} và \code{collection_id}. \tabref{tab:db_schema} đặc tả chi tiết khóa chính và các cột trọng tâm của từng bảng.
 
 \input{figures/architecture/database_erd.tex}
 \input{tables/chapter03/tab_db_schema.tex}
@@ -28,16 +28,16 @@ Hệ thống tổ chức lưu trữ trên SQLite thành ba lớp vật lý tách
 
 \textbf{Tạo vùng tạm (Staging):} Khi tạo tác vụ Open-Meteo mới, \code{find_open_meteo_target()} tìm bộ dữ liệu đã hoàn tất (\code{complete} hoặc \code{partial}) có cùng \code{dataset} và cùng tọa độ lưới trong \code{collection_grids} (hoặc cùng tọa độ yêu cầu làm tròn 4 chữ số thập phân). Nếu tìm thấy, bộ dữ liệu mới được gắn cờ \code{staging_target_id} và ẩn khỏi danh sách hiển thị trong khi đang chạy.
 
-\textbf{Ghi kép trong cùng giao dịch:} Trong quá trình tải, \code{ClimateRepository.save()} đồng thời gọi \code{CollectionRepository.capture()} trong cùng một giao dịch SQLite để ghi các điểm quan sát vào snapshot tạm.
+\textbf{Ghi kép trong cùng giao dịch:} Trong quá trình tải, \code{ClimateRepository.save()} đồng thời gọi \code{CollectionRepository.capture()} trong cùng một giao dịch PostgreSQL để ghi các điểm quan sát vào snapshot tạm.
 
-\textbf{Hợp nhất nguyên tử (\code{BEGIN IMMEDIATE}):} Khi tác vụ hoàn tất, dưới khóa \code{collection_lock(user_id, target_id)}, hàm \code{finish()} gắn tệp \code{jobs.sqlite3} (\code{ATTACH DATABASE ... AS jobs_db}), mở giao dịch \code{BEGIN IMMEDIATE}, xác nhận trạng thái tác vụ, sau đó gọi \code{_merge_into_existing()} để chuyển toàn bộ dữ liệu từ bản tạm sang bộ đích, tính lại tóm tắt \code{_summarize()} và xóa bản ghi tạm. Nhờ vậy, nếu tác vụ bị hủy giữa chừng, bộ dữ liệu đích đã công bố hoàn toàn không bị ảnh hưởng.
+\textbf{Hợp nhất nguyên tử:} Khi tác vụ hoàn tất, dưới khóa \code{collection_lock(user_id, target_id)}, hàm \code{finish()} mở giao dịch PostgreSQL, xác nhận trạng thái tác vụ, sau đó gọi \code{_merge_into_existing()} để chuyển toàn bộ dữ liệu từ bản tạm sang bộ đích, tính lại tóm tắt \code{_summarize()} và xóa bản ghi tạm. Nhờ vậy, nếu tác vụ bị hủy giữa chừng, bộ dữ liệu đích đã công bố hoàn toàn không bị ảnh hưởng.
 
 \textbf{Quy tắc gộp \code{collected_intervals}:} Hàm \code{_coalesce_intervals()} sắp xếp các khoảng thời gian \text{UTC} và gộp hai khoảng liền nhau hoặc chồng lấn nếu thời điểm bắt đầu của khoảng sau nhỏ hơn hoặc bằng thời điểm kết thúc của khoảng trước cộng $1$ giờ; các khoảng rời nhau (cách $> 1$ giờ) được giữ thành từng đoạn riêng biệt trong \code{collected_intervals}, trong khi bảng \code{download_jobs} vẫn bảo toàn nguyên vẹn phạm vi gốc của từng tác vụ để phục vụ truy vết.
 
 \section{Thiết kế luồng thu thập dữ liệu Open-Meteo}
 Luồng thu thập trên \code{OpenMeteoProvider} (\code{backend/app/providers/open_meteo.py}) phân tách rõ giữa dữ liệu quá khứ ổn định và dữ liệu cận hiện tại, đồng thời tái sử dụng triệt để bộ nhớ đệm dùng chung:
 
-\textbf{Ví dụ minh họa xuyên suốt:} Giả sử Người dùng A yêu cầu thu thập dữ liệu Hà Nội từ ngày 1 đến ngày 10; hệ thống gọi Open-Meteo và lưu toàn bộ 10 ngày vào \code{shared_open_meteo.sqlite3}. Sau đó, Người dùng B yêu cầu cùng điểm lưới và sản phẩm dữ liệu cho khoảng ngày 4 đến ngày 12. Khi kiểm tra bộ nhớ đệm dùng chung, hệ thống nhận thấy ngày 4--10 đã có đủ toàn bộ các giờ và biến yêu cầu (\textit{Cache Hit}), nên chỉ gom đoạn ngày \text{UTC} còn thiếu là ngày 11--12 để gọi API tải bù (\textit{Gap-Filling}), rồi hợp nhất thành chuỗi hoàn chỉnh ngày 4--12 cho Người dùng B.
+\textbf{Ví dụ minh họa xuyên suốt:} Giả sử Người dùng A yêu cầu thu thập dữ liệu Hà Nội từ ngày 1 đến ngày 10; hệ thống gọi Open-Meteo và lưu toàn bộ 10 ngày vào cache dùng chung (PostgreSQL). Sau đó, Người dùng B yêu cầu cùng điểm lưới và sản phẩm dữ liệu cho khoảng ngày 4 đến ngày 12. Khi kiểm tra bộ nhớ đệm dùng chung, hệ thống nhận thấy ngày 4--10 đã có đủ toàn bộ các giờ và biến yêu cầu (\textit{Cache Hit}), nên chỉ gom đoạn ngày \text{UTC} còn thiếu là ngày 11--12 để gọi API tải bù (\textit{Gap-Filling}), rồi hợp nhất thành chuỗi hoàn chỉnh ngày 4--12 cho Người dùng B.
 
 \textbf{Phân tách Archive và Live (TTL 30 phút):} Các ngày quá khứ trước mốc ngày hiện tại được lấy từ \textit{Historical Forecast API} (\code{is_historical = 1}), còn ngày hiện tại được lấy từ \textit{Live Forecast API} (\code{is_historical = 0}) với thời gian sống trong cache là \code{LIVE_TTL_SECONDS = 1800} giây (30 phút). Nếu một yêu cầu kéo dài qua cả quá khứ lẫn hôm nay, hệ thống tự động cắt tại ranh giới \code{00:00 UTC} của ngày hiện tại.
 
@@ -55,9 +55,9 @@ Toàn bộ quá trình nhập dữ liệu được giám sát bởi \code{Qualit
 
 \textbf{Phát hiện giờ khuyết và giá trị phi hữu hạn:} Mọi điểm \code{None} hoặc \code{NaN}/\code{Inf} đều được gắn cờ \code{missing_hour} hoặc \code{nonfinite_value} thay vì nội suy ngầm hoặc điền số $0$.
 
-\textbf{Cảnh báo giá trị nghi vấn (\code{suspicious_value}):} Nếu nhiệt độ hoặc điểm sương nhỏ hơn ngưỡng \code{TEMPERATURE_UNIT_SUSPECT_BELOW_K = 100} (dấu hiệu nhầm đơn vị $^\circ\text{C}$ thành $\text{K}$), giá trị vẫn được nhập nhưng gắn cảnh báo \code{suspicious_value}. With lượng mưa hoặc bức xạ tích lũy âm nhỏ do nhiễu số học trong khoảng $[-0.001, 0)$, hệ thống làm tròn về $0.0$; nếu nhỏ hơn $-0.001$ thì gắn cảnh báo \code{suspicious_value}.
+\textbf{Cảnh báo giá trị nghi vấn (\code{suspicious_value}):} Nếu nhiệt độ hoặc điểm sương nhỏ hơn ngưỡng \code{TEMPERATURE_UNIT_SUSPECT_BELOW_K = 100} (dấu hiệu nhầm đơn vị $^\circ\text{C}$ thành $\text{K}$), giá trị vẫn được nhập nhưng gắn cảnh báo \code{suspicious_value}. Với lượng mưa hoặc bức xạ tích lũy âm nhỏ do nhiễu số học trong khoảng $[-0.001, 0)$, hệ thống làm tròn về $0.0$; nếu nhỏ hơn $-0.001$ thì gắn cảnh báo \code{suspicious_value}.
 
-\textbf{Hủy tác vụ hợp tác (\code{JobCancelled}):} Khi người dùng nhấn hủy tác vụ, cờ hủy được đánh dấu trong \code{jobs.sqlite3} và kiểm tra định kỳ qua \code{check_cancelled()} / \code{cancellable_wait(0.25s)} kể cả trong lúc chờ phản hồi mạng hoặc giữa các đợt tải. Giao dịch hợp nhất cuối cùng kiểm tra lại trạng thái hủy trước khi xác nhận, đảm bảo dữ liệu đã công bố trước đó không bị ghi đè hay xóa nhầm.
+\textbf{Hủy tác vụ hợp tác (\code{JobCancelled}):} Khi người dùng nhấn hủy tác vụ, cờ hủy được đánh dấu trong bảng tác vụ (PostgreSQL) và kiểm tra định kỳ qua \code{check_cancelled()} / \code{cancellable_wait(0.25s)} kể cả trong lúc chờ phản hồi mạng hoặc giữa các đợt tải. Giao dịch hợp nhất cuối cùng kiểm tra lại trạng thái hủy trước khi xác nhận, đảm bảo dữ liệu đã công bố trước đó không bị ghi đè hay xóa nhầm.
 
 \section{Thiết kế hệ thống cập nhật tự động và giãn chu kỳ}
 Hệ thống cập nhật tự động (\code{LiveRefreshService}, \code{backend/app/services/live_refresh_service.py}) cho phép giữ các bộ dữ liệu Open-Meteo luôn mới theo giờ mà vẫn kiểm soát chặt chẽ tải gọi API nguồn (\figref{fig:live_backoff_workflow}).
@@ -84,7 +84,7 @@ Trợ lý AI \textbf{ERA} (\code{backend/app/ai/}) được thiết kế theo m�
 
 \textbf{Vòng lặp điều phối và Fast-Path (\code{agent.py}):} Mỗi câu hỏi của người dùng được giới hạn tối đa \code{MAX_REQUESTS = 4} lượt gọi LLM, thời gian trần \code{MAX_SECONDS = 95} giây và kích thước kết quả công cụ tối đa \code{24,000} byte. Đối với các câu hỏi nhận xét biểu đồ hoặc so sánh đang hiển thị trên giao diện (\code{view_context}, \code{comparison_context}), hệ thống kích hoạt nhánh \textit{Fast-Path} thực thi thẳng \code{analyze_chart} / \code{analyze_comparison} mà không tốn lượt gọi LLM.
 
-\textbf{Bộ 12 công cụ (6 DB-only + 6 điều khiển):} Sáu công cụ truy xuất dữ liệu (\code{search_collections}, \code{describe_collection}, \code{read_collection_quality}, \code{analyze_collection}, \code{usage_guide}, \code{analyze_chart}) đều kiểm tra lược đồ tham số nghiêm ngặt bằng Pydantic (\code{extra='forbid', strict=True}) và đọc SQLite ở chế độ \code{mode=ro} theo đúng \code{user_id}. Sáu công cụ điều khiển (\code{ask_user}, \code{finish}, \code{prepare_collection}, \code{project_knowledge}, \code{answer_question}, \code{prepare_view}) hỗ trợ hỏi làm rõ, tra cứu kho tri thức hoặc tạo nút điều hướng giao diện.
+\textbf{Bộ 12 công cụ (6 DB-only + 6 điều khiển):} Sáu công cụ truy xuất dữ liệu (\code{search_collections}, \code{describe_collection}, \code{read_collection_quality}, \code{analyze_collection}, \code{usage_guide}, \code{analyze_chart}) đều kiểm tra lược đồ tham số nghiêm ngặt bằng Pydantic (\code{extra='forbid', strict=True}) và đọc PostgreSQL qua RLS theo đúng \code{user_id}. Sáu công cụ điều khiển (\code{ask_user}, \code{finish}, \code{prepare_collection}, \code{project_knowledge}, \code{answer_question}, \code{prepare_view}) hỗ trợ hỏi làm rõ, tra cứu kho tri thức hoặc tạo nút điều hướng giao diện.
 
 \textbf{Các chốt chặn an toàn dữ liệu:} Hệ thống áp dụng ba cơ chế kiểm soát nghiêm ngặt trên tầng công cụ.
 
@@ -101,9 +101,9 @@ Hệ thống triển khai cơ chế phòng vệ theo nhiều lớp từ xác th�
 
 \textbf{Xác thực và quản lý phiên:} Mật khẩu được băm bằng thuật toán \textbf{Argon2id} (\code{pwdlib[argon2]}); mã phiên Bearer ngẫu nhiên có thời hạn 12 giờ được băm \textbf{SHA-256} trước khi lưu vào \code{auth_sessions}. Khi quản trị viên chuyển từ \code{User App} sang \code{Admin Portal}, hệ thống cấp vé bàn giao dùng một lần (\code{admin_handoffs}) có hiệu lực 300 giây, được tiêu thụ nguyên tử ngay khi đổi phiên.
 
-\textbf{Cô lập dữ liệu và kiểm soát sở hữu:} Mỗi tài khoản có thư mục lưu trữ riêng \code{data/users/<user_id>/cache/}. Mọi thao tác đọc/xóa/phân tích đều xác thực sở hữu qua \code{current_user_id}; mọi câu lệnh SQL đều sử dụng truy vấn tham số hóa (\code{?}), tuyệt đối không cho phép LLM sinh câu lệnh SQL tự do.
+\textbf{Cô lập dữ liệu và kiểm soát sở hữu:} Mọi tài khoản bị cô lập bằng RLS theo \code{user_id} trong schema \code{weatherhub} (đường dẫn artifact vật lý \code{data/users/<user_id>/}). Mọi thao tác đọc/xóa/phân tích đều xác thực sở hữu qua \code{current_user_id}; mọi câu lệnh SQL đều sử dụng truy vấn tham số hóa (ký hiệu \code{?} ở tầng repository, \code{postgres.py} đổi thành \code{\%s} cho psycopg), tuyệt đối không cho phép LLM sinh câu lệnh SQL tự do.
 
-\textbf{An toàn kho tri thức và hạn mức AI:} Tệp mã nguồn trích xuất trong \code{project_knowledge.py} bị giới hạn trong danh sách cho phép (allowlist), dung lượng tối đa \code{400,000} byte và trích tối đa 20 dòng / 1,500 ký tự. Hạn mức hỏi đáp ERA theo cửa sổ trượt 1 giờ được giữ chỗ nguyên tử trong SQLite bằng hàm \code{reserve_era_request()}, đảm bảo khi tài khoản chỉ còn 1 lượt mà có nhiều yêu cầu đến đồng thời, chỉ duy nhất 1 yêu cầu được cấp phép.
+\textbf{An toàn kho tri thức và hạn mức AI:} Tệp mã nguồn trích xuất trong \code{project_knowledge.py} bị giới hạn trong danh sách cho phép (allowlist), dung lượng tối đa \code{400,000} byte và trích tối đa 20 dòng / 1,500 ký tự. Hạn mức hỏi đáp ERA theo cửa sổ trượt 1 giờ được giữ chỗ nguyên tử trong PostgreSQL bằng hàm \code{reserve_era_request()}, đảm bảo khi tài khoản chỉ còn 1 lượt mà có nhiều yêu cầu đến đồng thời, chỉ duy nhất 1 yêu cầu được cấp phép.
 
 \section{Các thuật toán và giải pháp tối ưu tiêu biểu}
 Đoạn mã dưới đây (trích từ \code{backend/app/storage/shared_open_meteo_cache.py} và \code{backend/app/domain/live_refresh.py}) minh họa cách hiện thực gọn nhẹ hai thuật toán cốt lõi là \code{Singleflight.do()} và chính sách giãn chu kỳ \code{adaptive_backoff()}.

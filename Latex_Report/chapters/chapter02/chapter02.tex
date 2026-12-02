@@ -24,7 +24,7 @@ Khi người dùng chọn khoảng thời gian \textit{Hôm nay}, hệ thống x
 \section{Hệ tọa độ lưới, chuẩn thời gian UTC và UTC+7}
 Các mô hình khí tượng toàn cầu tính toán giá trị trên một mạng lưới điểm rời rạc (grid). Do đó, khi người dùng gửi yêu cầu tại tọa độ mong muốn $(\phi_{\text{req}}, \lambda_{\text{req}})$, API nguồn sẽ ánh xạ về tọa độ tâm điểm lưới gần nhất $(\phi_{\text{grid}}, \lambda_{\text{grid}})$. Để đảm bảo tính chính xác khi hợp nhất bộ dữ liệu và tái sử dụng bộ nhớ đệm, Weather Hub tách bạch lưu trữ tọa độ yêu cầu (làm tròn 4 chữ số thập phân) và tọa độ lưới thực tế (làm tròn 10 chữ số thập phân) trong bảng \code{shared_location_grids} và \code{collection_grids}.
 
-Về mặt thời gian, hệ thống tuân thủ nguyên tắc: \textbf{lưu trữ và đối chiếu hoàn toàn bằng \text{UTC} (chuẩn ISO không kèm múi giờ trong SQLite), nhưng quy đổi sang \text{UTC+7} khi tổng hợp ngày/tháng và trình bày trên giao diện}. Bên cạnh đó, cần phân biệt ba khái niệm nhịp thời gian độc lập: (1) \textit{bước giờ của chuỗi dữ liệu} (1 giờ), (2) \textit{nhịp ứng dụng kiểm tra cập nhật} (APScheduler chạy mỗi 60 giây, kết hợp chu kỳ người dùng chọn 1, 3, 6 hoặc 24 giờ), và (3) \textit{nhịp phát hành của mô hình GFS} (cập nhật theo chu kỳ vận hành của NOAA).
+Về mặt thời gian, hệ thống tuân thủ nguyên tắc: \textbf{lưu trữ và đối chiếu hoàn toàn bằng \text{UTC} (chuẩn ISO không kèm múi giờ trong PostgreSQL), nhưng quy đổi sang \text{UTC+7} khi tổng hợp ngày/tháng và trình bày trên giao diện}. Bên cạnh đó, cần phân biệt ba khái niệm nhịp thời gian độc lập: (1) \textit{bước giờ của chuỗi dữ liệu} (1 giờ), (2) \textit{nhịp ứng dụng kiểm tra cập nhật} (APScheduler chạy mỗi 60 giây, kết hợp chu kỳ người dùng chọn 1, 3, 6 hoặc 24 giờ), và (3) \textit{nhịp phát hành của mô hình GFS} (cập nhật theo chu kỳ vận hành của NOAA).
 
 \section{Chuẩn hóa và xử lý dữ liệu khí tượng}
 Sáu biến hiển thị trên giao diện người dùng được chuẩn hóa đơn vị vật lý thống nhất như trình bày trong \tabref{tab:weather_variables}. Các công thức quy đổi dưới đây được đối chiếu trực tiếp từ mã nguồn \code{OpenMeteoProvider}, \code{ClimateService}, \code{StoredClimateService} và \code{backend/app/domain/wind.py}.
@@ -106,7 +106,7 @@ Ngoài ra, mô-đun phân tích biểu đồ cho trợ lý AI (\code{backend/app
 \textbf{Gộp yêu cầu đồng thời (\textit{Singleflight}):} Khi nhiều luồng trong cùng một tiến trình yêu cầu đồng thời cùng một khóa dữ liệu chưa có trong đệm, luồng đầu tiên (\textit{Leader}) thực hiện gọi mạng, còn các luồng đến sau (\textit{Followers}) chờ tín hiệu \code{threading.Event} và dùng chung kết quả trả về.
 
 \section{Các công nghệ được sử dụng trong hệ thống}
-\tabref{tab:tech_stack} tổng hợp ngăn xếp công nghệ thực tế được khai báo trong \code{requirements.txt} và hiện thực xuyên suốt mã nguồn Weather Hub. Đặc biệt, cơ chế băm mật khẩu sử dụng thuật toán Argon2id theo chuẩn RFC~9106~\cite{rfc9106_argon2}, kết hợp chế độ nhật ký ghi trước \code{WAL} (\textit{Write-Ahead Logging}) của SQLite~\cite{sqlite_wal} giúp các thao tác đọc đồng thời trên giao diện không bị chặn bởi giao dịch ghi nền.
+\tabref{tab:tech_stack} tổng hợp ngăn xếp công nghệ thực tế được khai báo trong \code{requirements.txt} và hiện thực xuyên suốt mã nguồn Weather Hub. Đặc biệt, cơ chế băm mật khẩu sử dụng thuật toán Argon2id theo chuẩn RFC~9106~\cite{rfc9106_argon2}, kết hợp PostgreSQL 16 với Row-Level Security (RLS) theo \code{user_id} giúp cô lập dữ liệu đa tài khoản ngay tại tầng CSDL.
 
 \input{tables/chapter02/tab_tech_stack.tex}
 
@@ -115,6 +115,6 @@ Các mô hình ngôn ngữ lớn (LLM) hiện đại hỗ trợ giao thức \tex
 
 Mô hình LLM chỉ đóng vai trò bộ điều phối ngữ nghĩa (xác định ý định người dùng, trích xuất tham số bộ dữ liệu/biến/thời gian và gọi công cụ).
 
-Toàn bộ truy vấn dữ liệu, kiểm tra quyền sở hữu tài khoản, chặn cảnh báo chất lượng và tính toán thống kê được thực thi tất định bằng mã Python trên kết nối SQLite chỉ đọc (\code{mode=ro}) tại máy chủ.
+Toàn bộ truy vấn dữ liệu, kiểm tra quyền sở hữu tài khoản, chặn cảnh báo chất lượng và tính toán thống kê được thực thi tất định bằng mã Python trên kết nối PostgreSQL (RLS theo \code{user_id}) tại máy chủ.
 
 Dữ liệu trả về từ CSDL hoặc thẻ tri thức được đánh dấu là văn bản không đáng tin cậy (\code{untrusted_text = True}) trong chỉ thị hệ thống để phòng chống tấn công tiêm nhắc lệnh (\textit{Prompt Injection})~\cite{owasp_llm}.

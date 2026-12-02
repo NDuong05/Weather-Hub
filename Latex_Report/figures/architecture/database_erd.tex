@@ -1,5 +1,5 @@
 % ==============================================================================
-% figures/architecture/database_erd.tex - So do ERD 3 vung SQLite
+% figures/architecture/database_erd.tex - So do ERD 3 vung PostgreSQL
 % ==============================================================================
 \begin{figure}[H]
 \centering
@@ -12,13 +12,13 @@
     cfk/.style={-{Stealth[length=4.5pt]}, dashed, draw=TealAccent, line width=0.85pt},
     lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt, text=TealAccent}
 ]
-    % Zone 1: auth.sqlite3 (Left column)
+    % Zone 1: quan tri (Left column)
     \draw[zone] (-10.0, -3.9) rectangle (-1.4, 8.3);
-    \node[font=\sffamily\bfseries\footnotesize, text=NavyPrimary] at (-5.7, 7.82) {Vùng 1: auth.sqlite3 (Quản trị -- foreign\_keys = ON)};
+    \node[font=\sffamily\bfseries\footnotesize, text=NavyPrimary] at (-5.7, 7.82) {Vùng 1: Quản trị (RLS theo user\_id)};
 
     \node[tbl, text width=7.3cm] (users) at (-5.7, 6.45) {
         \textbf{users} (PK: id)\\
-        username (UNIQUE NOCASE), password\_hash\\
+        username (citext UNIQUE), password\_hash\\
         is\_admin, is\_active, last\_active\_at
     };
     \node[tbl, text width=3.35cm] (sess) at (-7.65, 4.15) {
@@ -46,9 +46,9 @@
     \draw[fk] (hand.north) -- (users.south -| hand.north);
     \draw[fk] (live.west) -- (-9.65, 1.45) -- (-9.65, 6.45) -- (users.west);
 
-    % Zone 2: shared_open_meteo.sqlite3 (Top right)
+    % Zone 2: cache dung chung (Top right)
     \draw[zone] (1.4, 4.8) rectangle (11.4, 8.3);
-    \node[font=\sffamily\bfseries\footnotesize, text=TealAccent] at (6.4, 7.82) {Vùng 2: shared\_open\_meteo.sqlite3 (Chế độ WAL)};
+    \node[font=\sffamily\bfseries\footnotesize, text=TealAccent] at (6.4, 7.82) {Vùng 2: Cache dùng chung};
 
     \node[tbl, draw=TealAccent, text width=4.15cm] (sgrid) at (3.95, 6.15) {
         \textbf{shared\_location\_grids}\\
@@ -62,9 +62,9 @@
         unit, value, fetched\_at, is\_historical
     };
 
-    % Zone 3: Per-user climate.sqlite3 & jobs.sqlite3 (Bottom right)
+    % Zone 3: kho rieng theo user (Bottom right)
     \draw[zone] (1.4, -3.9) rectangle (11.4, 3.3);
-    \node[font=\sffamily\bfseries\footnotesize, text=NavyPrimary] at (6.4, 2.82) {Vùng 3: Kho riêng User (climate.sqlite3 WAL \& jobs.sqlite3)};
+    \node[font=\sffamily\bfseries\footnotesize, text=NavyPrimary] at (6.4, 2.82) {Vùng 3: Kho riêng User (PostgreSQL RLS)};
 
     \node[tbl, text width=4.15cm] (col) at (3.95, 1.45) {
         \textbf{collections} (PK: id)\\
@@ -83,13 +83,13 @@
         (Khóa ngoại logic: collection\_id)
     };
     \node[tbl, text width=4.35cm] (jobs) at (8.8, -0.85) {
-        \textbf{download\_jobs} (jobs.sqlite3)\\
+        \textbf{download\_jobs}\\
         PK: job\_id, collection\_id,\\
         merged, request\_key, status
     };
     \node[tbl, text width=8.95cm] (legacy) at (6.4, -2.85) {
         \textbf{climate\_points}, \textbf{climate\_locations}, \textbf{climate\_areas} (cache điểm/vùng kế thừa)\\
-        \& \textbf{download\_quality\_issues}, \textbf{synchronization\_states} (jobs.sqlite3)
+        \& \textbf{download\_quality\_issues}, \textbf{synchronization\_states}
     };
 
     \draw[fk] (cobs.west) -- (col.east);
@@ -103,6 +103,6 @@
     \draw[cfk] (sobs.south) -- node[lbl] {nạp qua Singleflight} (8.8, 3.3);
 \end{tikzpicture}%
 }
-\caption{Sơ đồ thực thể -- kết hợp (ERD) ba vùng lưu trữ SQLite (nét đứt biểu diễn liên kết nghiệp vụ xuyên tệp).}
+\caption{Sơ đồ thực thể -- kết hợp (ERD) ba vùng lưu trữ PostgreSQL (nét đứt biểu diễn liên kết nghiệp vụ xuyên vùng).}
 \label{fig:database_erd}
 \end{figure}

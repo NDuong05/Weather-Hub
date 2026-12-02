@@ -10,15 +10,15 @@
 \hline
 \textbf{Thuộc tính} & \textbf{Cơ chế hiện thực} & \textbf{Mục tiêu đáp ứng} \\
 \hline
-Cô lập dữ liệu & Thư mục riêng \code{data/users/<id>/cache/} và lọc theo \code{current_user_id} & Ngăn tuyệt đối truy cập chéo bộ dữ liệu, lịch sử tác vụ hoặc số liệu giữa các tài khoản. \\
+Cô lập dữ liệu & RLS theo \code{user_id} trong schema \code{weatherhub} và lọc theo \code{current_user_id} & Ngăn tuyệt đối truy cập chéo bộ dữ liệu, lịch sử tác vụ hoặc số liệu giữa các tài khoản. \\
 \hline
 Xử lý tác vụ nền & FastAPI \code{BackgroundTasks} + \code{APScheduler} (60s) & Giao diện không bị treo khi tải chuỗi dài; hỗ trợ theo dõi tiến trình và hủy hợp tác. \\
 \hline
 Khả năng truy vết & Bảng \code{collection_artifacts} (SHA-256), \code{collection_grids}, \code{admin_audit_logs} & Truy vết đầy đủ nguồn dữ liệu, tọa độ lưới thực tế, đơn vị, múi giờ và thao tác quản trị. \\
 \hline
-Bảo toàn khi hủy & \code{JobCancelled} + giao dịch SQLite & Giữ nguyên dữ liệu đã công bố trước đó khi người dùng hủy tác vụ đang chạy hoặc ghi tạm. \\
+Bảo toàn khi hủy & \code{JobCancelled} + giao dịch PostgreSQL & Giữ nguyên dữ liệu đã công bố trước đó khi người dùng hủy tác vụ đang chạy hoặc ghi tạm. \\
 \hline
-An toàn trợ lý AI & \textit{DB-Only Grounding}, SQLite \code{mode=ro}, chặn \code{suspicious_value}, quota 1 giờ & Trợ lý AI không bịa số liệu, không thực thi SQL tự do và không vượt ngưỡng gọi API. \\
+An toàn trợ lý AI & \textit{DB-Only Grounding}, PostgreSQL RLS, chặn \code{suspicious_value}, quota 1 giờ & Trợ lý AI không bịa số liệu, không thực thi SQL tự do và không vượt ngưỡng gọi API. \\
 \hline
 Trải nghiệm giao diện & Hỗ trợ chế độ Sáng/Tối (\code{.streamlit/config.toml} + JS bridge) & Đồng bộ bảng màu giữa thanh điều hướng, biểu đồ Plotly và các khung hội thoại. \\
 \hline

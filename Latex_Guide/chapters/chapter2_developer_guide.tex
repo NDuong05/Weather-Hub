@@ -9,7 +9,7 @@ Chương này cung cấp thông tin kỹ thuật đã kiểm chứng trực ti�
 \section{Kiến trúc tổng thể và cấu trúc mã nguồn}
 \label{sec:dev_arch}
 
-Weather Hub vận hành theo mô hình \textbf{3 tiến trình độc lập} giao tiếp qua HTTP JSON và hỗ trợ hai chế độ lưu trữ: \textbf{SQLite 3 lớp} mặc định khi chạy cục bộ, hoặc \textbf{PostgreSQL 16} tập trung với Row-Level Security (RLS) khi cấu hình biến \code{DATABASE_URL}. Các cổng dịch vụ mặc định gồm User App (\code{:8501}), Admin Portal (\code{:8502}), Swagger UI (\code{http://localhost:8000/docs}) và Health Check (\code{http://localhost:8000/health}).
+Weather Hub vận hành theo mô hình \textbf{3 tiến trình + Postgres} triển khai bằng Docker Compose, giao tiếp qua HTTP JSON. Runtime yêu cầu \textbf{PostgreSQL 16} tập trung với Row-Level Security (RLS). Các cổng dịch vụ mặc định gồm User App (\code{:8501}), Admin Portal (\code{:8502}), Swagger UI (\code{http://localhost:8000/docs}) và Health Check (\code{http://localhost:8000/health}).
 
 \input{figures/arch_overview.tex}
 
@@ -33,7 +33,7 @@ Weather Hub vận hành theo mô hình \textbf{3 tiến trình độc lập} gia
 \hline
 \textbf{Đường dẫn} & \textbf{Vai trò chính} \\
 \hline
-\code{app.py}, \code{admin_app.py}, \code{run_all.bat} & Entrypoint User App (\code{:8501}), Admin Portal (\code{:8502}) và script khởi chạy 3 dịch vụ trên Windows (hỗ trợ \code{mock}). \\
+\code{app.py}, \code{admin_app.py}, \code{docker-compose.yml} & Entrypoint User App (\code{:8501}), Admin Portal (\code{:8502}) và stack Docker 4 dịch vụ (kèm \code{.env}). \\
 \hline
 \code{Dockerfile}, \code{docker-compose.yml}, \code{.env.example} & Đóng gói container và triển khai 4 dịch vụ (\code{postgres}, \code{api}, \code{app}, \code{admin}) kèm volume \code{pgdata}, \code{artifacts}. \\
 \hline
@@ -43,13 +43,13 @@ Weather Hub vận hành theo mô hình \textbf{3 tiến trình độc lập} gia
 \hline
 \code{backend/app/services/}, \code{providers/} & \code{DownloadJobService}, \code{LiveRefreshService}, \code{CollectionService}, \code{OpenMeteoProvider}, \code{MockClimateProvider}, ERA5 kế thừa. \\
 \hline
-\code{backend/app/storage/} & Các repository SQLite 3 lớp, \code{SharedOpenMeteoCache}, \code{Singleflight}, lớp chuyển đổi PostgreSQL (\code{postgres.py}, \code{postgres_schema.sql}). \\
+\code{backend/app/storage/} & Các repository PostgreSQL (RLS), \code{SharedOpenMeteoCache}, \code{Singleflight}, \code{postgres.py}, \code{postgres_schema.sql}. \\
 \hline
 \code{backend/app/ai/} & \code{ClimateAgent}, 12 công cụ (\code{DatabaseTools}), \code{chart_analysis.py}, \code{project_knowledge.py}, \code{responses_client.py}. \\
 \hline
 \code{frontend/}, \code{frontend/admin/} & Giao diện User App (\code{workflow.py}, \code{library.py}, \code{ai_chat.py}, \code{api_client.py}), 6 trang Admin và thành phần Plotly/Excel. \\
 \hline
-\code{tests/}, \code{scripts/} & 58 tệp \code{test_*.py} (507 hàm \code{def test_*} tĩnh + parametrize) và 13 script kiểm tra/di trú dữ liệu. \\
+\code{tests/}, \code{scripts/} & 58 tệp \code{test_*.py} (540 hàm \code{def test_*} tĩnh + parametrize) và các script kiểm tra, xuất/nhập dữ liệu. \\
 \hline
 \end{tabularx}
 }
@@ -58,43 +58,12 @@ Weather Hub vận hành theo mô hình \textbf{3 tiến trình độc lập} gia
 \section{Thiết lập môi trường, khởi chạy và triển khai}
 \label{sec:dev_setup}
 
-\subsection{Cài đặt và chạy cục bộ trên Windows (SQLite)}
-Yêu cầu \textbf{Git} và \textbf{Python 3.11+}. Tại thư mục gốc dự án, tạo môi trường ảo, cài thư viện và sao chép tệp cấu hình mẫu:
-\begin{lstlisting}[language=bash]
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
-\end{lstlisting}
-
-Khởi chạy đồng thời 3 tiến trình theo \code{.env}, hoặc chạy chế độ giả lập ngoại tuyến (\code{CLIMATE_PROVIDER=mock}, \code{ERA5_SYNC_ENABLED=false}):
-\begin{lstlisting}[language=bash]
-.\run_all.bat
-.\run_all.bat mock
-\end{lstlisting}
-
-Để gỡ lỗi từng dịch vụ riêng biệt trong các cửa sổ terminal độc lập:
-\begin{lstlisting}[language=bash]
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-.\.venv\Scripts\python.exe -m streamlit run app.py --server.port 8501
-.\.venv\Scripts\python.exe -m streamlit run admin_app.py --server.port 8502
-\end{lstlisting}
-
-\subsection{Triển khai bằng Docker Compose + PostgreSQL 16}
-Khi không đặt \code{DATABASE_URL}, hệ thống dùng SQLite cục bộ. Khi chạy qua \code{docker-compose.yml}, các dịch vụ \code{postgres} (\code{postgres:16-alpine}), \code{api}, \code{app} và \code{admin} tự động kết nối qua \code{DATABASE_URL}:
+\subsection{Triển khai chuẩn bằng Docker Compose + PostgreSQL 16}
+Đường chạy chính là \code{docker compose up --build -d} với 4 dịch vụ \code{postgres} (\code{postgres:16-alpine}), \code{api}, \code{app}, \code{admin} kết nối qua \code{DATABASE_URL=postgresql://...}:
 \begin{enumerate}
     \item Trong \code{.env}, đặt \code{POSTGRES_PASSWORD} ngẫu nhiên (chỉ gồm chữ cái, chữ số, \code{-} hoặc \code{_}). Với hệ thống mới, đặt thêm \code{ADMIN_PASSWORD} (tối thiểu 8 ký tự) để tạo tài khoản quản trị ban đầu.
     \item Khởi chạy toàn bộ stack: \code{docker compose up --build -d}. Dữ liệu database lưu trong volume \code{pgdata}, tệp thu thập lưu trong volume \code{artifacts} tại \code{/app/data}. Không chạy \code{docker compose down -v} nếu cần giữ dữ liệu.
 \end{enumerate}
-
-\textbf{Di trú dữ liệu SQLite có sẵn sang PostgreSQL:} Dừng toàn bộ tiến trình ghi cũ và sao lưu thư mục \code{data/}. Khởi động riêng dịch vụ \code{postgres} và chạy script di trú \textbf{trước khi API khởi động tạo admin} để tránh xung đột ID/username:
-\begin{lstlisting}[language=bash]
-docker compose build
-docker compose up -d postgres
-docker compose run --rm --no-deps -v "${PWD}/data:/source:ro" api python -m scripts.migrate_sqlite_to_postgres --data-dir /source --dry-run
-docker compose run --rm --no-deps -v "${PWD}/data:/source:ro" api python -m scripts.migrate_sqlite_to_postgres --data-dir /source
-docker compose up -d
-\end{lstlisting}
-Mặc định script chỉ chuyển database (không sửa SQLite nguồn và không ghi đè bản ghi đích khác nội dung). Nếu cần chép cả tệp artifact/job được tham chiếu và đổi gốc đường dẫn Windows sang Linux, bổ sung đủ 3 cờ sau vào cả lệnh \code{--dry-run} và lệnh chạy thật: \code{--original-data-root 'C:\old-project\data' --container-data-root /app/data --artifact-destination /app/data}.
 
 \subsection{Danh mục biến môi trường}
 \input{tables/tab_env_vars.tex}
@@ -119,25 +88,27 @@ Nhiệt độ và điểm sương được lưu bằng \textbf{Kelvin (K)} trong
     \item Khởi động lại API với \code{ADMIN_PASSWORD} gọi \code{provision_admin()}, chỉ đặt mật khẩu khi tài khoản quản trị chưa tồn tại --- không ghi đè mật khẩu đã đổi qua Admin Portal.
 \end{itemize}
 
-\section{Lưu trữ dữ liệu: SQLite 3 lớp và PostgreSQL RLS}
+\section{Lưu trữ dữ liệu: PostgreSQL tập trung}
 \label{sec:dev_storage}
+
+Bảng 3 vùng dưới đây mô tả ánh xạ logic trong schema \code{weatherhub} (PostgreSQL 16).
 
 \begin{table}[H]
 \centering
-\caption{Kiến trúc lưu trữ 3 lớp khi chạy SQLite cục bộ (mặc định khi không có \code{DATABASE_URL}).}
-\label{tab:sqlite_layers}
+\caption{Kiến trúc 3 vùng lưu trữ trong schema \code{weatherhub} (PostgreSQL 16).}
+\label{tab:db_layers}
 {\footnotesize
 \begin{tabularx}{\textwidth}{|L{1.5cm}|L{4.8cm}|L{3.5cm}|Y|}
 \hline
-\textbf{Lớp} & \textbf{Đường dẫn tệp} & \textbf{Chế độ \& Timeout} & \textbf{Bảng chính và phạm vi} \\
+\textbf{Lớp} & \textbf{Vùng trong schema \code{weatherhub}} & \textbf{Cô lập \& Timeout} & \textbf{Bảng chính và phạm vi} \\
 \hline
-Lớp 1 & \code{data/cache/auth.sqlite3} & Mặc định, \code{foreign_keys=ON}, timeout 10s & 10 bảng quản trị: \code{users}, \code{auth_sessions}, \code{admin_handoffs}, \code{admin_audit_logs}, \code{system_settings}, \code{era_knowledge_cards}, \code{system_notifications}, \code{notification_reads}, \code{era_usage_logs}, \code{collection_live_schedules}. \\
+Lớp 1 & Quản trị (Postgres) & RLS, timeout 10s & 10 bảng quản trị: \code{users}, \code{auth_sessions}, \code{admin_handoffs}, \code{admin_audit_logs}, \code{system_settings}, \code{era_knowledge_cards}, \code{system_notifications}, \code{notification_reads}, \code{era_usage_logs}, \code{collection_live_schedules}. \\
 \hline
-Lớp 2 & \code{data/cache/shared_open_meteo.sqlite3} & WAL, timeout 10s & 2 bảng cache liên tài khoản: \code{shared_location_grids}, \code{shared_hourly_observations} (TTL Live = 1800s). \\
+Lớp 2 & Cache dùng chung (Postgres) & RLS, timeout 10s & 2 bảng cache liên tài khoản: \code{shared_location_grids}, \code{shared_hourly_observations} (TTL Live = 1800s). \\
 \hline
-Lớp 3a & \code{data/users/<id>/cache/climate.sqlite3} & WAL, timeout 30s & 6 bảng snapshot (\code{collections}, \code{collection_observations}, \code{collection_variables}, \code{collection_grids}, \code{collection_artifacts}, \code{collection_quality_issues}) + 3 bảng cache kế thừa. \\
+Lớp 3a & Kho snapshot theo user (Postgres) & RLS theo \code{user_id}, timeout 30s & 6 bảng snapshot (\code{collections}, \code{collection_observations}, \code{collection_variables}, \code{collection_grids}, \code{collection_artifacts}, \code{collection_quality_issues}) + 3 bảng cache kế thừa. \\
 \hline
-Lớp 3b & \code{data/users/<id>/cache/jobs.sqlite3} & Mặc định, timeout 5s & \code{download_jobs}, \code{download_quality_issues}, \code{synchronization_states}. \\
+Lớp 3b & Tác vụ theo user (Postgres) & RLS theo \code{user_id}, timeout 5s & \code{download_jobs}, \code{download_quality_issues}, \code{synchronization_states}. \\
 \hline
 \end{tabularx}
 }
@@ -152,7 +123,7 @@ Lớp 3b & \code{data/users/<id>/cache/jobs.sqlite3} & Mặc định, timeout 5s
 \begin{enumerate}
     \item \code{POST /api/v1/downloads} gọi \code{DownloadJobService.create_job()}, kiểm tra ngày $\le \text{latest\_weather\_hour()}$ (UTC+7), tìm bộ đích cùng \code{dataset} + điểm lưới (\code{find_open_meteo_target()}), trả \code{HTTP 202} và đẩy \code{run_job()} vào \code{BackgroundTasks}.
     \item \code{OpenMeteoProvider} đi qua \code{Singleflight.do(key, fn)} (gộp các yêu cầu đồng thời trùng khóa thành 1 lượt gọi HTTP) và \code{SharedOpenMeteoCache.read_range()} để chỉ tải những ngày UTC còn thiếu (\textit{Gap-Filling}).
-    \item Khi kết thúc, dưới khóa \code{collection_lock(user_id, target)}, \code{CollectionRepository.finish()} mở giao dịch \code{BEGIN IMMEDIATE}, hợp nhất dữ liệu mới (\code{ON CONFLICT DO UPDATE}), gộp tối đa 5000 cảnh báo chất lượng, tính lại \code{collected_intervals} và xóa vùng tạm.
+    \item Khi kết thúc, dưới khóa \code{collection_lock(user_id, target)}, \code{CollectionRepository.finish()} mở giao dịch PostgreSQL, hợp nhất dữ liệu mới (\code{ON CONFLICT DO UPDATE}), gộp tối đa 5000 cảnh báo chất lượng, tính lại \code{collected_intervals} và xóa vùng tạm.
     \item Hủy tác vụ qua \code{POST /api/v1/jobs/{job_id}/cancel} đặt cờ \code{cancelling}; \code{check_cancelled()} kiểm tra định kỳ để dừng an toàn mà vẫn giữ các giờ đã lưu.
 \end{enumerate}
 
@@ -165,7 +136,7 @@ Sáu biến công khai quy đổi từ dữ liệu gốc: \code{temperature}/\co
 \code{ClimateAgent} (\code{backend/app/ai/agent.py}) giới hạn tối đa \code{MAX_REQUESTS=4} lượt LLM, \code{MAX_SECONDS=95} giây và \code{MAX_TOOL_OUTPUT=24000} byte; hỗ trợ nhánh \textit{Fast-Path} cho \code{view_context} / \code{comparison_context}. Bộ 12 công cụ gồm:
 {\raggedright
 \begin{itemize}
-    \item \textbf{6 công cụ DB-Only (đọc \code{mode=ro} / RLS):} \code{search_collections}, \code{describe_collection}, \code{read_collection_quality}, \code{analyze_collection}, \code{usage_guide}, \code{analyze_chart}.
+    \item \textbf{6 công cụ DB-Only (PostgreSQL RLS):} \code{search_collections}, \code{describe_collection}, \code{read_collection_quality}, \code{analyze_collection}, \code{usage_guide}, \code{analyze_chart}.
     \item \textbf{6 công cụ điều khiển:} \code{ask_user}, \code{finish}, \code{prepare_collection}, \code{project_knowledge} (12 thẻ tri thức + allowlist $\le 400{,}000$ byte), \code{answer_question}, \code{prepare_view} (xác thực lại qua \code{/api/v1/agent/resolve-action}).
 \end{itemize}
 }
@@ -197,7 +168,7 @@ Chi tiết lược đồ request/response và thử nghiệm trực tiếp có t
 \label{sec:dev_test_debug}
 
 \subsection{Chạy kiểm thử tự động và công cụ hỗ trợ}
-Thư mục \code{tests/} gồm \textbf{58 tệp} \code{test_*.py} (507 hàm \code{def test_*} tĩnh). Chạy bộ kiểm thử ngoại tuyến mặc định:
+Thư mục \code{tests/} gồm \textbf{58 tệp} \code{test_*.py} (540 hàm \code{def test_*} tĩnh). Chạy bộ kiểm thử ngoại tuyến mặc định:
 \begin{lstlisting}[language=bash]
 $env:RUN_CDS_INTEGRATION = "0"
 .\.venv\Scripts\python.exe -m pytest -q
@@ -206,21 +177,18 @@ Kiểm thử tích hợp PostgreSQL chỉ chạy khi chỉ định \textbf{datab
 \begin{lstlisting}[language=bash]
 $env:TEST_POSTGRES_URL = "postgresql://USER:PASSWORD@HOST:PORT/TEST_DB"
 .\.venv\Scripts\python.exe -m pytest tests/test_postgres_storage.py -q
-$env:TEST_MIGRATION_POSTGRES_URL = "postgresql://USER:PASSWORD@HOST:PORT/MIGRATION_TEST_DB"
-.\.venv\Scripts\python.exe -m pytest tests/test_postgres_migration.py -q
 \end{lstlisting}
 {\raggedright
-\textbf{Thư mục \code{scripts/} (13 công cụ):} Tiêu biểu có \code{baseline_offline.py} (chạy test/server cô lập), \code{browser_review.py} (Playwright Chromium), \code{check_ai_connection.py}, \code{compare_ai_models.py}, \code{agent_fixtures.py}, \code{export_data.py}, \code{import_data.py} và \code{migrate_sqlite_to_postgres.py}.\par
+\textbf{Thư mục \code{scripts/}:} Tiêu biểu có \code{baseline_offline.py} (chạy test/server cô lập), \code{browser_review.py} (Playwright Chromium), \code{check_ai_connection.py}, \code{compare_ai_models.py}, \code{agent_fixtures.py}, \code{export_data.py} và \code{import_data.py}.\par
 }
 
 \subsection{Cẩm nang gỡ lỗi và vận hành cho Developer}
 \begin{itemize}
     \item \textbf{Khôi phục hoặc đổi mật khẩu Admin gốc:} Khi tài khoản \code{admin} đã tồn tại, đặt \code{ADMIN_PASSWORD} trong \code{.env} và khởi động lại \textbf{không} ghi đè mật khẩu cũ (vì \code{lifespan()} gọi \code{provision_admin()}). Hãy đổi mật khẩu trực tiếp trên Admin Portal (:8502) hoặc gọi \code{AuthService.set_admin_password()} qua script quản trị nội bộ.
-    \item \textbf{Đọc SQLite an toàn khi server đang chạy (tránh khóa file WAL):} Luôn mở kết nối ở chế độ chỉ đọc \code{mode=ro}:
+    \item \textbf{Đọc dữ liệu an toàn khi server đang chạy:} truy vấn schema \code{weatherhub} trên PostgreSQL:
 \begin{lstlisting}[language=bash]
-.\.venv\Scripts\python.exe -c "import sqlite3; c=sqlite3.connect('file:data/cache/auth.sqlite3?mode=ro', uri=True); print(c.execute('SELECT id, username, is_admin, is_active FROM users').fetchall())"
+docker compose exec postgres psql -U weatherhub -d weatherhub -c "SELECT id, username, is_admin, is_active FROM weatherhub.users;"
 \end{lstlisting}
-    \item \textbf{Chẩn đoán tác vụ kẹt hoặc cảnh báo chất lượng:} Kiểm tra bảng \code{download_jobs} trong \code{data/users/<id>/cache/jobs.sqlite3} (\code{mode=ro}) và \code{collections}, \code{collection_quality_issues} trong \code{climate.sqlite3} (hoặc truy vấn schema \code{weatherhub} nếu chạy PostgreSQL).
+    \item \textbf{Chẩn đoán tác vụ kẹt hoặc cảnh báo chất lượng:} Kiểm tra bảng \code{download_jobs} và \code{collections}, \code{collection_quality_issues} trong schema \code{weatherhub} (Postgres).
     \item \textbf{Kiểm tra kết nối Trợ lý AI:} Chạy lệnh \code{python scripts/check_ai_connection.py} trong môi trường \code{.venv} để kiểm tra \code{AI_BASE_URL} và \code{AI_API_KEY} trong \code{.env}, hoặc dùng nút \ui{Kiểm tra kết nối AI} trên Admin Portal (\code{:8502}) nếu khóa đang bị ghi đè trong DB.
-    \item \textbf{Lưu ý khi chạy di trú sang PostgreSQL:} Nếu lệnh \code{migrate_sqlite_to_postgres.py} báo thiếu tệp, khác nội dung hoặc vượt thư mục, tiến trình sẽ dừng; các tệp đã chép trước lỗi không tự rollback. Dừng toàn bộ tiến trình ghi và kiểm tra lại đường dẫn \code{--original-data-root} trước khi chạy lại.
 \end{itemize}

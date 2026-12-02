@@ -37,10 +37,7 @@
       posters.set(theme, image);
     }
     const poster = posters.get(theme);
-    if (!poster.naturalWidth) {
-      canvas?.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-      return false;
-    }
+    if (!poster.naturalWidth) return false;
     const width = Math.min(1440, Math.round(current.clientWidth));
     const height = Math.round(current.clientHeight * width / current.clientWidth);
     if (!width || !height) return false;
@@ -59,9 +56,14 @@
     return true;
   }
 
+  let raf = 0;
   function animate(now) {
-    requestAnimationFrame(animate);
-    if (motion.matches || document.hidden || now - lastFrame < 34 || !prepare()) return;
+    if (!tap) {
+      raf = 0;
+      return;
+    }
+    raf = requestAnimationFrame(animate);
+    if (motion.matches || document.hidden || now - lastFrame < 50 || !prepare()) return;
     lastFrame = now;
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -81,8 +83,6 @@
     ctx.drawImage(tap.clear, tap.x, tap.y);
     ctx.restore();
   }
-  requestAnimationFrame(animate);
-
   document.addEventListener("click", event => {
     const hero = event.target.closest(".st-key-era5_home_hero");
     if (!hero || motion.matches || event.target.closest("button, a") || !prepare()) return;
@@ -113,5 +113,6 @@
     feather(context, radius, radius, radius);
     tap = {clear, x: x - radius, y: y - radius, start: performance.now()};
     canvas.dataset.effect = "dissolve";
+    if (!raf) raf = requestAnimationFrame(animate);
   });
 })();

@@ -31,9 +31,9 @@ def pet_svg(mode='cloud', *, unread=False, small=False):
 
 PET_CSS = """
 .weather-pet {display:block;width:100%;height:100%;overflow:visible;}
-.pet-float {animation:pet-bob 4s ease-in-out infinite;transform-origin:60px 65px;}
-.pet-eyes {animation:pet-blink 7s infinite;transform-origin:60px 61px;}
-.pet-rays {animation:pet-sunturn 24s linear infinite;transform-origin:85px 28px;}
+.pet-float {animation:pet-bob 6s ease-in-out infinite;transform-origin:60px 65px;}
+.pet-eyes {animation:pet-blink 9s infinite;transform-origin:60px 61px;}
+.pet-rays {animation:none;}
 @keyframes pet-bob {0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes pet-blink {0%,44%,48%,100%{transform:scaleY(1)}46%{transform:scaleY(.12)}}
 @keyframes pet-sunturn {to{transform:rotate(360deg)}}

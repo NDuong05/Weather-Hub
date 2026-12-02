@@ -20,7 +20,7 @@ Latex_Guide/
 │   └── chapter2_developer_guide.tex  # Chương 2: Hướng dẫn phát triển (Kiến trúc, Docker/PG, API, Test, Debug)
 ├── figures/
 │   ├── sgu_logo.jpg                  # Logo Trường ĐH Sài Gòn
-│   └── arch_overview.tex             # Sơ đồ TikZ kiến trúc 3 tiến trình & SQLite/PostgreSQL
+│   └── arch_overview.tex             # Sơ đồ TikZ kiến trúc 3 tiến trình & PostgreSQL
 ├── tables/
 │   ├── tab_user_variables.tex        # Bảng 6 chỉ số thời tiết
 │   ├── tab_chart_types.tex           # Bảng 6 loại biểu đồ Plotly

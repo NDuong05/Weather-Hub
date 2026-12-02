@@ -63,21 +63,21 @@
         \scriptsize QualityCollector -- Quota trượt 1 giờ
     };
 
-    % SQLite 3-Layer Storage (Bottom)
+    % PostgreSQL Storage (Bottom)
     \node[db] (db1) at (-5.4, -4.15) {
-        \textbf{Lớp 1: Quản trị}\\
-        \scriptsize auth.sqlite3\\
-        \scriptsize (10 bảng hệ thống)
+        \textbf{Vùng 1: Quản trị}\\
+        \scriptsize schema weatherhub\\
+        \scriptsize (RLS theo user\_id)
     };
     \node[db] (db2) at (0.0, -4.15) {
-        \textbf{Lớp 2: Cache chung}\\
-        \scriptsize shared\_open\_meteo.sqlite3\\
-        \scriptsize (WAL, TTL Live 1800s)
+        \textbf{Vùng 2: Cache chung}\\
+        \scriptsize shared grids + observations\\
+        \scriptsize (TTL Live 1800s)
     };
     \node[db] (db3) at (5.4, -4.15) {
-        \textbf{Lớp 3: Kho riêng User}\\
-        \scriptsize data/users/<id>/cache/\\
-        \scriptsize climate.sqlite3 \& jobs.sqlite3
+        \textbf{Vùng 3: Kho riêng User}\\
+        \scriptsize collections + jobs\\
+        \scriptsize (RLS theo user\_id)
     };
 
     % External APIs (Right)
@@ -110,6 +110,6 @@
     \draw[darr] (8.2, -0.65) -- node[lbl, above=1pt] {/responses} (ext_ai.west);
 \end{tikzpicture}%
 }
-\caption{Kiến trúc tổng thể ba tiến trình và ba lớp lưu trữ của hệ thống Weather Hub.}
+\caption{Kiến trúc tổng thể ba tiến trình và lưu trữ PostgreSQL tập trung của hệ thống Weather Hub.}
 \label{fig:system_architecture}
 \end{figure}
