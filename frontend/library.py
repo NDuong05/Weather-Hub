@@ -23,7 +23,7 @@ from frontend.components.climate_views import (
 )
 from frontend.api_client import DashboardApiError
 from frontend.notifications import notify_error, notify_warning, notify_success, notify_info, render_empty_data_notice
-from backend.app.domain.public_variables import public_variables
+from backend.app.domain.public_variables import PUBLIC_VARIABLES, public_variables
 
 STATUS = dict(queued='Đang chờ', running='Đang thu thập', complete='Đủ dữ liệu',
               partial='Thiếu một phần', failed='Thất bại', interrupted='Bị gián đoạn', cancelling='Đang hủy', cancelled='Đã hủy')
@@ -119,12 +119,22 @@ def label(entry):
     return f"{collection_title(m)} · {period} · {entry['id'][:8]}"
 
 
+def saved_variables(saved):
+    params = saved[2]
+    variables = saved[4] if len(saved) == 5 else [params["variable"]]
+    if (not isinstance(variables, list) or not 1 <= len(variables) <= 6
+            or any(not isinstance(value, str) or value not in PUBLIC_VARIABLES for value in variables)
+            or len(set(variables)) != len(variables) or variables[0] != params["variable"]):
+        raise ValueError("Invalid saved variables")
+    return variables
+
+
 def decode_saved_view(raw):
     """URL state is untrusted; validate before issuing API reads or setting widgets."""
     saved = json.loads(raw)
-    if not isinstance(saved, list) or len(saved) != 4:
+    if not isinstance(saved, list) or len(saved) not in (4, 5):
         raise ValueError('Invalid saved view')
-    cid, kind, params, operation = saved
+    cid, kind, params, operation = saved[:4]
     if not isinstance(cid,str) or not cid or not isinstance(params,dict):
         raise ValueError('Invalid saved collection')
     operations = {'Chuỗi thời gian': {'timeseries','aggregate'}, 'Bản đồ nhiệt': {'heatmap'},
@@ -152,7 +162,32 @@ def decode_saved_view(raw):
                 or baseline_start > baseline_end
                 or not (baseline_end < start or baseline_start > end)):
             raise ValueError('Giai đoạn nền phải tách biệt với khoảng xem.')
+    if len(saved) == 5:
+        saved_variables(saved)
     return cid,kind,params,operation
+
+
+def read_selected_payloads(api, collection_id, kind, params, operation, entry, variables, *, charts):
+    if kind in DERIVED_OPERATIONS:
+        return read_derived_chart(api, collection_id, kind, params, entry)
+    payloads, errors = [], []
+    for variable in variables:
+        query = dict(params, variable=variable)
+        try:
+            payload = cached_read(api, 'query_collection', collection_id, operation, query)
+            if operation == 'statistics' and variable != 'wind_direction':
+                payload['trend_result'] = cached_read(api, 'query_collection', collection_id, 'trend', query)
+            payloads.append(payload)
+        except DashboardApiError as exc:
+            if not payloads:
+                raise
+            errors.append((variable, str(exc)))
+    result = dict(payloads[0])
+    if len(variables) > 1:
+        key = 'chart' if charts else 'multi'
+        result[key+'_payloads'] = payloads
+        result[key+'_payload_errors'] = errors
+    return result
 
 
 def open_chart(collection_id, variable=None, grid=None, interval=None, variables=None):
@@ -193,11 +228,14 @@ def open_chart_options(collection_id, variable=None, grid=None, interval=None, v
     st.query_params.pop('chart_applied', None)
     st.session_state['chart_action_open'] = collection_id
     st.session_state['chart_action_scroll'] = collection_id
+    st.session_state['chart_defer_query'] = collection_id
+    st.session_state['chart_handoff_rerun'] = True
 
 
 def view_all_charts(collection_id):
     open_chart_options(collection_id)
     st.session_state['chart_filters_'+collection_id] = False
+    st.session_state.pop('chart_defer_query', None)
     st.session_state['chart_show_all'] = collection_id
     st.session_state['chart_open_requested'] = collection_id
 
@@ -213,7 +251,7 @@ def open_chart_from_data(collection_id, payloads, grid_index):
     params = dict(variable=payload['variable'], **payload['grid_location'],
                   frequency='hourly', aggregation='auto', start=interval[0], end=interval[1])
     st.session_state['chart_result'] = (collection_id, kind, payload)
-    st.query_params['chart_applied'] = json.dumps([collection_id, kind, params, 'timeseries'], ensure_ascii=False)
+    st.query_params['chart_applied'] = json.dumps([collection_id, kind, params, 'timeseries', variables], ensure_ascii=False)
     st.session_state.pop('chart_restore_filters', None)
     st.session_state.pop('chart_defer_query', None)
     st.session_state['chart_action_open'] = collection_id
@@ -682,11 +720,11 @@ def render_saved(client, charts=False):
                 raise ValueError('Invalid saved view')
             st.session_state[prefix+'_collection'] = cid
             entry = cached_read(api, 'get_collection', cid)
-            payload = (read_derived_chart(api, cid, saved_kind, saved_params, entry)
-                       if saved_kind in DERIVED_OPERATIONS
-                       else cached_read(api, 'query_collection', cid, operation, saved_params))
-            if operation == 'statistics' and saved_params.get('variable') != 'wind_direction':
-                payload['trend_result'] = cached_read(api, 'query_collection', cid, 'trend', saved_params)
+            saved = json.loads(saved_view)
+            variables = saved_variables(saved) if len(saved) == 5 else [saved_params['variable']]
+            payload = read_selected_payloads(api, cid, saved_kind, saved_params, operation,
+                                             entry, variables, charts=charts)
+            st.session_state[prefix+'_variables_'+cid] = variables
             st.session_state[prefix+'_result'] = (cid, saved_kind, payload)
             st.session_state['selected_collection_id'] = cid
             st.session_state[prefix+'_collection'] = cid
@@ -873,18 +911,21 @@ def render_saved(client, charts=False):
             opening=st.session_state.pop(prefix+'_open_requested',None)==selected
             applied = False
             deferred=st.session_state.get(prefix+'_defer_query')==selected
-            querying=has_selection and (submit or opening or
+            querying=has_selection and (submit or (opening and not deferred) or
                                         (not charts and not deferred and (not previous or previous[0]!=selected)))
             invalid_window=(first is None or last is None or from_hour is None or to_hour is None
                             or first>last or (first==last and from_hour>to_hour)
                             or bool(from_hour and (from_hour.minute or from_hour.second))
                             or bool(to_hour and (to_hour.minute or to_hour.second)))
+            if querying and not invalid_window:
+                a = max(lo, datetime.combine(first, from_hour, local))
+                b = min(hi, datetime.combine(last, to_hour, local))
             if invalid_window and querying:
                 msg = 'Khoảng thời gian không hợp lệ: Chọn ngày/giờ bắt đầu trước hoặc bằng ngày/giờ kết thúc và phải là giờ tròn (00 phút)!'
                 notify_error(msg)
+            elif querying and a > b:
+                st.warning(f'Khoảng đã chọn không có dữ liệu. Chọn trong khoảng {lo:%d/%m/%Y %H:%M} – {hi:%d/%m/%Y %H:%M} (UTC+7).')
             elif querying:
-                a=max(lo,datetime.combine(first,from_hour,local))
-                b=min(hi,datetime.combine(last,to_hour,local))
                 params=dict(variable=variable,**grids[idx],frequency=frequency,aggregation='auto',start=a.isoformat(),end=b.isoformat())
                 operation = (('timeseries' if frequency == 'hourly' else 'aggregate')
                              if kind == 'Chuỗi thời gian' else
@@ -898,37 +939,8 @@ def render_saved(client, charts=False):
                         params.update(baseline_start=ref_a.isoformat(), baseline_end=ref_b.isoformat())
                 with st.spinner('Đang cập nhật kết quả…'):
                     try:
-                        payload = (read_derived_chart(api, selected, kind, params, entry)
-                                   if kind in DERIVED_OPERATIONS
-                                   else cached_read(api, 'query_collection', selected, operation, params))
-                        if kind=='Thống kê và xu hướng' and variable!='wind_direction':
-                            payload['trend_result']=cached_read(api, 'query_collection', selected,'trend',params)
-                        if charts and kind not in DERIVED_OPERATIONS and len(selected_vars) > 1:
-                            chart_payloads = [payload]
-                            chart_payload_errors = []
-                            for other_var in selected_vars:
-                                if other_var == variable:
-                                    continue
-                                try:
-                                    other_p = cached_read(api, 'query_collection', selected, operation, dict(params, variable=other_var))
-                                    if kind == 'Thống kê và xu hướng' and other_var != 'wind_direction':
-                                        other_p['trend_result'] = cached_read(api, 'query_collection', selected, 'trend', dict(params, variable=other_var))
-                                    chart_payloads.append(other_p)
-                                except DashboardApiError as exc:
-                                    chart_payload_errors.append((other_var, str(exc)))
-                            payload['chart_payloads'] = chart_payloads
-                            payload['chart_payload_errors'] = chart_payload_errors
-                        if not charts and len(selected_vars) > 1:
-                            multi_payloads = [payload]
-                            for other_var in selected_vars:
-                                if other_var == variable:
-                                    continue
-                                try:
-                                    other_payload = cached_read(api, 'query_collection', selected, operation, dict(params, variable=other_var))
-                                    multi_payloads.append(other_payload)
-                                except DashboardApiError:
-                                    pass
-                            payload['multi_payloads'] = multi_payloads
+                        payload = read_selected_payloads(api, selected, kind, params, operation,
+                                                         entry, selected_vars, charts=charts)
                     except (DashboardApiError, ValueError) as exc:
                         msg = 'Chưa áp dụng bộ lọc mới: ' + str(exc)
                         if kind in DERIVED_OPERATIONS:
@@ -938,7 +950,7 @@ def render_saved(client, charts=False):
                     else:
                         st.session_state.pop(prefix+'_defer_query',None)
                         st.session_state[prefix+'_result']=(selected,kind,payload)
-                        st.query_params[prefix+'_applied'] = json.dumps([selected, kind, params, operation], ensure_ascii=False)
+                        st.query_params[prefix+'_applied'] = json.dumps([selected, kind, params, operation, selected_vars], ensure_ascii=False)
                         applied = True
                         if submit:
                             st.session_state[prefix+'_collapse_filters'] = selected
@@ -997,6 +1009,9 @@ def render_saved(client, charts=False):
                     st.warning(f"Có {payload['available_count']}/{payload['expected_count']} giờ. Khoảng thiếu được giữ trống.")
                     with st.expander('Khoảng giờ thiếu'): st.json(payload['missing_ranges'])
                 if not charts:
+                    for failed_var, error in payload.get('multi_payload_errors', []):
+                        st.warning(f'Không thể tải {variable_label(failed_var)}: {error}. '
+                                   'Bảng và file tải xuống chỉ chứa các biến tải thành công.')
                     if multi and len(multi) > 1:
                         time_map = {}
                         for p in multi:

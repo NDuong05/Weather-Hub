@@ -9,7 +9,7 @@ import streamlit as st
 from frontend.api_client import DashboardApiError
 from frontend.components.charts import timeseries_figure, variable_label
 from frontend.components.controls import VARIABLES
-from frontend.library import STATUS, cached_read, open_chart_from_data
+from frontend.library import STATUS, cached_read, view_all_charts
 from frontend.workspace_sidebar import select_section
 
 ASSETS = Path(__file__).with_name('components')
@@ -214,7 +214,7 @@ def _render_preview_header(preview, *, guest=False):
                 if guest:
                     _open_section('Biểu đồ')
                 else:
-                    open_chart_from_data(entry['id'], [data], 0)
+                    view_all_charts(entry['id'])
                     st.session_state.pop('chart_handoff_rerun', None)
                     st.rerun(scope='app')
         elif st.button('Đi đến Biểu đồ', key='home_open_monitoring', type='primary', icon=':material/monitoring:'):
