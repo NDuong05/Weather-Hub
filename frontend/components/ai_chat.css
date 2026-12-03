@@ -10,6 +10,9 @@
  content:"";position:fixed;inset:0 0 auto var(--era5-sidebar-width, 0px);height:var(--era-top-bar-height);
  background:#f2f8f6;border-bottom:1px solid #cde0db;z-index:-1;
 }
+html[data-sidebar-anim="true"] .st-key-ai_chat_launcher::before {
+ transition:left 220ms cubic-bezier(0.22, 1, 0.36, 1), inset-inline-start 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 html[data-era-theme="dark"] .st-key-ai_chat_launcher::before {
  background:#121721;border-bottom-color:#273245;
 }

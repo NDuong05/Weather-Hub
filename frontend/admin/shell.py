@@ -630,7 +630,7 @@ def main() -> None:
                 if exc.status_code == 401:
                     st.error("Mã chuyển trang đã hết hạn hoặc đã được dùng. Hãy tạo mã mới từ trang chính.")
                 elif exc.status_code == 404:
-                    st.error("Backend chưa có API chuyển trang admin. Hãy tắt các cửa sổ cũ và khởi động lại toàn bộ bằng run_all.bat.")
+                    st.error("Backend chưa có API chuyển trang admin. Hãy khởi động lại toàn bộ dịch vụ bằng docker compose up -d --build.")
                 else:
                     st.error(f"Không thể xác nhận mã chuyển trang (HTTP {exc.status_code or 'lỗi kết nối'}): {exc}")
                 retry_url = os.getenv("MAIN_APP_URL", "http://localhost:8501").rstrip("/") + "/?retry_admin=1"

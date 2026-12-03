@@ -44,3 +44,59 @@ st.write(st.session_state.get("collect_place"))
     assert app.session_state['collect_places'] == []
     assert app.session_state.get('collect_place') is None
     assert not app.selectbox
+
+
+def test_pinned_live_badge_survives_entering_and_exiting_chart(monkeypatch):
+    from frontend import library
+    from frontend.api_client import DashboardApiClient
+
+    schedule = {
+        'collection_id': 'pin-1', 'enabled': True, 'backed_off': False,
+        'requested_interval_hours': 6, 'effective_interval_hours': 6,
+        'last_refreshed_at': '2026-12-03T02:00:00+00:00',
+    }
+    entry = {
+        'id': 'pin-1', 'status': 'complete',
+        'created_at': '2026-12-02T00:00:00+00:00', 'finished_at': '2026-12-02T01:00:00+00:00',
+        'grids': [{'latitude': 10.8, 'longitude': 106.7}],
+        'variables': [{'variable': 'temperature', 'unit': '°C', 'role': 'requested'}],
+        'artifacts': [],
+        'summary': {'available_count': 24, 'expected_count': 24},
+        'metadata': {
+            'source': 'open_meteo', 'place_name': 'TP. Hồ Chí Minh',
+            'primary_variable': 'temperature',
+            'start_date': '2026-12-01', 'end_date': '2026-12-01',
+            'requested_start': '2026-12-01T00:00:00+07:00',
+            'requested_end': '2026-12-01T23:00:00+07:00',
+        },
+    }
+
+    monkeypatch.setattr(DashboardApiClient, 'list_collection_live', lambda self: [dict(schedule)])
+    monkeypatch.setattr(DashboardApiClient, 'get_collection_live', lambda self, cid: dict(schedule))
+    monkeypatch.setattr(
+        library, 'cached_read',
+        lambda api, method, *args, **kwargs: (
+            {'collections': [entry]} if method == 'list_collections'
+            else entry if method == 'get_collection'
+            else {'issues': [], 'total': 0}
+        ),
+    )
+
+    def script():
+        from frontend.api_client import DashboardApiClient
+        from frontend.library import render_saved
+
+        render_saved(lambda source: DashboardApiClient(base_url='http://fixture', source=source), charts=True)
+
+    app = AppTest.from_function(script, default_timeout=15)
+    app.run()
+    assert not app.exception
+    assert any('📌 Tự động · 6 giờ' in m.value for m in app.markdown)
+
+    app.button(key='chart_draw_pin-1').click().run()
+    assert not app.exception
+    assert 'pin-1' in app.session_state['live_schedules_cache']
+
+    app.button(key='chart_back_to_list').click().run()
+    assert not app.exception
+    assert any('📌 Tự động · 6 giờ' in m.value for m in app.markdown)

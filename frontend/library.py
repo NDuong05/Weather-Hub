@@ -82,6 +82,7 @@ def cached_read(api, method, *args, keep_library_pages=True):
 def invalidate_reads():
     st.session_state.pop('library_pages', None)
     st.session_state.pop('live_schedules_cache', None)
+    st.session_state.pop('live_schedules_cache_consumed', None)
     _shared_read.clear()
 
 
@@ -155,6 +156,7 @@ def decode_saved_view(raw):
 
 
 def open_chart(collection_id, variable=None, grid=None, interval=None, variables=None):
+    st.session_state.get('live_schedules_cache_consumed', set()).discard(collection_id)
     st.session_state['chart_filters_'+collection_id] = False
     revision = 'chart_filters_'+collection_id+'_revision'
     st.session_state[revision] = st.session_state.get(revision, 0) + 1
@@ -183,14 +185,21 @@ def open_chart(collection_id, variable=None, grid=None, interval=None, variables
             st.session_state['chart_hour_'+name+'_'+collection_id]=stamp.time().replace(tzinfo=None)
 
 
-def open_chart_options(collection_id):
-    open_chart(collection_id)
+def open_chart_options(collection_id, variable=None, grid=None, interval=None, variables=None):
+    open_chart(collection_id, variable, grid, interval, variables)
     st.session_state['chart_filters_'+collection_id] = True
-    for key in ('chart_result', 'chart_restore_filters', 'chart_collapse_filters', 'chart_scroll_result'):
+    for key in ('chart_result', 'chart_open_requested', 'chart_restore_filters', 'chart_collapse_filters', 'chart_scroll_result'):
         st.session_state.pop(key, None)
     st.query_params.pop('chart_applied', None)
     st.session_state['chart_action_open'] = collection_id
     st.session_state['chart_action_scroll'] = collection_id
+
+
+def view_all_charts(collection_id):
+    open_chart_options(collection_id)
+    st.session_state['chart_filters_'+collection_id] = False
+    st.session_state['chart_show_all'] = collection_id
+    st.session_state['chart_open_requested'] = collection_id
 
 
 def open_chart_from_data(collection_id, payloads, grid_index):
@@ -213,6 +222,7 @@ def open_chart_from_data(collection_id, payloads, grid_index):
 
 
 def open_details(collection_id):
+    st.session_state.get('live_schedules_cache_consumed', set()).discard(collection_id)
     st.session_state['stored_collection'] = collection_id
     st.session_state['stored_details_visible'] = True
     st.query_params['stored_mode'] = 'details'
@@ -239,6 +249,7 @@ def continue_collection(metadata):
 
 
 def back_to_library(prefix='stored'):
+    st.session_state.pop('live_schedules_cache_consumed', None)
     st.session_state[prefix+'_details_visible'] = False
     st.session_state[prefix+'_scroll_to_list'] = True
     st.query_params[prefix+'_mode'] = 'list'
@@ -353,6 +364,11 @@ def render_filters(entry, selected, charts=False):
         primary=next((v for v in variables if variable_label(v)==variable_label(m['primary_variable'])),None)
         if primary:
             variables=[primary]+[v for v in variables if v!=primary]
+        selection_key = prefix+'_variables_'+selected
+        if charts and st.session_state.pop('chart_show_all', None) == selected:
+            st.session_state[selection_key] = variables
+        elif not charts and st.session_state.get('stored_open_requested') == selected:
+            st.session_state[selection_key] = variables
         variable_key=prefix+'_variable_'+selected
         if st.session_state.get(variable_key) not in variables:
             st.session_state[variable_key]=variables[0]
@@ -382,7 +398,6 @@ def render_filters(entry, selected, charts=False):
             elif kind in fixed_variables:
                 st.caption(fixed_variables[kind])
             else:
-                selection_key = prefix+'_variables_'+selected
                 st.session_state.setdefault(selection_key, [variable])
                 selection = st.multiselect(
                     'Biến trong bộ dữ liệu', variables, format_func=variable_label,
@@ -579,8 +594,11 @@ def _render_live_status(schedule):
 @st.fragment(run_every=60)
 def render_collection_live(api, collection_id, current_end, finished_at, prefix='chart'):
     live_cache = st.session_state.setdefault('live_schedules_cache', {})
-    schedule = live_cache.pop(collection_id, None)
-    if schedule is None:
+    consumed = st.session_state.setdefault('live_schedules_cache_consumed', set())
+    if collection_id in live_cache and collection_id not in consumed:
+        consumed.add(collection_id)
+        schedule = live_cache[collection_id]
+    else:
         try:
             schedule = api.get_collection_live(collection_id)
         except DashboardApiError as exc:
@@ -589,6 +607,8 @@ def render_collection_live(api, collection_id, current_end, finished_at, prefix=
             else:
                 st.warning(str(exc))
             return
+        consumed.add(collection_id)
+        live_cache[collection_id] = schedule
 
     enabled_key = f'{prefix}_live_enabled_' + collection_id
     interval_key = f'{prefix}_live_interval_' + collection_id
@@ -1017,7 +1037,11 @@ def render_saved(client, charts=False):
                     selected_grid=entry['grids'].index(payload['grid_location'])
                     with st.container(horizontal=True):
                         st.button('Vẽ biểu đồ từ dữ liệu này', type='primary', icon=':material/bar_chart:',
-                                  on_click=open_chart_from_data, args=(selected, multi or [payload], selected_grid))
+                                  on_click=open_chart_options, args=(
+                                      selected, payload['variable'], selected_grid,
+                                      (payload['requested_start'], payload['requested_end']),
+                                      [item['variable'] for item in multi or [payload]],
+                                  ))
                         st.download_button(
                             'Tải CSV theo giờ', data=lambda: export.to_csv(index=False).encode('utf-8-sig'),
                             file_name=f'collection_{selected}.csv', mime='text/csv',
@@ -1222,6 +1246,9 @@ def render_library_list(api, prefix):
                                  on_click=open_chart_options, args=(item['id'],), disabled=not item['grids'],
                                  help='Bộ dữ liệu chưa có điểm lưới để vẽ.' if not item['grids'] else None,
                                  type='primary' if prefix == 'chart' else 'secondary'):
+                        st.rerun()
+                    if st.button('Xem biểu đồ', icon=':material/show_chart:', key=prefix+'_quick_chart_'+item['id'],
+                                 on_click=view_all_charts, args=(item['id'],), disabled=not item['grids']):
                         st.rerun()
                     if prefix == 'stored':
                         with st.popover('Xóa', key=prefix+'_delete_popover_'+item['id'], icon=':material/delete:',

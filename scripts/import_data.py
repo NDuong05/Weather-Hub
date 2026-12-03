@@ -65,7 +65,7 @@ def import_data(archive_path: Path, target_data_dir: Path, *, backup: bool = Tru
             except PermissionError as exc:
                 raise RuntimeError(
                     "Không thể ghi đè thư mục data/ vì file đang bị khóa. "
-                    "Hãy tắt server (run_all.bat) trước rồi chạy lại lệnh."
+                    "Hãy dừng dịch vụ đang mở file (hoặc docker compose down) trước rồi chạy lại lệnh."
                 ) from exc
 
         shutil.move(str(staged_data), str(target_data_dir))
@@ -83,7 +83,7 @@ def main() -> int:
     print(
         f"Đã nhập dữ liệu thành công vào: {args.data_dir.resolve()}\n"
         f"- Tổng số file: {stats['total_files']} (gồm {stats['databases']} file SQLite đã kiểm tra toàn vẹn)\n"
-        "Bạn có thể chạy .\\run_all.bat để sử dụng ngay."
+        "Bạn có thể chạy migrate sang PostgreSQL (scripts/migrate_sqlite_to_postgres.py) rồi bật docker compose up -d."
     )
     return 0
 

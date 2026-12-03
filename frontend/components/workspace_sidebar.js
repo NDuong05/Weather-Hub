@@ -138,6 +138,13 @@ export default function({data, parentElement, setTriggerValue}) {
         else {
           state.collapsed = !state.collapsed;
           try { localStorage.setItem("era5.sidebar.collapsed", String(state.collapsed)); } catch (_) {}
+          try {
+            clearTimeout(state.animTimer);
+            document.documentElement.setAttribute("data-sidebar-anim", "true");
+            state.animTimer = setTimeout(() => {
+              document.documentElement.removeAttribute("data-sidebar-anim");
+            }, 260);
+          } catch (_) {}
         }
         updateSidebar();
         (matchMedia(MOBILE).matches ? root.querySelector(".era5-mobile-menu") : root.querySelector(".era5-sidebar-collapse"))?.focus();
