@@ -232,14 +232,6 @@ def open_chart_options(collection_id, variable=None, grid=None, interval=None, v
     st.session_state['chart_handoff_rerun'] = True
 
 
-def view_all_charts(collection_id):
-    open_chart_options(collection_id)
-    st.session_state['chart_filters_'+collection_id] = False
-    st.session_state.pop('chart_defer_query', None)
-    st.session_state['chart_show_all'] = collection_id
-    st.session_state['chart_open_requested'] = collection_id
-
-
 def open_chart_from_data(collection_id, payloads, grid_index):
     payload = deepcopy(payloads[0])
     interval = payload['requested_start'], payload['requested_end']
@@ -403,9 +395,7 @@ def render_filters(entry, selected, charts=False):
         if primary:
             variables=[primary]+[v for v in variables if v!=primary]
         selection_key = prefix+'_variables_'+selected
-        if charts and st.session_state.pop('chart_show_all', None) == selected:
-            st.session_state[selection_key] = variables
-        elif not charts and st.session_state.get('stored_open_requested') == selected:
+        if not charts and st.session_state.get('stored_open_requested') == selected:
             st.session_state[selection_key] = variables
         variable_key=prefix+'_variable_'+selected
         if st.session_state.get(variable_key) not in variables:
@@ -1261,9 +1251,6 @@ def render_library_list(api, prefix):
                                  on_click=open_chart_options, args=(item['id'],), disabled=not item['grids'],
                                  help='Bộ dữ liệu chưa có điểm lưới để vẽ.' if not item['grids'] else None,
                                  type='primary' if prefix == 'chart' else 'secondary'):
-                        st.rerun()
-                    if st.button('Xem biểu đồ', icon=':material/show_chart:', key=prefix+'_quick_chart_'+item['id'],
-                                 on_click=view_all_charts, args=(item['id'],), disabled=not item['grids']):
                         st.rerun()
                     if prefix == 'stored':
                         with st.popover('Xóa', key=prefix+'_delete_popover_'+item['id'], icon=':material/delete:',

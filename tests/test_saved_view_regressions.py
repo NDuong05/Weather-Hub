@@ -102,19 +102,20 @@ def test_partial_table_displays_export_warning(saved_app, monkeypatch):
     assert library.saved_variables(json.loads(app.query_params['stored_applied'])) == VARIABLES
 
 
-def test_draw_waits_and_quick_view_loads_all_six_variables(saved_app, monkeypatch):
+def test_draw_waits_and_stored_view_loads_all_six_variables(saved_app, monkeypatch):
     make, calls = saved_app
     variables = [*VARIABLES, 'total_precipitation', 'wind_speed', 'wind_direction',
                  'surface_solar_radiation_downwards']
     monkeypatch.setitem(ENTRY, 'variables', [dict(variable=v) for v in variables])
 
-    def make_fresh():
-        app = make(charts=True)
+    def make_fresh(charts):
+        app = make(charts=charts)
         app.query_params.clear()
-        app.session_state['chart_collection'] = 'fixture'
+        prefix = 'chart' if charts else 'stored'
+        app.session_state[prefix+'_collection'] = 'fixture'
         return app
 
-    draft = make_fresh()
+    draft = make_fresh(charts=True)
     draft.session_state['chart_filters_fixture'] = True
     draft.session_state['chart_defer_query'] = 'fixture'
     draft.run()
@@ -122,14 +123,13 @@ def test_draw_waits_and_quick_view_loads_all_six_variables(saved_app, monkeypatc
     assert calls == []
     assert draft.button(key='chart_selected_submit')
 
-    view = make_fresh()
-    view.session_state['chart_show_all'] = 'fixture'
-    view.session_state['chart_open_requested'] = 'fixture'
+    view = make_fresh(charts=False)
+    view.session_state['stored_open_requested'] = 'fixture'
     view.run()
     assert not view.exception
     assert {params['variable'] for params in calls} == set(variables)
-    assert len(view.session_state['chart_result'][2]['chart_payloads']) == 6
-    assert library.saved_variables(json.loads(view.query_params['chart_applied'])) == view.session_state['chart_variables_fixture']
+    assert len(view.session_state['stored_result'][2]['multi_payloads']) == 6
+    assert library.saved_variables(json.loads(view.query_params['stored_applied'])) == view.session_state['stored_variables_fixture']
 
 
 def test_reload_accepts_wind_derived_from_stored_components(saved_app, monkeypatch):
