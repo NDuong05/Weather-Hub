@@ -125,7 +125,7 @@ def contextual_quick_prompts(context, selected_name=None, comparison=None):
             ('Kiểm tra cảnh báo', f'Kiểm tra các cảnh báo chất lượng của bộ dữ liệu {selected_name}.'),
         ]
     return [
-        ('Tóm tắt kho dữ liệu', 'Kho đang có những bộ dữ liệu nào?'),
+        ('Kho có gì?', 'Kho đang có những bộ dữ liệu nào?'),
         ('Hướng dẫn vẽ biểu đồ', 'Làm sao vẽ biểu đồ?'),
         ('ERA giúp được gì?', 'Ứng dụng hỗ trợ hỏi những gì?'),
     ]
@@ -499,7 +499,7 @@ def _render_context_actions(api, context, comparison, selected_name, *, disabled
 def _render_composer(api, messages, *, disabled):
     with st.container(horizontal=True, vertical_alignment='center', wrap=False,
                       gap='xxsmall', key='ai_chat_composer'):
-        st.chat_input('Hỏi về dữ liệu hoặc biểu đồ…', key='ai_chat_input', max_chars=2000, disabled=disabled,
+        st.chat_input('Hỏi ERA…', key='ai_chat_input', max_chars=2000, disabled=disabled,
                       submit_mode='disable', on_submit=_submit_input, args=(api,))
         if messages:
             st.download_button(
@@ -511,7 +511,6 @@ def _render_composer(api, messages, *, disabled):
 
 
 @st.fragment(key='era_chat')
-@st.fragment
 def render_ai_chat(api):
     st.session_state.setdefault('ai_chat_open',False)
     st.session_state.setdefault('ai_chat_messages',[])
@@ -571,7 +570,7 @@ def render_ai_chat(api):
                 type='tertiary',
                 help='Thu gọn' if expanded else 'Mở rộng',
             )
-            st.button('Cuộc trò chuyện mới', key='ai_chat_clear', on_click=_clear, disabled=disabled,
+            st.button('Làm mới', key='ai_chat_clear', on_click=_clear, disabled=disabled,
                       icon=':material/edit_square:', type='tertiary', help='Cuộc trò chuyện mới')
             st.button('Đóng chat', key='ai_chat_close', on_click=_close,
                       icon=':material/close:', type='tertiary', help='Đóng')
@@ -591,7 +590,7 @@ def render_ai_chat(api):
             if not messages:
                 with st.container(key='ai_chat_welcome', gap='xsmall'):
                     st.html('<div class="pet-welcome"><div class="pet-welcome-art">'+themed_pet_art(small=True)+
-                            '</div><h2>ERA — Trợ lý khí tượng</h2><p>Khám phá dữ liệu, kiểm tra độ phủ và phân tích biểu đồ đang xem.</p></div>')
+                            '</div><h2>Chào bạn, mình là ERA!</h2><p>Hỏi mình về dữ liệu khí tượng và biểu đồ.</p></div>')
                     if has_context:
                         _render_context_actions(api, context, comparison, selected_name, disabled=disabled)
                     else:
@@ -621,5 +620,5 @@ def render_ai_chat(api):
                                 st.caption('Chi tiết cũ không đọc được; nội dung trả lời vẫn được giữ.')
             if pending:
                 with st.container(key='ai_chat_thinking', gap=None), st.chat_message('assistant', avatar=':material/cloud:'):
-                    st.html('<div class="chat-wait" role="status">Đang xử lý yêu cầu…'
+                    st.html('<div class="chat-wait" role="status">Đang suy nghĩ'
                             '<span class="chat-wait-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>')

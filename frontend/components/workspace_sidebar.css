@@ -57,12 +57,29 @@ body:has(.era5-shell) .block-container:has(.st-key-era_workspace) {
   flex-direction:column;
   gap:1rem;
   padding:0 .8rem 1rem;
-  overflow:auto;
+  overflow-x:hidden;
+  overflow-y:auto;
   color:var(--rail-ink);
   background:var(--rail-bg);
   border-inline-end:1px solid var(--rail-line);
   contain:layout;
-  transition:none !important;
+  transition:none;
+}
+html[data-sidebar-anim="true"] .era5-workspace-sidebar {
+  transition:width 220ms cubic-bezier(0.22, 1, 0.36, 1), padding 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-sidebar-anim="true"] body:has(.era5-shell) [data-testid="stMain"] {
+  transition:margin-inline-start 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-sidebar-anim="true"] .st-key-era5_system_bell {
+  transition:left 220ms cubic-bezier(0.22, 1, 0.36, 1), inset-inline-start 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-sidebar-anim="true"] .era5-shell:not([data-collapsed="true"]) :is(.era5-button-label, .weahub-wordmark, .era5-sidebar-nav-label) {
+  animation:era5-label-in 180ms ease both;
+}
+@keyframes era5-label-in {
+  from {opacity:0;transform:translateX(-4px);}
+  to {opacity:1;transform:none;}
 }
 .era5-sidebar-header {
   position:relative;
@@ -215,7 +232,6 @@ html[data-era-theme="dark"] .weahub-wordmark span {border-color:var(--hub-border
 .era5-shell .era5-mobile-menu, .era5-sidebar-backdrop {display:none;}
 
 @media (min-width:761px) {
-  .era5-workspace-sidebar {transition:none;}
   .era5-shell[data-collapsed="true"] .era5-workspace-sidebar {padding-inline:.55rem;}
   .era5-shell[data-collapsed="true"] :is(.era5-button-label, .weahub-wordmark, .era5-sidebar-nav-label, .era5-sidebar-status) {
     display:none;
@@ -233,7 +249,7 @@ html[data-era-theme="dark"] .weahub-wordmark span {border-color:var(--hub-border
     visibility:hidden;
     pointer-events:none;
     transform:translateX(-100%);
-    transition:transform .12s ease, visibility .12s;
+    transition:transform 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 220ms;
   }
   .era5-shell[data-drawer="true"] .era5-workspace-sidebar {
     visibility:visible;pointer-events:auto;transform:none;
@@ -241,7 +257,7 @@ html[data-era-theme="dark"] .weahub-wordmark span {border-color:var(--hub-border
   .era5-shell .era5-sidebar-backdrop {
     display:block;position:fixed;inset:0;background:#0007;z-index:999990;
     opacity:0;visibility:hidden;pointer-events:none;
-    transition:opacity .12s ease, visibility .12s;
+    transition:opacity 220ms ease, visibility 220ms;
   }
   .era5-shell[data-drawer="true"] .era5-sidebar-backdrop {
     opacity:1;visibility:visible;pointer-events:auto;
@@ -254,5 +270,6 @@ html[data-era-theme="dark"] .weahub-wordmark span {border-color:var(--hub-border
 }
 @media (prefers-reduced-motion:reduce) {
   .era5-workspace-sidebar, .era5-shell button, .era5-shell .era5-sidebar-backdrop,
-  body:has(.era5-shell) [data-testid="stMain"] {transition:none;}
+  body:has(.era5-shell) [data-testid="stMain"] {transition:none !important;animation:none !important;}
+  .era5-button-label, .weahub-wordmark, .era5-sidebar-nav-label {animation:none !important;}
 }

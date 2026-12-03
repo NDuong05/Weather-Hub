@@ -23,7 +23,7 @@ from frontend.components.climate_views import (
 )
 from frontend.api_client import DashboardApiError
 from frontend.notifications import notify_error, notify_warning, notify_success, notify_info, render_empty_data_notice
-from backend.app.domain.public_variables import public_variables
+from backend.app.domain.public_variables import PUBLIC_VARIABLES, public_variables
 
 STATUS = dict(queued='Đang chờ', running='Đang thu thập', complete='Đủ dữ liệu',
               partial='Thiếu một phần', failed='Thất bại', interrupted='Bị gián đoạn', cancelling='Đang hủy', cancelled='Đã hủy')
@@ -82,6 +82,7 @@ def cached_read(api, method, *args, keep_library_pages=True):
 def invalidate_reads():
     st.session_state.pop('library_pages', None)
     st.session_state.pop('live_schedules_cache', None)
+    st.session_state.pop('live_schedules_cache_consumed', None)
     _shared_read.clear()
 
 
@@ -95,9 +96,6 @@ def invalidate_job_list(*, keep_history=False):
 def collection_title(metadata):
     place = metadata['place_name']
     if metadata['source'] != 'open_meteo':
-        if place == 'Tọa độ nhập tay' and metadata.get('location'):
-            point = metadata['location']
-            place = f"{point['latitude']:.4f}, {point['longitude']:.4f}"
         return f"{variable_label(metadata['primary_variable'])} · {place}"
     number = r'[-]{0,1}\d+([.]\d+){0,1}'
     parts = re.sub(rf'\s+\({number},\s*{number}\)$', '', place).split(', ')
@@ -119,6 +117,16 @@ def label(entry):
     a,b=(datetime.fromisoformat(m[k]).strftime('%d/%m/%Y') for k in ['requested_start','requested_end'])
     period = a if a == b else f'{a} đến {b}'
     return f"{collection_title(m)} · {period} · {entry['id'][:8]}"
+
+
+def saved_variables(saved):
+    params = saved[2]
+    variables = saved[4] if len(saved) == 5 else [params["variable"]]
+    if (not isinstance(variables, list) or not 1 <= len(variables) <= 6
+            or any(not isinstance(value, str) or value not in PUBLIC_VARIABLES for value in variables)
+            or len(set(variables)) != len(variables) or variables[0] != params["variable"]):
+        raise ValueError("Invalid saved variables")
+    return variables
 
 
 def decode_saved_view(raw):
@@ -154,43 +162,36 @@ def decode_saved_view(raw):
                 or baseline_start > baseline_end
                 or not (baseline_end < start or baseline_start > end)):
             raise ValueError('Giai đoạn nền phải tách biệt với khoảng xem.')
-    saved_variables(saved)
+    if len(saved) == 5:
+        saved_variables(saved)
     return cid,kind,params,operation
 
 
-def saved_variables(saved):
-    variables = saved[4] if len(saved) == 5 else [saved[2]['variable']]
-    if (not isinstance(variables, list) or not variables or len(variables) > 100
-            or any(not isinstance(value, str) or not value for value in variables)
-            or variables[0] != saved[2]['variable']):
-        raise ValueError('Invalid saved variables')
-    return list(dict.fromkeys(variables))
-
-
 def read_selected_payloads(api, collection_id, kind, params, operation, entry, variables, *, charts):
-    payload = (read_derived_chart(api, collection_id, kind, params, entry)
-               if kind in DERIVED_OPERATIONS
-               else cached_read(api, 'query_collection', collection_id, operation, params))
-    if operation == 'statistics' and params['variable'] != 'wind_direction':
-        payload['trend_result'] = cached_read(api, 'query_collection', collection_id, 'trend', params)
-    if kind not in DERIVED_OPERATIONS and len(variables) > 1:
-        payloads, errors = [dict(payload)], []
-        for variable in variables[1:]:
-            other_params = dict(params, variable=variable)
-            try:
-                other = cached_read(api, 'query_collection', collection_id, operation, other_params)
-                if operation == 'statistics' and variable != 'wind_direction':
-                    other['trend_result'] = cached_read(api, 'query_collection', collection_id, 'trend', other_params)
-                payloads.append(other)
-            except DashboardApiError as exc:
-                errors.append((variable, str(exc)))
-        name = 'chart' if charts else 'multi'
-        payload[name+'_payloads'] = payloads
-        payload[name+'_payload_errors'] = errors
-    return payload
+    if kind in DERIVED_OPERATIONS:
+        return read_derived_chart(api, collection_id, kind, params, entry)
+    payloads, errors = [], []
+    for variable in variables:
+        query = dict(params, variable=variable)
+        try:
+            payload = cached_read(api, 'query_collection', collection_id, operation, query)
+            if operation == 'statistics' and variable != 'wind_direction':
+                payload['trend_result'] = cached_read(api, 'query_collection', collection_id, 'trend', query)
+            payloads.append(payload)
+        except DashboardApiError as exc:
+            if not payloads:
+                raise
+            errors.append((variable, str(exc)))
+    result = dict(payloads[0])
+    if len(variables) > 1:
+        key = 'chart' if charts else 'multi'
+        result[key+'_payloads'] = payloads
+        result[key+'_payload_errors'] = errors
+    return result
 
 
 def open_chart(collection_id, variable=None, grid=None, interval=None, variables=None):
+    st.session_state.get('live_schedules_cache_consumed', set()).discard(collection_id)
     st.session_state['chart_filters_'+collection_id] = False
     revision = 'chart_filters_'+collection_id+'_revision'
     st.session_state[revision] = st.session_state.get(revision, 0) + 1
@@ -219,14 +220,24 @@ def open_chart(collection_id, variable=None, grid=None, interval=None, variables
             st.session_state['chart_hour_'+name+'_'+collection_id]=stamp.time().replace(tzinfo=None)
 
 
-def open_chart_options(collection_id):
-    open_chart(collection_id)
+def open_chart_options(collection_id, variable=None, grid=None, interval=None, variables=None):
+    open_chart(collection_id, variable, grid, interval, variables)
     st.session_state['chart_filters_'+collection_id] = True
-    for key in ('chart_result', 'chart_restore_filters', 'chart_collapse_filters', 'chart_scroll_result'):
+    for key in ('chart_result', 'chart_open_requested', 'chart_restore_filters', 'chart_collapse_filters', 'chart_scroll_result'):
         st.session_state.pop(key, None)
     st.query_params.pop('chart_applied', None)
     st.session_state['chart_action_open'] = collection_id
     st.session_state['chart_action_scroll'] = collection_id
+    st.session_state['chart_defer_query'] = collection_id
+    st.session_state['chart_handoff_rerun'] = True
+
+
+def view_all_charts(collection_id):
+    open_chart_options(collection_id)
+    st.session_state['chart_filters_'+collection_id] = False
+    st.session_state.pop('chart_defer_query', None)
+    st.session_state['chart_show_all'] = collection_id
+    st.session_state['chart_open_requested'] = collection_id
 
 
 def open_chart_from_data(collection_id, payloads, grid_index):
@@ -249,6 +260,7 @@ def open_chart_from_data(collection_id, payloads, grid_index):
 
 
 def open_details(collection_id):
+    st.session_state.get('live_schedules_cache_consumed', set()).discard(collection_id)
     st.session_state['stored_collection'] = collection_id
     st.session_state['stored_details_visible'] = True
     st.query_params['stored_mode'] = 'details'
@@ -275,6 +287,7 @@ def continue_collection(metadata):
 
 
 def back_to_library(prefix='stored'):
+    st.session_state.pop('live_schedules_cache_consumed', None)
     st.session_state[prefix+'_details_visible'] = False
     st.session_state[prefix+'_scroll_to_list'] = True
     st.query_params[prefix+'_mode'] = 'list'
@@ -296,9 +309,6 @@ def _scroll_to(target):
                 if (root) {{
                     root.style.scrollMarginTop = '{margin}';
                     root.scrollIntoView({{behavior: 'instant', block: 'start'}});
-                    if ('{target}' === 'chart_result' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {{
-                        root.animate([{{opacity:.45}}, {{opacity:1}}], {{duration:240, easing:'ease-out'}});
-                    }}
                     if ({str(one_shot).lower()}) {{stop(); return;}}
                 }}
                 frame = requestAnimationFrame(scroll);
@@ -392,6 +402,11 @@ def render_filters(entry, selected, charts=False):
         primary=next((v for v in variables if variable_label(v)==variable_label(m['primary_variable'])),None)
         if primary:
             variables=[primary]+[v for v in variables if v!=primary]
+        selection_key = prefix+'_variables_'+selected
+        if charts and st.session_state.pop('chart_show_all', None) == selected:
+            st.session_state[selection_key] = variables
+        elif not charts and st.session_state.get('stored_open_requested') == selected:
+            st.session_state[selection_key] = variables
         variable_key=prefix+'_variable_'+selected
         if st.session_state.get(variable_key) not in variables:
             st.session_state[variable_key]=variables[0]
@@ -421,7 +436,6 @@ def render_filters(entry, selected, charts=False):
             elif kind in fixed_variables:
                 st.caption(fixed_variables[kind])
             else:
-                selection_key = prefix+'_variables_'+selected
                 st.session_state.setdefault(selection_key, [variable])
                 selection = st.multiselect(
                     'Biến trong bộ dữ liệu', variables, format_func=variable_label,
@@ -618,8 +632,11 @@ def _render_live_status(schedule):
 @st.fragment(run_every=60)
 def render_collection_live(api, collection_id, current_end, finished_at, prefix='chart'):
     live_cache = st.session_state.setdefault('live_schedules_cache', {})
-    schedule = live_cache.pop(collection_id, None)
-    if schedule is None:
+    consumed = st.session_state.setdefault('live_schedules_cache_consumed', set())
+    if collection_id in live_cache and collection_id not in consumed:
+        consumed.add(collection_id)
+        schedule = live_cache[collection_id]
+    else:
         try:
             schedule = api.get_collection_live(collection_id)
         except DashboardApiError as exc:
@@ -628,6 +645,8 @@ def render_collection_live(api, collection_id, current_end, finished_at, prefix=
             else:
                 st.warning(str(exc))
             return
+        consumed.add(collection_id)
+        live_cache[collection_id] = schedule
 
     enabled_key = f'{prefix}_live_enabled_' + collection_id
     interval_key = f'{prefix}_live_interval_' + collection_id
@@ -700,15 +719,11 @@ def render_saved(client, charts=False):
             if not isinstance(cid, str) or not isinstance(saved_params, dict):
                 raise ValueError('Invalid saved view')
             st.session_state[prefix+'_collection'] = cid
-            with st.spinner('Đang khôi phục bộ đang xem…'):
-                entry = cached_read(api, 'get_collection', cid)
-                variables = saved_variables(json.loads(saved_view))
-                available_variables = public_variables(
-                    [entry['metadata']['primary_variable']] + [item['variable'] for item in entry['variables']])
-                if not set(variables) <= set(available_variables):
-                    raise ValueError('Saved variables do not belong to this collection')
-                payload = read_selected_payloads(api, cid, saved_kind, saved_params, operation,
-                                                 entry, variables, charts=charts)
+            entry = cached_read(api, 'get_collection', cid)
+            saved = json.loads(saved_view)
+            variables = saved_variables(saved) if len(saved) == 5 else [saved_params['variable']]
+            payload = read_selected_payloads(api, cid, saved_kind, saved_params, operation,
+                                             entry, variables, charts=charts)
             st.session_state[prefix+'_variables_'+cid] = variables
             st.session_state[prefix+'_result'] = (cid, saved_kind, payload)
             st.session_state['selected_collection_id'] = cid
@@ -740,12 +755,10 @@ def render_saved(client, charts=False):
                 msg = 'Chưa khôi phục được kết quả: '+str(exc)
                 notify_error(msg)
     if not show_details:
-        with st.container(key='workflow_section_header'):
-            st.html(
-                '<div class="user-page-banner"><h2>'
-                + ('Biểu đồ' if charts else 'Dữ liệu đã lưu')
-                + '</h2></div>'
-            )
+        with st.container(key='workflow_section_header', horizontal=True,
+                          vertical_alignment='center', gap='small', wrap=False,
+                          height=44, border=False):
+            st.header('Biểu đồ' if charts else 'Dữ liệu đã lưu', anchor=False)
             st.button('Làm mới', key=prefix+'_refresh_library', icon=':material/refresh:',
                       on_click=invalidate_reads)
         if charts:
@@ -789,13 +802,8 @@ def render_saved(client, charts=False):
         action_open=st.session_state.pop(prefix+'_action_open',None)==selected
         action_scroll=st.session_state.pop(prefix+'_action_scroll',None)==selected
         st.session_state[prefix+'_collection']=selected
-        with st.container(horizontal=True):
-            st.button('Quay lại danh sách', key=prefix+'_back_to_list', type='primary',
-                      icon=':material/arrow_back:', on_click=back_to_library, args=(prefix,))
-            continue_slot = st.empty()
         try:
-            with st.spinner('Đang mở bộ dữ liệu…'):
-                entry=cached_read(api, 'get_collection', selected)
+            entry=cached_read(api, 'get_collection', selected)
         except DashboardApiError as exc:
             if exc.status_code != 404:
                 raise
@@ -810,7 +818,6 @@ def render_saved(client, charts=False):
                     cid, saved_kind, params, _ = decode_saved_view(raw)
                     if cid == selected:
                         st.session_state[prefix+'_variable_'+selected] = params['variable']
-                        st.session_state[prefix+'_variables_'+selected] = saved_variables(json.loads(raw))
                         grid = dict(latitude=params['latitude'], longitude=params['longitude'])
                         st.session_state[prefix+'_grid_'+selected] = entry['grids'].index(grid)
                         for edge in ['start','end']:
@@ -829,8 +836,10 @@ def render_saved(client, charts=False):
             st.session_state[f'{prefix}_range_end_' + selected] = end.date()
             st.session_state[f'{prefix}_hour_end_' + selected] = end.time().replace(tzinfo=None)
             st.session_state[f'{prefix}_open_requested'] = selected
-        if not charts and m.get('location') and m['source'] == 'land':
-            with continue_slot:
+        with st.container(horizontal=True):
+            st.button('Quay lại danh sách', key=prefix+'_back_to_list', type='primary',
+                      icon=':material/arrow_back:', on_click=back_to_library, args=(prefix,))
+            if not charts and m.get('location') and m['source'] == 'land':
                 if st.button('Thu thập tiếp', key=f'continue_{selected}', icon=':material/add:',
                              on_click=continue_collection, args=(m,)):
                     st.rerun(scope='app')
@@ -902,22 +911,20 @@ def render_saved(client, charts=False):
             opening=st.session_state.pop(prefix+'_open_requested',None)==selected
             applied = False
             deferred=st.session_state.get(prefix+'_defer_query')==selected
-            querying=has_selection and (submit or opening or
+            querying=has_selection and (submit or (opening and not deferred) or
                                         (not charts and not deferred and (not previous or previous[0]!=selected)))
             invalid_window=(first is None or last is None or from_hour is None or to_hour is None
                             or first>last or (first==last and from_hour>to_hour)
                             or bool(from_hour and (from_hour.minute or from_hour.second))
                             or bool(to_hour and (to_hour.minute or to_hour.second)))
-            if not invalid_window:
-                a=max(lo,datetime.combine(first,from_hour,local))
-                b=min(hi,datetime.combine(last,to_hour,local))
+            if querying and not invalid_window:
+                a = max(lo, datetime.combine(first, from_hour, local))
+                b = min(hi, datetime.combine(last, to_hour, local))
             if invalid_window and querying:
                 msg = 'Khoảng thời gian không hợp lệ: Chọn ngày/giờ bắt đầu trước hoặc bằng ngày/giờ kết thúc và phải là giờ tròn (00 phút)!'
                 notify_error(msg)
             elif querying and a > b:
-                st.warning(f'Khoảng đã chọn không có giờ nào trong bộ dữ liệu. '
-                           f'Chọn từ {lo:%d/%m/%Y %H:%M} đến {hi:%d/%m/%Y %H:%M} (UTC+7). '
-                           'Kết quả đã áp dụng trước đó được giữ nguyên.')
+                st.warning(f'Khoảng đã chọn không có dữ liệu. Chọn trong khoảng {lo:%d/%m/%Y %H:%M} – {hi:%d/%m/%Y %H:%M} (UTC+7).')
             elif querying:
                 params=dict(variable=variable,**grids[idx],frequency=frequency,aggregation='auto',start=a.isoformat(),end=b.isoformat())
                 operation = (('timeseries' if frequency == 'hourly' else 'aggregate')
@@ -1003,7 +1010,7 @@ def render_saved(client, charts=False):
                     with st.expander('Khoảng giờ thiếu'): st.json(payload['missing_ranges'])
                 if not charts:
                     for failed_var, error in payload.get('multi_payload_errors', []):
-                        st.warning(f'Không tải được {variable_label(failed_var)}: {error}. '
+                        st.warning(f'Không thể tải {variable_label(failed_var)}: {error}. '
                                    'Bảng và file tải xuống chỉ chứa các biến tải thành công.')
                     if multi and len(multi) > 1:
                         time_map = {}
@@ -1045,7 +1052,11 @@ def render_saved(client, charts=False):
                     selected_grid=entry['grids'].index(payload['grid_location'])
                     with st.container(horizontal=True):
                         st.button('Vẽ biểu đồ từ dữ liệu này', type='primary', icon=':material/bar_chart:',
-                                  on_click=open_chart_from_data, args=(selected, multi or [payload], selected_grid))
+                                  on_click=open_chart_options, args=(
+                                      selected, payload['variable'], selected_grid,
+                                      (payload['requested_start'], payload['requested_end']),
+                                      [item['variable'] for item in multi or [payload]],
+                                  ))
                         st.download_button(
                             'Tải CSV theo giờ', data=lambda: export.to_csv(index=False).encode('utf-8-sig'),
                             file_name=f'collection_{selected}.csv', mime='text/csv',
@@ -1158,27 +1169,26 @@ def render_library_list(api, prefix):
         notify_error(f"Lỗi khi xóa: {error}")
     page=st.session_state.get(prefix+'_page',0)
     search_query = st.session_state.get(prefix+'_search','').strip()
-    with st.spinner('Đang tải danh sách bộ dữ liệu…'):
-        live_cache = st.session_state.get('live_schedules_cache')
-        if live_cache is None:
-            try:
-                schedules = {schedule['collection_id']: schedule for schedule in api.list_collection_live()}
-            except DashboardApiError:
-                schedules = {}
-            else:
-                st.session_state['live_schedules_cache'] = dict(schedules)
+    live_cache = st.session_state.get('live_schedules_cache')
+    if live_cache is None:
+        try:
+            schedules = {schedule['collection_id']: schedule for schedule in api.list_collection_live()}
+        except DashboardApiError:
+            schedules = {}
         else:
-            schedules = dict(live_cache)
-        pinned_ids = sorted(
-            cid for cid, schedule in schedules.items()
-            if schedule.get('enabled') is True
-            or schedule.get('disabled_reason') in {'inactive_7_days', 'disabled_by_admin'}
-        )
-        list_args = (search_query, LIBRARY_PAGE_SIZE + 1, page * LIBRARY_PAGE_SIZE)
-        # Apply the same pin order before pagination so older live collections reach page one.
-        if pinned_ids:
-            list_args += (pinned_ids,)
-        entries = cached_read(api, 'list_collections', *list_args)['collections']
+            st.session_state['live_schedules_cache'] = dict(schedules)
+    else:
+        schedules = dict(live_cache)
+    pinned_ids = sorted(
+        cid for cid, schedule in schedules.items()
+        if schedule.get('enabled') is True
+        or schedule.get('disabled_reason') in {'inactive_7_days', 'disabled_by_admin'}
+    )
+    list_args = (search_query, LIBRARY_PAGE_SIZE + 1, page * LIBRARY_PAGE_SIZE)
+    # Apply the same pin order before pagination so older live collections reach page one.
+    if pinned_ids:
+        list_args += (pinned_ids,)
+    entries = cached_read(api, 'list_collections', *list_args)['collections']
     has_next = len(entries) > LIBRARY_PAGE_SIZE
     entries = entries[:LIBRARY_PAGE_SIZE]
     if st.session_state.pop(prefix+'_page_scroll', False):
@@ -1204,7 +1214,7 @@ def render_library_list(api, prefix):
         cid = item['id']
         schedule = schedules.get(cid, {})
         meta,summary=item['metadata'],item['summary']
-        with st.container(border=True, key=f'library_card_{prefix}_{cid}'):
+        with st.container(border=True):
             status = STATUS.get(item['status'], item['status'])
             color = 'green' if item['status'] == 'complete' else 'orange' if item['status'] in {'partial','queued','running'} else 'red'
             with st.container(horizontal=True, horizontal_alignment='distribute',
@@ -1237,7 +1247,7 @@ def render_library_list(api, prefix):
             if item['id'] == st.session_state.get('latest_collection_id'):
                 metadata.append('Vừa thu thập')
             if summary:
-                metadata.append(f"Có dữ liệu {summary.get('available_count', 0)}/{summary.get('expected_count', '—')} giờ")
+                metadata.append(f"Đã lưu {summary.get('available_count', 0)}/{summary.get('expected_count', '—')} giá trị chính")
             collected_at = datetime.fromisoformat(item['created_at']).astimezone(local)
             st.caption(' · '.join(metadata) + f'  \nThu thập lúc: {collected_at:%d/%m/%Y %H:%M} (UTC+7)')
             with st.container(horizontal=True, horizontal_alignment='distribute',
@@ -1251,6 +1261,9 @@ def render_library_list(api, prefix):
                                  on_click=open_chart_options, args=(item['id'],), disabled=not item['grids'],
                                  help='Bộ dữ liệu chưa có điểm lưới để vẽ.' if not item['grids'] else None,
                                  type='primary' if prefix == 'chart' else 'secondary'):
+                        st.rerun()
+                    if st.button('Xem biểu đồ', icon=':material/show_chart:', key=prefix+'_quick_chart_'+item['id'],
+                                 on_click=view_all_charts, args=(item['id'],), disabled=not item['grids']):
                         st.rerun()
                     if prefix == 'stored':
                         with st.popover('Xóa', key=prefix+'_delete_popover_'+item['id'], icon=':material/delete:',

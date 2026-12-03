@@ -3,7 +3,7 @@
     window.era5QuotaDismissActive = true;
     const closeQuotaMenus = (target) => {
       document.querySelectorAll(".pet-quota-menu[open]").forEach((menu) => {
-        if (!target || !menu.contains(target)) menu.open = false;
+        if (!target || !(target instanceof Node) || !menu.contains(target)) menu.open = false;
       });
     };
     document.addEventListener("pointerdown", (event) => {
@@ -59,7 +59,6 @@
   let page = null;
   let queue = [];
   let greeted = false;
-  try { greeted = sessionStorage.getItem('weatherhub.era.greeted') === '1'; } catch (_) {}
   let nextLineAt = 0;
   let hideAt = 0;
 
@@ -77,7 +76,9 @@
     const now = performance.now();
     if (route !== page) {
       page = route;
-      queue = greeted ? [] : [...(lines[page] ?? [])].slice(0, 1);
+      queue = [...(lines[page] ?? [])];
+      if (!greeted && queue.length) queue.unshift("Chào bạn, mình là ERA ☁️");
+      queue.length = Math.min(queue.length, 3);
       nextLineAt = now + 1000;
       bubble.textContent = "";
     }
@@ -91,8 +92,7 @@
 
     bubble.textContent = queue.shift();
     greeted = true;
-    try { sessionStorage.setItem('weatherhub.era.greeted', '1'); } catch (_) {}
     hideAt = now + 4500;
     nextLineAt = now + 10000;
-  }, 1000);
+  }, 200);
 })();

@@ -501,6 +501,21 @@ def main() -> None:
             background:var(--admin-accent-soft) !important;
             color:var(--admin-accent) !important;
         }
+        .st-key-admin_user_status [data-testid="stButtonGroup"] > div {
+            gap:4px !important;
+            overflow:visible !important;
+            border-radius:0 !important;
+        }
+        .st-key-admin_user_status [data-testid="stButtonGroup"] button {
+            margin:0 !important;
+            padding:.24rem .52rem !important;
+            min-height:2.05rem !important;
+            white-space:nowrap !important;
+        }
+        .st-key-admin_user_status [data-testid="stButtonGroup"] button p {
+            font-size:.81rem !important;
+            line-height:1.25 !important;
+        }
         .st-key-admin_workspace :is(input, textarea, [data-baseweb="select"] > div):focus-within {
             border-color:var(--admin-accent) !important;
             box-shadow:0 0 0 1px var(--admin-accent-border) !important;
@@ -615,7 +630,7 @@ def main() -> None:
                 if exc.status_code == 401:
                     st.error("Mã chuyển trang đã hết hạn hoặc đã được dùng. Hãy tạo mã mới từ trang chính.")
                 elif exc.status_code == 404:
-                    st.error("Backend chưa có API chuyển trang admin. Hãy tắt các cửa sổ cũ và khởi động lại toàn bộ bằng run_all.bat.")
+                    st.error("Backend chưa có API chuyển trang admin. Hãy khởi động lại toàn bộ dịch vụ bằng docker compose up -d --build.")
                 else:
                     st.error(f"Không thể xác nhận mã chuyển trang (HTTP {exc.status_code or 'lỗi kết nối'}): {exc}")
                 retry_url = os.getenv("MAIN_APP_URL", "http://localhost:8501").rstrip("/") + "/?retry_admin=1"

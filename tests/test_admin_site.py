@@ -915,6 +915,26 @@ def test_admin_users_kpis_filters_sort_and_inspector(admin_app, admin_session, u
     assert any(caption.value.startswith("Chọn một tài khoản trong bảng") for caption in admin_app.caption)
 
 
+def test_admin_users_marks_over_7_days_idle_as_inactive_red(admin_app, admin_session, monkeypatch):
+    now = int(time.time())
+    accounts = [
+        {"id": 1, "username": "admin_user", "is_admin": True, "is_active": True, "last_active_at": now},
+        {"id": 2, "username": "tuankiet1", "is_admin": False, "is_active": True,
+         "last_active_at": now - 14 * 86400, "idle_seconds": 14 * 86400},
+    ]
+    monkeypatch.setattr(DashboardApiClient, "list_users", lambda api: accounts)
+    _open_admin_view(admin_app, admin_session, "accounts")
+    frame = admin_app.dataframe[0].value
+    assert frame.loc[frame["Tài khoản"] == "tuankiet1", "Trạng thái"].item() == "Không hoạt động"
+
+    admin_app.segmented_control(key="admin_user_status").set_value("Không hoạt động").run()
+    assert not admin_app.exception
+    assert admin_app.dataframe[0].value["Tài khoản"].tolist() == ["tuankiet1"]
+    _select_user(admin_app, 0)
+    assert ":red-badge[Không hoạt động]" in [item.value for item in admin_app.markdown]
+    assert admin_app.button(key="admin_user_status_2").label == "Vô hiệu hóa"
+
+
 @pytest.mark.parametrize(("row", "account_id"), [(0, 1), (3, 4)])
 def test_admin_users_protects_self_and_fixed_admin(admin_app, admin_session, user_directory, row, account_id):
     _open_admin_view(admin_app, admin_session, "accounts")
