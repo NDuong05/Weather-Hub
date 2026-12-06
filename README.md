@@ -161,7 +161,7 @@ Khi sửa backend:
 docker compose up -d --build --no-deps api
 ```
 
-Giữ nguyên `.env`, `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE` và cấu hình local của môi trường có dữ liệu. `docker-compose.react.yml` được giữ để tương thích cấu hình local cũ; Compose cơ sở đã dùng React mặc định. Không dùng `down -v`.
+Giữ nguyên `.env`, `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE` và cấu hình local (`docker-compose.local.yml`) của môi trường có dữ liệu. Không dùng `down -v`.
 
 Google login cần `GOOGLE_APP_URL` và `GOOGLE_REDIRECT_URI` trên backend khớp địa chỉ triển khai và cấu hình Google Cloud. Không đưa bí mật vào biến `VITE_*` hoặc `web/public/config.js` vì frontend là nội dung công khai.
 
