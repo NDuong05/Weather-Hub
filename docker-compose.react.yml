@@ -1,0 +1,25 @@
+# Compatibility override for existing COMPOSE_FILE configurations.
+# React is also the default in docker-compose.yml; keep the same project and volumes.
+services:
+  app:
+    image: weatherhub-web:local
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    command: ["nginx", "-g", "daemon off;"]
+    environment:
+      WEB_SURFACE: user
+      MAIN_APP_URL: http://localhost:8501
+      ADMIN_BASE_URL: http://localhost:8502
+    ports: !override ["127.0.0.1:8501:80"]
+  admin:
+    image: weatherhub-web:local
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    command: ["nginx", "-g", "daemon off;"]
+    environment:
+      WEB_SURFACE: admin
+      MAIN_APP_URL: http://localhost:8501
+      ADMIN_BASE_URL: http://localhost:8502
+    ports: !override ["127.0.0.1:8502:80"]

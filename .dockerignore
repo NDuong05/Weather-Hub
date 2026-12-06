@@ -13,3 +13,6 @@ Nguon_bao_cao_ERA5
 *.docx
 *.pdf
 tmp
+web/node_modules
+web/dist
+web/*.tsbuildinfo

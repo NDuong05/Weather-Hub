@@ -71,14 +71,12 @@ def _entry_intervals(metadata: dict) -> list[list[str]]:
 
 
 def _collection_name(metadata):
-    names = {'2m_temperature': 'Nhiệt độ', '2m_dewpoint_temperature': 'Điểm sương',
-             'total_precipitation': 'Lượng mưa', '10m_u_component_of_wind': 'Gió thành phần u',
-             '10m_v_component_of_wind': 'Gió thành phần v', 'wind_speed': 'Tốc độ gió',
-             'wind_direction': 'Hướng gió', 'surface_solar_radiation_downwards': 'Bức xạ mặt trời'}
-    canonical = metadata['primary_variable']
+    import re
+    place = str(metadata.get('place_name') or '').strip()
+    cleaned = re.sub(r'\s*\(-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\)\s*$', '', place).strip() or place
     start, end = (datetime.fromisoformat(metadata[key]) for key in ('requested_start', 'requested_end'))
-    return (f"{names.get(canonical, canonical)} — {metadata['place_name']} — "
-            f"{start:%d/%m/%Y} đến {end:%d/%m/%Y} ({metadata['request_timezone']})")
+    date_label = f"{start:%d/%m/%Y}" if start.date() == end.date() else f"{start:%d/%m/%Y} – {end:%d/%m/%Y}"
+    return f"{cleaned} · {date_label}" if cleaned else date_label
 
 
 def _location_key(location):
@@ -431,8 +429,8 @@ class CollectionRepository(ClimateRepository):
                     json.loads(r['metadata']).get('staging_target_id') in ids)]
             rows = [r for r in rows if search.casefold() in (r['metadata']+' '+r['created_at']).casefold()]
             if pinned_ids:
-                pins = set(pinned_ids)
-                rows.sort(key=lambda row: row['id'] not in pins)
+                pin_order = {collection_id: index for index, collection_id in enumerate(dict.fromkeys(pinned_ids))}
+                rows.sort(key=lambda row: (0, pin_order[row['id']]) if row['id'] in pin_order else (1, 0))
             rows = rows[offset:offset + limit]
             result = []
             for row in rows:

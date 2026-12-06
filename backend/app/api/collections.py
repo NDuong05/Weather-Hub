@@ -8,6 +8,7 @@ from pydantic import BaseModel, StrictBool, field_validator
 
 from backend.app.core.user_context import current_user_id
 from backend.app.domain.live_refresh import DEFAULT_LIVE_INTERVAL_HOURS
+from backend.app.services.auth_service import AuthService
 from backend.app.services.dependencies import get_auth_service, get_stored_climate_service
 from backend.app.services.collection_service import CollectionService
 from backend.app.services.live_refresh_service import collection_lock, refresh_collection, require_open_meteo
@@ -51,8 +52,8 @@ def listing(s: Service, search: str='', limit: int=Query(100,ge=1,le=500), offse
 
 
 @router.get('/live')
-def list_live(user_id: LiveUser):
-    return {"schedules": get_auth_service()._repository.list_live_schedules(int(time.time()), user_id=user_id)}
+def list_live(user_id: LiveUser, auth_service: AuthService = Depends(get_auth_service)):
+    return {"schedules": auth_service.list_live_schedules(int(time.time()), user_id=user_id)}
 
 @router.get('/{collection_id}')
 def detail(collection_id: str, s: Service):
@@ -61,13 +62,13 @@ def detail(collection_id: str, s: Service):
 
 
 @router.delete('/{collection_id}')
-def delete(collection_id: str, s: Service):
+def delete(collection_id: str, s: Service, auth_service: AuthService = Depends(get_auth_service)):
     try:
         user_id = current_user_id.get()
         with collection_lock(user_id, collection_id):
             result = s.delete(collection_id)
             if user_id is not None:
-                get_auth_service()._repository.delete_live_schedule(user_id, collection_id)
+                auth_service.delete_live_schedule(user_id, collection_id)
             return result
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -76,22 +77,22 @@ def delete(collection_id: str, s: Service):
 
 
 @router.get('/{collection_id}/live')
-def get_live(collection_id: str, user_id: LiveUser, s: Service):
+def get_live(collection_id: str, user_id: LiveUser, s: Service, auth_service: AuthService = Depends(get_auth_service)):
     try:
         require_open_meteo(s.repository, collection_id)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return get_auth_service()._repository.get_live_schedule(user_id, collection_id, int(time.time()))
+    return auth_service.get_live_schedule(user_id, collection_id, int(time.time()))
 
 
 @router.put('/{collection_id}/live')
-def put_live(collection_id: str, body: LiveScheduleUpdate, user_id: LiveUser, s: Service):
+def put_live(collection_id: str, body: LiveScheduleUpdate, user_id: LiveUser, s: Service, auth_service: AuthService = Depends(get_auth_service)):
     try:
         with collection_lock(user_id, collection_id):
             entry = require_open_meteo(s.repository, collection_id)
-            return get_auth_service()._repository.update_live_schedule(
+            return auth_service.update_live_schedule(
                 user_id, collection_id, entry['metadata']['place_name'],
                 body.enabled, body.interval_hours, int(time.time()),
             )
@@ -104,9 +105,9 @@ def put_live(collection_id: str, body: LiveScheduleUpdate, user_id: LiveUser, s:
 
 
 @router.post('/{collection_id}/refresh')
-def refresh(collection_id: str, user_id: LiveUser, automatic: bool = False):
+def refresh(collection_id: str, user_id: LiveUser, automatic: bool = False, auth_service: AuthService = Depends(get_auth_service)):
     try:
-        return refresh_collection(get_auth_service()._repository, user_id, collection_id, automatic=automatic)
+        return refresh_collection(auth_service.repository, user_id, collection_id, automatic=automatic)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:

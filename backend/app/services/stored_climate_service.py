@@ -8,6 +8,7 @@ from backend.app.domain.sources import source_dataset
 from backend.app.domain.time_utils import hourly_timestamps, missing_hour_ranges, to_utc_naive, to_vietnam_time
 from backend.app.domain.wind import DERIVED_WIND_UNITS, WIND_COMPONENTS, derive_wind
 from backend.app.providers.era5_provider import ERA5_VARIABLES
+from backend.app.domain.open_meteo_variables import VARIABLES as OPEN_METEO_VARIABLES
 from backend.app.providers.errors import UnsupportedVariableError
 from backend.app.services.aggregation import ACCUMULATED_VARIABLES, aggregate_series, resolve_aggregation
 from backend.app.services.climate_analysis_service import ClimateAnalysisService, ClimateAnalysisError
@@ -46,15 +47,18 @@ class StoredClimateService:
         if not expected:
             raise ValueError("The requested interval contains no hourly observations.")
         expected_set = set(expected)
-        if request.variable not in ERA5_VARIABLES:
+        open_meteo_spec = OPEN_METEO_VARIABLES.get(request.variable) if source == "open_meteo" else None
+        if request.variable not in ERA5_VARIABLES and open_meteo_spec is None:
             raise UnsupportedVariableError(f"Unsupported variable '{request.variable}'.")
-        spec = ERA5_VARIABLES[request.variable]
+        spec = ERA5_VARIABLES.get(request.variable)
         dataset = self.recorded_dataset or source_dataset(source, self.settings)
-        variables = WIND_COMPONENTS if request.variable in DERIVED_WIND_UNITS else (spec.cds_name,)
+        variables = WIND_COMPONENTS if request.variable in DERIVED_WIND_UNITS else (
+            request.variable if open_meteo_spec else spec.cds_name,)
+        result_unit = open_meteo_spec.unit if open_meteo_spec else spec.unit
         grids, components, missing = [], [], []
         available = set(expected)
         for name in variables:
-            unit = ERA5_VARIABLES[name].unit
+            unit = OPEN_METEO_VARIABLES[name].unit if source == "open_meteo" and name in OPEN_METEO_VARIABLES else ERA5_VARIABLES[name].unit
             grid, points = self.repository.read_available(
                 dataset=dataset, variable=name, location=request.location, unit=unit, start=start, end=end)
             points = [p for p in points if p.time in expected_set]
@@ -74,12 +78,12 @@ class StoredClimateService:
             points = derive_wind(request.variable, *aligned).data if available else []
         else:
             points = components[0].data
-        temperature = spec.unit == "K"
+        temperature = result_unit == "K"
         data = [ClimatePoint(time=to_vietnam_time(p.time),
                              value=round(p.value - 273.15, 6) if temperature else p.value) for p in points]
         complete = len(available) == len(expected)
         return StoredTimeSeriesResponse(
-            variable=request.variable, unit="°C" if temperature else spec.unit,
+            variable=request.variable, unit="°C" if temperature else result_unit,
             location=request.location, data=data, source=source, dataset=dataset,
             grid_location=grids[0] if grids and all(g == grids[0] for g in grids) else None,
             expected_count=len(expected), available_count=len(available), count=len(data),

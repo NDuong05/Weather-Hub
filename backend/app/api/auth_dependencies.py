@@ -59,7 +59,7 @@ async def require_current_user(
             and request.query_params.get("automatic", "").lower() in {"true", "1", "yes", "on", "t", "y"}
         )
         if not passive:
-            service._repository.record_activity(int(user["id"]), int(time.time()))
+            service.repository.record_activity(int(user["id"]), int(time.time()))
         yield user
     finally:
         current_user_id.reset(context_token)

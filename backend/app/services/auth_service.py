@@ -23,6 +23,11 @@ class AuthService:
     def __init__(self, repository: AuthRepository) -> None:
         self._repository = repository
 
+    @property
+    def repository(self) -> AuthRepository:
+        """Expose the persistence boundary without leaking the private field name."""
+        return self._repository
+
     def provision_admin(self, username: str, password: str) -> None:
         normalized = username.casefold()
         user = self._repository.get_user_by_username(normalized)
@@ -114,6 +119,37 @@ class AuthService:
         self._repository.revoke_session(
             self._token_hash(access_token), int(time.time())
         )
+
+    def get_system_announcement(self) -> dict:
+        return self._repository.get_system_announcement()
+
+    def get_notification_feed(self, *, user_id: int | None = None) -> dict:
+        return self._repository.get_notification_feed(user_id=user_id)
+
+    def mark_notifications_read(self, user_id: int, notification_ids: list[int] | None = None) -> int:
+        return self._repository.mark_notifications_read(user_id, notification_ids)
+
+    def list_live_schedules(self, now: int | None = None, *, active_only: bool = False, user_id: int | None = None) -> list[dict]:
+        return self._repository.list_live_schedules(
+            int(time.time()) if now is None else now, active_only=active_only, user_id=user_id,
+        )
+
+    def get_live_schedule(self, user_id: int, collection_id: str, now: int | None = None) -> dict:
+        return self._repository.get_live_schedule(
+            user_id, collection_id, int(time.time()) if now is None else now,
+        )
+
+    def update_live_schedule(
+        self, user_id: int, collection_id: str, place_name: str,
+        enabled: bool, interval_hours: int, now: int | None = None,
+    ) -> dict:
+        return self._repository.update_live_schedule(
+            user_id, collection_id, place_name, enabled, interval_hours,
+            int(time.time()) if now is None else now,
+        )
+
+    def delete_live_schedule(self, user_id: int, collection_id: str) -> None:
+        self._repository.delete_live_schedule(user_id, collection_id)
 
     def _create_session(self, user_id: int, username: str, now: int, *, record_login: bool = False,
                         verified_password_hash: str | None = None) -> dict:

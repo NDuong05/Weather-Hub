@@ -8,12 +8,12 @@ from backend.app.domain.wind import circular_statistics
 
 
 ACCUMULATED_VARIABLES = {
-    "precipitation", "total_precipitation", "solar_radiation", "ssrd", "surface_solar_radiation_downwards",
+    "precipitation", "total_precipitation", "showers", "solar_radiation", "ssrd", "surface_solar_radiation_downwards",
 }
 
 
 def resolve_aggregation(variable: str, method: str) -> str:
-    if variable == "wind_direction":
+    if variable == "wind_direction" or variable.startswith("wind_direction_"):
         if method not in {"auto", "mean"}:
             raise ValueError("Wind direction requires circular mean; min/max/sum are not supported.")
         return "circular_mean"

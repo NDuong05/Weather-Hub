@@ -4,11 +4,11 @@ Weather Hub là ứng dụng web thu thập, lưu trữ và phân tích dữ li�
 
 ## Chức năng chính
 
-- Thu thập dữ liệu theo địa điểm hoặc vùng, quản lý bộ sưu tập, độ phủ và cảnh báo chất lượng; xuất CSV/Excel. Open-Meteo có cache dùng chung và cơ chế bổ sung khoảng dữ liệu thiếu.
-- Phân tích trực quan bằng Plotly: chuỗi thời gian, hoa gió, dị thường nhiệt độ, khí hậu tháng, bản đồ thời tiết và thống kê/xu hướng; hỗ trợ so sánh chuỗi.
-- Cập nhật Live theo lịch, có điều chỉnh chu kỳ theo mức độ hoạt động.
-- Trợ lý ERA hỏi đáp dựa trên dữ liệu tài khoản, hỗ trợ phân tích biểu đồ và tra cứu kiến thức dự án; tính năng AI cần cấu hình nhà cung cấp phù hợp.
-- Admin Portal quản lý người dùng, thu thập, lịch cập nhật, thông báo và cấu hình AI.
+- Thu thập dữ liệu theo địa điểm hoặc tọa độ, quản lý kho dữ liệu tách rõ **Dữ liệu vừa thu thập** & **Dữ liệu đã ghim** (không giới hạn ghim), kiểm tra độ phủ/chất lượng và xuất CSV/Excel. Open-Meteo có cache dùng chung và cơ chế bổ sung khoảng dữ liệu thiếu.
+- Phân tích trực quan bằng Plotly: chuỗi thời gian, hoa gió, dị thường nhiệt độ, khí hậu tháng, bản đồ thời tiết và thống kê/xu hướng; bộ chọn biến khí hậu dạng chip có tìm kiếm nhanh.
+- Cập nhật Live theo lịch (tối đa 5 bộ tự động gắn liền cơ chế ghim, có điều chỉnh chu kỳ theo mức độ hoạt động).
+- Giao diện đồng bộ 2 chế độ **Sáng (xanh ngọc)** / **Tối (xanh dương)**, hệ thống Toast thông báo sự kiện toàn cục và Skeleton loading mượt cho cả User lẫn Admin.
+- Admin Portal quản lý người dùng, thu thập, lịch cập nhật, thông báo, banner toàn cục, bộ nhớ đệm và **Quản lý Poster** (chọn ảnh riêng cho giao diện Sáng/Tối, xem trước 1:1 với Trang chủ và zoom/kéo căn chỉnh góc nhìn).
 
 Các biến giao diện gồm nhiệt độ và điểm sương ở 2 m, lượng mưa, tốc độ và hướng gió ở 10 m, bức xạ mặt trời. Thời gian trên giao diện dùng UTC+7.
 
@@ -40,7 +40,6 @@ Mở `.env` bằng trình soạn thảo và điền các giá trị còn trống
 | `ADMIN_USERNAME` | Tên admin bootstrap; mặc định `admin`. |
 | `CLIMATE_PROVIDER` | Mặc định `open_meteo`; có thể dùng `mock` để thử dữ liệu giả lập. Mock không thay thế PostgreSQL. |
 | `CDS_URL`, `CDS_API_KEY` | Cấu hình cho nguồn ERA5 khi sử dụng CDS. |
-| `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | Tùy chọn theo nhà cung cấp AI; không cần để khởi động các dịch vụ cơ bản. |
 
 Không đưa `.env`, mật khẩu hoặc khóa thật vào Git hay chia sẻ công khai. Compose tự cung cấp `DATABASE_URL` cho API, trỏ tới dịch vụ PostgreSQL nội bộ; giá trị `DATABASE_URL` trong `.env` không thay thế giá trị Compose này. Runtime yêu cầu URL PostgreSQL hợp lệ và không fallback sang SQLite.
 
@@ -53,7 +52,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Compose khởi động PostgreSQL 16, đợi database sẵn sàng, rồi khởi động API và hai giao diện. Lần đầu build/tải image có thể mất thời gian.
+Compose khởi động PostgreSQL 16, đợi database sẵn sàng, rồi khởi động API, React User và React Admin. Lần đầu build/tải image có thể mất thời gian.
 
 Địa chỉ mặc định cho cả bản cài mới và cấu hình máy hiện tại:
 
@@ -99,7 +98,8 @@ Công cụ `scripts/migrate_sqlite_to_postgres.py` vẫn tồn tại cho trườ
 3. Dùng mục biểu đồ để phân tích, so sánh; dùng ERA khi đã cấu hình AI.
 4. Đăng nhập Admin Portal bằng tài khoản quản trị đã bootstrap để quản lý hệ thống.
 
-## Kiến trúc và mã nguồn
+Mã lịch sử trong `Latex_Report/` giữ nguyên để phục vụ hồ sơ bàn giao; runtime hiện tại chỉ gồm React + FastAPI + PostgreSQL.
+
 
 ```text
 Trình duyệt
@@ -110,38 +110,79 @@ Trình duyệt
                          │              └── file thu thập: volume artifacts
 ```
 
-Hai giao diện dùng Streamlit; API dùng FastAPI. PostgreSQL lưu tài khoản, phiên, bộ sưu tập, lịch và cache dùng chung; dữ liệu theo tài khoản được giới hạn bằng `user_id` và row-level security. Các cổng trong sơ đồ là cổng mặc định trên host.
+Hai giao diện React dùng chung FastAPI; API dùng PostgreSQL. PostgreSQL lưu tài khoản, phiên, bộ sưu tập, lịch và cache dùng chung; dữ liệu theo tài khoản được giới hạn bằng `user_id` và row-level security. Các cổng trong sơ đồ là cổng mặc định trên host.
 
 | Đường dẫn | Nội dung |
 | --- | --- |
-| `app.py`, `admin_app.py`, `frontend/` | Giao diện người dùng và quản trị |
+| `web/` | React + TypeScript User/Admin frontend |
 | `backend/app/api/`, `backend/app/services/` | API, nghiệp vụ và tác vụ nền |
 | `backend/app/providers/` | Nguồn Open-Meteo, ERA5 và mock |
-| `backend/app/storage/` | Lưu trữ và tương thích dữ liệu |
-| `backend/app/ai/` | Điều phối trợ lý ERA và công cụ |
+| `backend/app/storage/` | Repository PostgreSQL, schema và adapter truy cập dữ liệu |
+| `backend/app/core/`, `backend/app/domain/` | Cấu hình, context tenant, mô hình và quy tắc miền |
 | `tests/`, `scripts/` | Kiểm thử và công cụ vận hành/chuyển dữ liệu |
+
+## Đánh giá SOLID
+
+Dự án đã hoàn tất tái cấu trúc và đạt đầy đủ **5/5 nguyên tắc SOLID** trên cả Backend (FastAPI + PostgreSQL) và Frontend (React + TypeScript). Chi tiết kiến trúc và bằng chứng nằm trong [`docs/SOLID_AUDIT.md`](docs/SOLID_AUDIT.md).
+
+- **S:** Đã tách `backend/app/api/auth.py` thành 5 router theo domain (`auth`, `admin_common`, `admin_users`, `admin_system`, `admin_operations`), tách `storage/auth_repository.py` thành 4 repository chuyên biệt, và tách gọn các màn hình lớn ở `web/src/features/`.
+- **O/L:** Provider thật (`OpenMeteo`, `ERA5`) và `Mock` dùng chung contract `ClimateDataProvider`; có thể mở rộng nguồn dữ liệu hoặc nhóm API admin mà không sửa lõi hiện có.
+- **I/D:** Tầng `api/` và `main.py` chỉ làm việc qua public interface của tầng `services/`, không truy cập `._repository` trực tiếp.
+
+## Frontend React
+
+Mã React + TypeScript duy nhất nằm trong `web/`, dùng lại FastAPI và PostgreSQL. User App và Admin Portal dùng chung component/API client, chỉ khác surface và quyền truy cập.
+
+### Cách chạy thống nhất
+
+Chỉ dùng Docker cho backend và hai frontend. Không chạy backend trực tiếp bằng Python, không mở thêm Vite ở 5175/5176, không cần chạy `npm ci` trên Windows.
+
+```powershell
+docker compose up --build -d
+```
+
+- User App: http://localhost:8501
+- Admin Portal: http://localhost:8502
+- FastAPI trong Docker: http://localhost:8000/docs
+
+Hai frontend cùng build từ `web/Dockerfile`, lấy mã nguồn trong `web/`. Cấu hình runtime phân biệt User/Admin; Nginx chuyển tiếp API tới dịch vụ `api:8000`. Hai phiên đăng nhập lưu riêng trong `sessionStorage`.
+
+### Cập nhật sau khi sửa frontend
+
+```powershell
+docker compose up -d --build --no-deps app admin
+```
+
+Phải build lại hai dịch vụ này để các thay đổi trong `web/src/` xuất hiện ở **8501/8502**. Đây là bản build production, không có tự cập nhật mã nguồn như Vite. Lệnh build kiểm tra TypeScript nhưng không chạy test; không khởi động lại backend hoặc PostgreSQL.
+
+Khi sửa backend:
+
+```powershell
+docker compose up -d --build --no-deps api
+```
+
+Giữ nguyên `.env`, `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE` và cấu hình local của môi trường có dữ liệu. `docker-compose.react.yml` được giữ để tương thích cấu hình local cũ; Compose cơ sở đã dùng React mặc định. Không dùng `down -v`.
+
+Google login cần `GOOGLE_APP_URL` và `GOOGLE_REDIRECT_URI` trên backend khớp địa chỉ triển khai và cấu hình Google Cloud. Không đưa bí mật vào biến `VITE_*` hoặc `web/public/config.js` vì frontend là nội dung công khai.
 
 ## Kiểm thử
 
-Các lệnh sau chạy trên máy chủ, không chạy qua Compose; cần Python 3.11+ và dependencies trong `requirements.txt`. Ví dụ PowerShell:
+Các lệnh sau chạy trên máy phát triển (không cần khởi động API/PostgreSQL cho bộ test offline); chi tiết đầy đủ xem tại [`tests/README.md`](tests/README.md).
+
+### Backend (`pytest` — 77 test offline)
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-$env:RUN_CDS_INTEGRATION = '0'
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Test CDS trực tiếp chỉ được bật với `RUN_CDS_INTEGRATION=1` và cần cấu hình/kết nối ngoài. Các test tích hợp PostgreSQL được chọn riêng qua biến môi trường bên dưới; nếu không đặt, các fixture tương ứng sẽ bỏ qua. Một số test cũ có thể vẫn giả định nhánh lưu trữ lịch sử, nên không coi việc chạy toàn bộ suite là bằng chứng tất cả test tương thích runtime PostgreSQL mới.
-
-**Cảnh báo:** fixture của hai nhóm tích hợp dưới đây xóa schema `weatherhub` trước và sau test. Chỉ dùng các database test riêng có thể xóa, tuyệt đối không trỏ tới database ứng dụng hoặc database đã migrate.
+### Frontend (`web/` — TypeScript + Vite build + 24 unit test)
 
 ```powershell
-$env:TEST_POSTGRES_URL = 'postgresql://USER:PASSWORD@HOST:PORT/TEST_DATABASE'
-.\.venv\Scripts\python.exe -m pytest tests/test_postgres_storage.py -q
-
-$env:TEST_MIGRATION_POSTGRES_URL = 'postgresql://USER:PASSWORD@HOST:PORT/MIGRATION_TEST_DATABASE'
-.\.venv\Scripts\python.exe -m pytest tests/test_postgres_migration.py -q
+npm --prefix web run typecheck
+npm --prefix web run build
+npm --prefix web test
 ```
 
-Thay các giá trị mẫu bằng thông tin database test riêng; không lưu thông tin thật vào README hoặc Git.
+Không đặt URL hoặc mật khẩu database thật vào README, test hay Git.

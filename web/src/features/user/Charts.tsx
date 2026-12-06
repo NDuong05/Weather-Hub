@@ -1,0 +1,377 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Download, SlidersHorizontal } from 'lucide-react';
+import Plot from 'react-plotly.js';
+import { api, download } from '../../api';
+import { ChartSkeleton, MetricsSkeleton } from '../../Skeleton';
+import { toast } from '../../Toast';
+import DerivedCharts from './DerivedCharts';
+import { useSourceVariableCatalog } from './sourceVariables';
+import VariableChipPicker from './VariableChipPicker';
+import { buildAxisTicks, formatCollectionTitle, formatPlotTime, formatUtc7, localTime, splitDirectionJumps, uniqueVariables, variableMeta } from './variableCatalog';
+type Entry = { id: string; status: string; metadata: any; summary: any; variables: { variable: string }[]; grids: { latitude: number; longitude: number }[] };
+type Filters = { collection: string; variables: string[]; grid: string; start: string; end: string; frequency: string; aggregation: string };
+const base = '/api/v1/collections';
+const label = (v: string, catalog?: Record<string, ReturnType<typeof variableMeta>>) => variableMeta(v, catalog).label;
+const message = (e: unknown) => e instanceof Error ? e.message : String(e);
+const endpoint = (id: string) => `${base}/${encodeURIComponent(id)}`;
+const request = (method: string, body?: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const title = (e: Entry) => formatCollectionTitle(e, { withDates: true });
+const freqLabel = (f: string) => ({ hourly: 'Theo giờ', daily: 'Theo ngày', monthly: 'Theo tháng', yearly: 'Theo năm' }[f] || f);
+const aggLabel = (a: string) => ({ auto: 'Tự động', mean: 'Trung bình', min: 'Nhỏ nhất', max: 'Lớn nhất', sum: 'Tổng' }[a] || a);
+const formatGridLabel = (grid: string) => {
+  const [lat, lon] = grid.split(',').map(Number);
+  return Number.isFinite(lat) && Number.isFinite(lon) ? `${lat.toFixed(4)}, ${lon.toFixed(4)}` : grid;
+};
+const formatLocalInput = (value: string) => {
+  if (!value) return '';
+  const iso = /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}:00+07:00`;
+  return formatUtc7(iso);
+};
+const chartLink = (id: string) => `/charts?collection=${encodeURIComponent(id)}`;
+function variables(e: Entry) {
+  return uniqueVariables(e);
+}
+const ErrorMessage = ({ error }: { error: string }) => error ? <p className="error" role="alert">{error}</p> : null;
+function readFilters(): Filters {
+  const q = new URLSearchParams(window.location.search);
+  try {
+    const raw = q.get('chart_applied') || q.get('stored_applied');
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved) && typeof saved[0] === 'string' && saved[2] && typeof saved[2] === 'object') {
+        const p = saved[2];
+        const selected = Array.isArray(saved[4]) ? saved[4] : [p.variable];
+        if (!selected.length || selected.some((v: unknown) => typeof v !== 'string' || !v) || !Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) throw new Error('Invalid saved filters');
+        const local = (value: unknown) => {
+          if (typeof value !== 'string' || !value) return '';
+          const parsed = Date.parse(value);
+          return Number.isFinite(parsed) ? new Date(parsed + 7 * 3600000).toISOString().slice(0, 16) : '';
+        };
+        return { collection: saved[0], variables: selected, grid: `${p.latitude},${p.longitude}`, start: local(p.start), end: local(p.end), frequency: p.frequency || 'hourly', aggregation: p.aggregation || 'auto' };
+      }
+    }
+  } catch { /* Ignore malformed URL state. */ }
+  return { collection: q.get('collection') || '', variables: q.getAll('variable'), grid: q.get('grid') || '', start: q.get('start') || '', end: q.get('end') || '', frequency: q.get('frequency') || 'hourly', aggregation: q.get('aggregation') || 'auto' };
+}
+function query(f: Filters, variable: string) {
+  const [latitude, longitude] = f.grid.split(',');
+  const q = new URLSearchParams({ variable, latitude, longitude, frequency: f.frequency, aggregation: f.aggregation });
+  if (f.start) q.set('start', /(?:Z|[+-]\d\d:\d\d)$/.test(f.start) ? f.start : `${f.start}:00+07:00`);
+  if (f.end) q.set('end', /(?:Z|[+-]\d\d:\d\d)$/.test(f.end) ? f.end : `${f.end}:00+07:00`);
+  return q.toString();
+}
+function WeatherSeriesPlot({ result, catalog, theme }: { result: any; catalog: Record<string, ReturnType<typeof variableMeta>>; theme: string }) {
+  const meta = variableMeta(result.selectedVariable, catalog);
+  const source = result.data || [];
+  const points = meta.chart === 'direction' ? splitDirectionJumps(source) : source;
+  const unit = result.unit || meta.unit;
+  const color = theme === 'dark' ? '#60A5FA' : '#0F766E';
+
+  const frequency = result.frequency === 'monthly' ? 'monthly' : result.frequency === 'daily' ? 'daily' : 'hourly';
+  const axisTicks = buildAxisTicks(source, frequency, 8);
+  return <Plot className="weather-plot" data={[{ x: points.map((p: any) => formatPlotTime(p.time, frequency)), y: points.map((p: any) => p.value), type: meta.chart === 'bar' ? 'bar' : 'scatter', ...(meta.chart === 'bar' ? {} : { mode: 'lines' }), name: meta.label, line: { color, width: 2 }, marker: { color }, connectgaps: false, hovertemplate: `%{x}<br>%{y:.2f} ${unit}<extra>${meta.label}</extra>` }]} layout={{ autosize: true, xaxis: { type: 'category', automargin: true, title: { text: 'Thời gian' }, tickmode: 'array', tickvals: axisTicks.values, ticktext: axisTicks.text, tickangle: 0, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, yaxis: { title: { text: unit }, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8', zeroline: true, zerolinecolor: theme === 'dark' ? '#475569' : '#94a3b8', zerolinewidth: 1, ...(meta.chart === 'direction' ? { range: [0, 360], dtick: 90 } : {}) }, margin: { t: 20, r: 20, b: 56, l: 65 }, hovermode: 'x', font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)' }} useResizeHandler style={{ width: '100%', display: 'block' }} config={{ responsive: true }} />;
+}
+
+function Analysis({ filters, catalog }: { filters: Filters; catalog: Record<string, ReturnType<typeof variableMeta>> }) {
+  const [data, setData] = useState<any[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    setBusy(true); setError('');
+    const outcomes = await Promise.allSettled(filters.variables.map(async variable => {
+      const stats = await api<any>(`${endpoint(filters.collection)}/statistics?${query(filters, variable)}`);
+      if (!variable.startsWith('wind_direction')) {
+        try { stats.trend = await api<any>(`${endpoint(filters.collection)}/trend?${query(filters, variable)}`); }
+        catch (e) { stats.trendError = message(e); }
+      }
+      return stats;
+    }));
+    setData(outcomes.flatMap((item, index) => item.status === 'fulfilled' ? [{ ...item.value, variable: filters.variables[index] }] : []));
+    setError(outcomes.flatMap((item, index) => item.status === 'rejected' ? [`${label(filters.variables[index], catalog)}: ${message(item.reason)}`] : []).join('; '));
+    setBusy(false);
+  }
+  const exportExcel = () => {
+    const params = new URLSearchParams();
+    filters.variables.forEach(variable => params.append('variables', variable));
+    const [latitude, longitude] = filters.grid.split(',');
+    params.set('latitude', latitude); params.set('longitude', longitude);
+    const range = new URLSearchParams(query(filters, filters.variables[0]));
+    for (const key of ['start', 'end']) if (range.has(key)) params.set(key, range.get(key)!);
+    download(`${endpoint(filters.collection)}/export.xlsx?${params}`, 'du-lieu.xlsx')
+      .then(() => toast.success('Đang tải tệp Excel (du-lieu.xlsx).'))
+      .catch(e => { const msg = message(e); setError(msg); toast.error(msg); });
+  };
+  return <section className="panel">
+    <div className="section-heading">
+      <div>
+        <h2>Thống kê và xu hướng</h2>
+        <p className="muted">Tính các chỉ số tổng hợp và hệ số xu hướng cho các biến đang chọn.</p>
+      </div>
+      <div className="toolbar">
+        <button className="button" disabled={busy} onClick={load}>{busy ? 'Đang tải thống kê…' : 'Xem thống kê'}</button>
+        <button className="button secondary" onClick={exportExcel}><Download size={15} aria-hidden="true" /><span>Tải Excel dữ liệu gốc</span></button>
+      </div>
+    </div>
+    <ErrorMessage error={error}/>
+    {busy && <MetricsSkeleton count={4} label="Đang tính thống kê và xu hướng…" />}
+    {!busy && data.length > 0 && <div className="stack analysis-grid">{data.map(row => {
+      const unit = row.unit ? ` ${row.unit}` : '';
+      const dirText = row.trend ? (({ increasing: 'Tăng', decreasing: 'Giảm', stable: 'Ổn định' } as Record<string, string>)[row.trend.direction] || row.trend.direction) : '';
+      const dirTone = row.trend?.direction === 'increasing' ? 'success' : row.trend?.direction === 'decreasing' ? 'danger' : 'muted';
+      return <article className="inset analysis-card" key={row.variable}>
+        <div className="section-heading">
+          <h3>{label(row.variable, catalog)}{row.unit ? ` (${row.unit})` : ''}</h3>
+          {row.trend && <span className={`status-badge ${dirTone}`}>Xu hướng: {dirText} ({row.trend.slope})</span>}
+        </div>
+        <dl className="metrics">
+          <div><dt>Trung bình</dt><dd>{row.mean != null ? `${row.mean}${unit}` : '—'}</dd></div>
+          <div><dt>Nhỏ nhất</dt><dd>{row.min != null ? `${row.min}${unit}` : '—'}</dd></div>
+          <div><dt>Lớn nhất</dt><dd>{row.max != null ? `${row.max}${unit}` : '—'}</dd></div>
+          <div><dt>Số mẫu</dt><dd>{row.count != null ? row.count.toLocaleString('vi-VN') : '—'}</dd></div>
+        </dl>
+        {row.complete === false && <p className="muted analysis-note">Dữ liệu chưa đầy đủ: {row.available_count}/{row.expected_count} quan sát.</p>}
+        {row.trendError && <p className="muted analysis-note">Không tính được xu hướng: {row.trendError}</p>}
+      </article>;
+    })}</div>}
+  </section>;
+}
+function Charts({ theme }: { theme: string }) {
+  const catalog = useSourceVariableCatalog();
+  const label = (variable: string) => variableMeta(variable, catalog).label;
+  const [entries, setEntries] = useState<Entry[]>([]); const [draft, setDraft] = useState<Filters>(readFilters); const [applied, setApplied] = useState<Filters | null>(null); const [resolved, setResolved] = useState<{ filters: Filters; series: any[] } | null>(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  const initialized = useRef(false);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  useEffect(() => {
+    api<{ collections: Entry[] }>(`${base}?limit=500`).then(r => setEntries(r.collections)).catch(e => setCatalogError(message(e))).finally(() => setCatalogLoading(false));
+  }, []);
+  useEffect(() => {
+    if (!draft.collection) return;
+    let active = true;
+    api<Entry>(endpoint(draft.collection)).then(detail => {
+      if (!active) return;
+      setEntries(current => current.some(e => e.id === detail.id)
+        ? current.map(e => e.id === detail.id ? detail : e)
+        : [...current, detail]);
+      const restored = readFilters();
+      if (restored.collection === detail.id && restored.variables.length && restored.grid) {
+        setApplied(current => current || restored);
+        setFiltersOpen(false);
+      }
+      const detailVars = variables(detail);
+      setDraft(current => {
+        if (current.collection !== detail.id) return current;
+        const validGrid = detail.grids.some(g => `${g.latitude},${g.longitude}` === current.grid)
+          ? current.grid
+          : (detail.grids[0] ? `${detail.grids[0].latitude},${detail.grids[0].longitude}` : '');
+        const validVars = current.variables.filter(v => detailVars.includes(v));
+        return {
+          ...current,
+          grid: validGrid,
+          variables: validVars.length ? validVars : detailVars.slice(0, 1),
+        };
+      });
+    }).catch(e => { if (active) setError(message(e)); });
+    return () => { active = false; };
+  }, [draft.collection]);
+  useEffect(() => {
+    if (!entries.length || initialized.current) return;
+    initialized.current = true;
+    const initial = readFilters(); const entry = entries.find(e => e.id === initial.collection) || entries[0];
+    if (!entry) return;
+    const available = variables(entry); const grid = initial.grid || (entry.grids[0] ? `${entry.grids[0].latitude},${entry.grids[0].longitude}` : '');
+    const f = { ...initial, collection: entry.id, grid, variables: initial.variables.filter(v => available.includes(v)) };
+    if (!f.variables.length && available.length) f.variables = [available[0]];
+    setDraft(f); if (initial.collection && f.variables.length && grid) { setApplied(f); setFiltersOpen(false); }
+  }, [entries, applied]);
+  useEffect(() => {
+    if (!applied) return; let active = true; setLoading(true); setError('');
+    Promise.allSettled(applied.variables.map(v => api<any>(`${endpoint(applied.collection)}/${applied.frequency === 'hourly' ? 'timeseries' : 'aggregate'}?${query(applied, v)}`, { passive: true }))).then(outcomes => {
+      if (!active) return;
+      setResolved({ filters: applied, series: outcomes.map((outcome, index) => outcome.status === 'fulfilled' ? { ...outcome.value, selectedVariable: applied.variables[index] } : null).filter(Boolean) });
+      const failures = outcomes.flatMap((outcome, index) => outcome.status === 'rejected' ? [`${label(applied.variables[index])}: ${message(outcome.reason)}`] : []);
+      setError(failures.join('; '));
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [applied]);
+  const entry = entries.find(e => e.id === draft.collection);
+  useEffect(() => {
+    if (!applied) return;
+    const timer = window.setInterval(() => {
+      api<any>(`${endpoint(applied.collection)}/live`, { passive: true }).then(live => {
+        if (live.enabled) setApplied(current => current ? { ...current } : current);
+      }).catch(() => {});
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [applied?.collection]);
+  function selectCollection(id: string) { const e = entries.find(item => item.id === id); setDraft(f => ({ ...f, collection: id, variables: e ? variables(e).slice(0, 1) : [], grid: e?.grids[0] ? `${e.grids[0].latitude},${e.grids[0].longitude}` : '', start: '', end: '' })); }
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (draft.start && draft.end && draft.start > draft.end) {
+      const msg = 'Thời điểm bắt đầu phải trước hoặc bằng thời điểm kết thúc.';
+      setError(msg); toast.warning(msg); return;
+    }
+    if (!draft.variables.length || !draft.grid) {
+      const msg = 'Chọn ít nhất 1 biến khí hậu và điểm lưới có dữ liệu.';
+      setError(msg); toast.warning(msg); return;
+    }
+    const q = new URLSearchParams(window.location.search); ['collection','variable','grid','start','end','frequency','aggregation'].forEach(k => q.delete(k));
+    q.set('collection', draft.collection); draft.variables.forEach(v => q.append('variable', v)); q.set('grid', draft.grid); if (draft.start) q.set('start', draft.start); if (draft.end) q.set('end', draft.end); q.set('frequency', draft.frequency); q.set('aggregation', draft.aggregation);
+    const [latitude, longitude] = draft.grid.split(',').map(Number);
+    const metadata = entries.find(e => e.id === draft.collection)?.metadata;
+    const start = draft.start ? `${draft.start}:00+07:00` : metadata?.requested_start;
+    const end = draft.end ? `${draft.end}:00+07:00` : metadata?.requested_end;
+    const params = { variable: draft.variables[0], latitude, longitude, start, end, frequency: draft.frequency, aggregation: draft.aggregation };
+    q.set('chart_applied', JSON.stringify([draft.collection, 'Chuỗi thời gian', params, draft.frequency === 'hourly' ? 'timeseries' : 'aggregate', draft.variables]));
+    q.delete('stored_applied');
+    window.history.replaceState(null, '', `${window.location.pathname}?${q}${window.location.hash}`); setApplied({ ...draft, variables: [...draft.variables] }); setFiltersOpen(false);
+  }
+  const filterKey = JSON.stringify(applied);
+  const shown = resolved && JSON.stringify(resolved.filters) === filterKey ? resolved : null;
+  const dirty = applied && JSON.stringify(draft) !== filterKey;
+  const invalidRange = Boolean(draft.start && draft.end && draft.start > draft.end);
+  const entryVariables = entry ? variables(entry) : [];
+  return <>
+    <section className="panel chart-filter-panel">
+      <div className="filter-toggle-bar">
+        <div className="filter-toggle-heading">
+          <div className="filter-toggle-title-row">
+            <SlidersHorizontal size={17} className="filter-title-icon" aria-hidden="true" />
+            <h2>Bộ lọc biểu đồ</h2>
+            {!filtersOpen && (
+              <div className="detail-badges">
+                <span className="badge">{draft.variables.length} biến</span>
+                <span className="badge">{freqLabel(draft.frequency)}</span>
+                <span className="badge">{aggLabel(draft.aggregation)}</span>
+                {dirty && <span className="status-badge warning">Chưa áp dụng</span>}
+              </div>
+            )}
+          </div>
+          {filtersOpen && <p className="muted">Chọn bộ dữ liệu, biến khí hậu và chu kỳ tổng hợp rồi nhấn Áp dụng.</p>}
+        </div>
+        <button
+          type="button"
+          className="button secondary filter-toggle-btn"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen(open => !open)}
+        >
+          <span>{filtersOpen ? 'Thu gọn' : 'Tùy chỉnh bộ lọc'}</span>
+          <ChevronDown size={15} className={`filter-chevron${filtersOpen ? ' open' : ''}`} aria-hidden="true" />
+        </button>
+      </div>
+
+      {catalogLoading && <p role="status">Đang tải danh sách bộ dữ liệu…</p>}
+      <ErrorMessage error={catalogError}/>
+      {!catalogLoading && !catalogError && !entries.length && <p className="empty">Chưa có bộ dữ liệu. <a href="/collect">Thu thập dữ liệu</a></p>}
+
+      {filtersOpen && (
+        <form className="filter-form" onSubmit={submit}>
+          <div className="filter-row-source">
+            <label className="field">
+              Bộ dữ liệu
+              <select value={draft.collection} onChange={e => selectCollection(e.target.value)}>
+                <option value="">Chọn bộ dữ liệu</option>
+                {entries.map(e => <option key={e.id} value={e.id}>{title(e)}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              Điểm lưới
+              <select value={draft.grid} onChange={e => setDraft(f => ({ ...f, grid: e.target.value }))}>
+                <option value="">Chọn điểm lưới</option>
+                {entry?.grids.map(g => (
+                  <option key={`${g.latitude},${g.longitude}`} value={`${g.latitude},${g.longitude}`}>
+                    {g.latitude.toFixed(4)}, {g.longitude.toFixed(4)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <VariableChipPicker
+            options={entryVariables}
+            selected={draft.variables}
+            getLabel={label}
+            onChange={next => setDraft(f => ({ ...f, variables: next }))}
+          />
+
+          <div className="filter-row-4">
+            <label className="field">
+              Từ thời điểm
+              <input type="datetime-local" value={draft.start} onChange={e => setDraft(f => ({ ...f, start: e.target.value }))} />
+            </label>
+            <label className="field">
+              Đến thời điểm
+              <input type="datetime-local" value={draft.end} onChange={e => setDraft(f => ({ ...f, end: e.target.value }))} />
+            </label>
+            <label className="field">
+              Chu kỳ
+              <select value={draft.frequency} onChange={e => setDraft(f => ({ ...f, frequency: e.target.value }))}>
+                <option value="hourly">Theo giờ</option>
+                <option value="daily">Theo ngày</option>
+                <option value="monthly">Theo tháng</option>
+                <option value="yearly">Theo năm</option>
+              </select>
+            </label>
+            <label className="field">
+              Phép tổng hợp
+              <select value={draft.aggregation} onChange={e => setDraft(f => ({ ...f, aggregation: e.target.value }))}>
+                <option value="auto">Tự động</option>
+                <option value="mean">Trung bình</option>
+                <option value="min">Nhỏ nhất</option>
+                <option value="max">Lớn nhất</option>
+                <option value="sum">Tổng</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="filter-footer">
+            <span className={invalidRange ? 'error-inline' : 'muted'}>
+              {invalidRange
+                ? 'Thời điểm bắt đầu phải trước hoặc bằng thời điểm kết thúc.'
+                : dirty
+                  ? 'Có thay đổi chưa áp dụng. Biểu đồ hiện tại vẫn dùng bộ lọc trước đó.'
+                  : !draft.variables.length
+                    ? 'Chọn ít nhất 1 biến khí hậu để vẽ biểu đồ.'
+                    : `Đã chọn ${draft.variables.length} biến · ${freqLabel(draft.frequency)} · ${aggLabel(draft.aggregation)}`}
+            </span>
+            <button className="button" disabled={!draft.collection || !draft.grid || !draft.variables.length || invalidRange}>
+              <Check size={15} aria-hidden="true" />
+              <span>Áp dụng bộ lọc</span>
+            </button>
+          </div>
+        </form>
+      )}
+      <ErrorMessage error={error}/>
+    </section>
+    {applied && <section className="panel applied-summary">
+      <div className="section-heading">
+        <div>
+          <h2>{entries.find(item => item.id === applied.collection) ? title(entries.find(item => item.id === applied.collection)!) : applied.collection}</h2>
+          <p className="muted">{formatLocalInput(applied.start) || 'Đầu bộ dữ liệu'} → {formatLocalInput(applied.end) || 'Cuối bộ dữ liệu'}</p>
+        </div>
+        <div className="detail-badges">
+          <span className="badge">{freqLabel(applied.frequency)}</span>
+          <span className="badge">{aggLabel(applied.aggregation)}</span>
+          <span className="badge">Lưới {formatGridLabel(applied.grid)}</span>
+          <span className="badge">{applied.variables.length} biến</span>
+        </div>
+      </div>
+      {(loading || !shown) && <ChartSkeleton height={320} label="Đang tải chuỗi thời gian…" />}
+      {shown && !shown.series.length && <p className="empty">Không có chuỗi thời gian hiển thị.</p>}
+    </section>}
+    {shown && shown.series.map((result) => <section className="panel" key={result.selectedVariable}>
+      <div className="section-heading">
+        <div>
+          <h2>{label(result.selectedVariable)}{result.unit ? ` (${result.unit})` : ''}</h2>
+          {result.complete === false && <p className="muted">Dữ liệu chưa đầy đủ: {result.available_count}/{result.expected_count} quan sát.</p>}
+        </div>
+        <button className="button secondary" onClick={() => download(`${endpoint(shown.filters.collection)}/timeseries.csv?${query(shown.filters, result.selectedVariable)}`, `${result.selectedVariable}.csv`).then(() => toast.success(`Đang tải tệp ${result.selectedVariable}.csv.`)).catch(e => { const msg = message(e); setError(msg); toast.error(msg); })}><Download size={15} aria-hidden="true" /><span>Tải CSV</span></button>
+      </div>
+      {result.data?.length ? <WeatherSeriesPlot result={result} catalog={catalog} theme={theme}/> : <p className="empty">Không có quan sát phù hợp.</p>}
+      <details><summary>Bảng dữ liệu hiển thị</summary><div className="table-wrap" tabIndex={0} role="region" aria-label="Dữ liệu biểu đồ"><table><thead><tr><th>Thời gian</th><th>Giá trị ({result.unit})</th></tr></thead><tbody>{(result.data || []).map((p: any, n: number) => <tr key={n}><td>{Number.isFinite(Date.parse(p.time)) ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(p.time)) : p.time}</td><td>{p.value ?? '—'}</td></tr>)}</tbody></table></div></details>
+    </section>)}    {applied && <><Analysis key={filterKey} filters={applied} catalog={catalog}/><DerivedCharts key={filterKey} filters={applied} entries={entries} theme={theme}/></>}
+  </>;
+}
+
+export default Charts;

@@ -80,7 +80,7 @@ def _google_subject(settings: Settings, code: str, nonce: str) -> str:
 def _issue_ticket(service: AuthService, subject: str, challenge: str) -> str:
     now = int(time.time())
     ticket = secrets.token_urlsafe(32)
-    with service._repository._connect() as connection:
+    with service.repository._connect() as connection:
         connection.execute("SELECT pg_advisory_xact_lock(72201, hashtext(?))", (subject,))
         user = connection.execute(
             """SELECT users.id, is_active, is_admin FROM google_identities

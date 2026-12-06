@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from itertools import groupby
 import json
 from math import cos, isfinite, radians, sin
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 from uuid import uuid4
@@ -17,21 +17,13 @@ from backend.app.domain.time_utils import hourly_timestamps, to_utc_naive, to_vi
 from backend.app.domain.wind import WIND_COMPONENTS
 from backend.app.providers.base import ClimateDataProvider
 from backend.app.providers.era5_provider import ERA5_VARIABLES
+from backend.app.domain.open_meteo_variables import VARIABLES
 from backend.app.providers.errors import ClimateDataError, ClimateProviderError, UnsupportedVariableError
 
 FORECAST_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
 LIVE_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-FIELDS = {
-    "2m_temperature": ("temperature_2m", "°C", 1),
-    "total_precipitation": ("precipitation", "mm", 1),
-    "2m_dewpoint_temperature": ("dew_point_2m", "°C", 1),
-    "surface_solar_radiation_downwards": ("shortwave_radiation", "W/m²", .0036),
-    "wind_speed": ("wind_speed_10m", "m/s", 1),
-    "wind_direction": ("wind_direction_10m", "°", 1),
-}
-OUTPUT_UNITS = {**{name: unit for name, (_, unit, _) in FIELDS.items()},
-                "2m_temperature": "K", "2m_dewpoint_temperature": "K",
-                "surface_solar_radiation_downwards": "MJ/m²",
+FIELDS = {name: (spec.field, spec.upstream_unit, spec.scale) for name, spec in VARIABLES.items()}
+OUTPUT_UNITS = {**{name: spec.unit for name, spec in VARIABLES.items()},
                 **dict.fromkeys(WIND_COMPONENTS, "m/s")}
 
 
@@ -88,8 +80,8 @@ class OpenMeteoProvider(ClimateDataProvider):
                 )
             check_cancelled()
 
-        if any(not values for values in series.values()):
-            raise ClimateDataError("Open-Meteo chưa có đủ biến trong khoảng ngày đã chọn.")
+        if not any(series.values()):
+            raise ClimateDataError("Open-Meteo không có dữ liệu trong khoảng ngày đã chọn.")
         return payload, grid, series
 
     def _fetch_cached(self, location, start_date, end_date, lower, cutoff, dataset, historical_cutoff, options):
@@ -103,19 +95,27 @@ class OpenMeteoProvider(ClimateDataProvider):
             )
             return payload, grid, series
 
-        def save(grid, series):
-            cache.write_range(dataset, location, grid, series, OUTPUT_UNITS,
+        def save(grid, series, payload):
+            # Mark fetched hours separately: optional fields may legitimately be null.
+            marker = [ClimatePoint(time=to_utc_naive(datetime.fromisoformat(value)), value=1)
+                      for value in payload["hourly"]["time"]
+                      if lower <= to_utc_naive(datetime.fromisoformat(value)) <= cutoff]
+            # Rejected fields are retried on the next request rather than cached indefinitely.
+            if payload.get("rejected_fields"):
+                return
+            cache.write_range(dataset, location, grid, {**series, "__catalog_v2": marker},
+                              {**OUTPUT_UNITS, "__catalog_v2": "1"},
                               historical_cutoff_date=historical_cutoff)
 
         grid = cache.lookup_grid(dataset, location)
         if grid is None:
             cache.record_event("cache_misses")
             payload, grid, series = fetch(start_date, end_date)
-            save(grid, series)
+            save(grid, series, payload)
             return payload, grid, series
 
         cached_series, valid_hours = cache.read_range(
-            dataset, grid, lower, cutoff, required_variables=set(FIELDS),
+            dataset, grid, lower, cutoff, required_variables={"__catalog_v2"},
         )
         expected_hours = hourly_timestamps(lower, cutoff)
         missing_days = sorted({hour.date() for hour in expected_hours if hour not in valid_hours})
@@ -137,9 +137,9 @@ class OpenMeteoProvider(ClimateDataProvider):
                 # A changed upstream grid requires a consistent set of observations for this request.
                 if (days[0], days[-1]) != (start_date, end_date):
                     payload, fetched_grid, fresh_series = fetch(start_date, end_date)
-                save(fetched_grid, fresh_series)
+                save(fetched_grid, fresh_series, payload)
                 return payload, fetched_grid, fresh_series
-            save(fetched_grid, fresh_series)
+            save(fetched_grid, fresh_series, payload)
             for name in FIELDS:
                 merged[name].update((point.time, point) for point in fresh_series[name])
 
@@ -163,17 +163,56 @@ class OpenMeteoProvider(ClimateDataProvider):
         request_url = f"{url}?{urlencode(params)}"
 
         def request():
-            if self._shared_cache is not None:
-                self._shared_cache.record_event("http_calls")
+            rejected = []
+
+            def fetch(fields):
+                query = {**params, "hourly": ",".join(fields)}
+                if self._shared_cache is not None:
+                    self._shared_cache.record_event("http_calls")
+                try:
+                    with urlopen(f"{url}?{urlencode(query)}", timeout=30) as response:
+                        return json.load(response)
+                except HTTPError as exc:
+                    if exc.code != 400:
+                        raise
+                    if len(fields) == 1:
+                        rejected.append(fields[0])
+                        return None
+                    middle = len(fields) // 2
+                    left, right = fetch(fields[:middle]), fetch(fields[middle:])
+                    if left is None:
+                        return right
+                    if right is None:
+                        return left
+                    if (left.get("latitude"), left.get("longitude"), left.get("hourly", {}).get("time")) != (
+                        right.get("latitude"), right.get("longitude"), right.get("hourly", {}).get("time")
+                    ):
+                        raise ClimateDataError("Open-Meteo trả về các phần dữ liệu không khớp.")
+                    left["hourly"].update(right["hourly"])
+                    left["hourly_units"].update(right["hourly_units"])
+                    return left
+
             try:
-                with urlopen(request_url, timeout=30) as response:
-                    return json.load(response)
+                payload = fetch([field for field, _, _ in FIELDS.values()])
+                if payload is None:
+                    raise ClimateProviderError("Open-Meteo từ chối tất cả biến hoặc tham số yêu cầu.")
+                if rejected:
+                    payload["rejected_fields"] = rejected
+                return payload
             except (OSError, URLError, ValueError) as exc:
                 raise ClimateProviderError("Không lấy được dữ liệu từ Open-Meteo. Vui lòng thử lại.") from exc
 
         if self._singleflight is None:
-            return request()
-        return self._singleflight.do(("http", request_url), request, on_deduped=self._record_deduped)
+            payload = request()
+        else:
+            payload = self._singleflight.do(("http", request_url), request, on_deduped=self._record_deduped)
+        quality = current_quality.get()
+        if quality is not None:
+            rejected = set(payload.get("rejected_fields", []))
+            for name, (field, _, _) in FIELDS.items():
+                if field in rejected:
+                    quality.issue("unsupported_source_variable", "Open-Meteo từ chối biến này.", variable=name)
+        return payload
 
     @staticmethod
     def _parse_payload(payload, lower, cutoff):
@@ -183,10 +222,11 @@ class OpenMeteoProvider(ClimateDataProvider):
             times = [to_utc_naive(datetime.fromisoformat(value)) for value in hourly["time"]]
             series = {}
             for name, (field, unit, scale) in FIELDS.items():
-                values = hourly[field]
-                if len(values) != len(times) or units[field] != unit:
-                    raise ValueError(field)
-                offset = 273.15 if unit == "°C" else 0
+                values = hourly.get(field)
+                if values is None or units.get(field) != unit or len(values) != len(times):
+                    series[name] = []
+                    continue
+                offset = VARIABLES[name].offset
                 series[name] = [ClimatePoint(time=stamp, value=value * scale + offset)
                                 for stamp, value in zip(times, values)
                                 if lower <= stamp <= cutoff and value is not None and isfinite(value)]
@@ -285,7 +325,7 @@ class OpenMeteoProvider(ClimateDataProvider):
             quality.report.rows_read = len(payload["hourly"]["time"])
             quality.report.valid_values = sum(len(series[name]) for name in FIELDS)
             for name, (field, _, _) in FIELDS.items():
-                for timestamp, value in zip(payload["hourly"]["time"], payload["hourly"][field]):
+                for timestamp, value in zip(payload["hourly"]["time"], payload["hourly"].get(field, [])):
                     if live_interval:
                         stamp = datetime.fromisoformat(timestamp).replace(tzinfo=timezone.utc)
                         if not live_interval[0] <= stamp <= live_interval[1]:
@@ -304,9 +344,9 @@ class OpenMeteoProvider(ClimateDataProvider):
 
     def get_timeseries(self, variable, latitude, longitude, start, end):
         spec = ERA5_VARIABLES.get(variable)
-        if spec is None or spec.cds_name not in OUTPUT_UNITS:
+        name = spec.cds_name if spec else variable
+        if name not in OUTPUT_UNITS:
             raise UnsupportedVariableError(f"Unsupported variable '{variable}'.")
-        name = spec.cds_name
         location = Location(latitude=latitude, longitude=longitude)
         unit = OUTPUT_UNITS[name]
         points = self._repository.get_series(dataset=self._dataset, variable=name, location=location,

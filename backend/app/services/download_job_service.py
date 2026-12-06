@@ -1,6 +1,5 @@
 from uuid import uuid4
 from threading import RLock
-from collections.abc import Callable
 from contextlib import nullcontext
 from time import monotonic
 
@@ -9,7 +8,6 @@ from backend.app.domain.schemas import (
     DownloadJob,
     DownloadJobStatus,
     DownloadRequest,
-    DataSource,
     Location,
 )
 from backend.app.core.config import Settings
@@ -17,9 +15,10 @@ from backend.app.domain.sources import configured_source, source_dataset
 from backend.app.domain.recent_weather import is_same_day_collection, latest_weather_hour
 from backend.app.domain.time_utils import to_vietnam_time
 from backend.app.providers.era5_provider import ERA5_VARIABLES
+from backend.app.domain.open_meteo_variables import VARIABLES as OPEN_METEO_VARIABLES
 from backend.app.domain.wind import DERIVED_WIND_UNITS, WIND_COMPONENTS
 from backend.app.providers.errors import UnsupportedVariableError
-from backend.app.providers.base import ClimateDataProvider
+from backend.app.providers.base import ClimateDataProvider, ProviderResolver
 from backend.app.storage.job_repository import JobRepository
 from backend.app.domain.quality import QualityCollector, current_quality
 from backend.app.storage.collection_repository import CollectionRepository, current_collection, recover_abandoned
@@ -42,7 +41,7 @@ class JobPersistenceError(Exception):
 
 class DownloadJobService:
     def __init__(self, provider: ClimateDataProvider, repository: JobRepository, *,
-                 provider_resolver: Callable[[DataSource], ClimateDataProvider] | None = None,
+                 provider_resolver: ProviderResolver | None = None,
                  settings: Settings | None = None, user_id: int | None = None) -> None:
         self._provider = provider
         self._repository = repository
@@ -68,12 +67,19 @@ class DownloadJobService:
             request = DownloadRequest(**{**request.model_dump(), **updates})
             if source == "open_meteo" and request.requested_end and request.requested_end > latest_weather_hour():
                 raise ValueError("Chỉ thu thập đến giờ hiện tại theo giờ Việt Nam.")
-            if request.variable not in ERA5_VARIABLES:
-                raise UnsupportedVariableError(f"Unsupported variable '{request.variable}'.")
-            variable = ERA5_VARIABLES[request.variable].cds_name
-            variables = (sorted({spec.cds_name for name, spec in ERA5_VARIABLES.items()
-                                 if name not in DERIVED_WIND_UNITS}) if source in {"land", "open_meteo"} or (source == "era5" and request.all_variables) else
-                         list(WIND_COMPONENTS) if variable in DERIVED_WIND_UNITS else [variable])
+            if source == "open_meteo":
+                variable = (ERA5_VARIABLES[request.variable].cds_name
+                            if request.variable in ERA5_VARIABLES else request.variable)
+                if variable not in OPEN_METEO_VARIABLES:
+                    raise UnsupportedVariableError(f"Unsupported variable '{request.variable}'.")
+                variables = list(OPEN_METEO_VARIABLES)
+            else:
+                if request.variable not in ERA5_VARIABLES:
+                    raise UnsupportedVariableError(f"Unsupported variable '{request.variable}'.")
+                variable = ERA5_VARIABLES[request.variable].cds_name
+                variables = (sorted({spec.cds_name for name, spec in ERA5_VARIABLES.items()
+                                     if name not in DERIVED_WIND_UNITS}) if source == "land" or (source == "era5" and request.all_variables) else
+                             list(WIND_COMPONENTS) if variable in DERIVED_WIND_UNITS else [variable])
             dataset = source_dataset(source, self._settings)
             if self.collections and source == 'open_meteo' and request.location:
                 existing_target = self.collections.find_open_meteo_target(dataset, request.location)

@@ -54,3 +54,21 @@ tmp/
 pytest-cache-files-*/
 .tmp-*/
 .admin-ui-verify/
+
+# React build artifacts
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+
+
+# LaTeX generated output
+Latex_Guide/*.aux
+Latex_Guide/*.log
+Latex_Guide/*.out
+Latex_Guide/*.toc
+Latex_Guide/logs/
+Latex_Report/*.aux
+Latex_Report/*.log
+Latex_Report/*.out
+Latex_Report/*.toc
+Latex_Report/logs/

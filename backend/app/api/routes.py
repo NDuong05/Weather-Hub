@@ -21,10 +21,13 @@ def health_check() -> dict[str, str]:
 
 
 @router.get("/api/v1/system/announcement", tags=["system"])
-def system_announcement() -> dict:
-    if get_settings().auth_enabled:
+def system_announcement(
+    settings: Settings = Depends(get_settings),
+    service: AuthService = Depends(get_auth_service),
+) -> dict:
+    if settings.auth_enabled:
         try:
-            return get_auth_service()._repository.get_system_announcement()
+            return service.get_system_announcement()
         except (OSError, sqlite3.Error):
             pass
     return DEFAULT_SYSTEM_ANNOUNCEMENT.copy()
@@ -47,7 +50,7 @@ def system_notifications(
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
     response.headers["Cache-Control"] = "private, no-store"
-    return service._repository.get_notification_feed(user_id=user_id)
+    return service.get_notification_feed(user_id=user_id)
 
 
 @router.post("/api/v1/system/notifications/read", tags=["system"])
@@ -58,4 +61,4 @@ def read_system_notifications(
 ) -> dict:
     if user is None:
         raise HTTPException(status_code=401, detail="Cần đăng nhập để sử dụng API này.")
-    return {"marked": service._repository.mark_notifications_read(user["id"], body.notification_ids)}
+    return {"marked": service.mark_notifications_read(user["id"], body.notification_ids)}
