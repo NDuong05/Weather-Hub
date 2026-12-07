@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, Check, CheckCircle2, Clock, List, Loader2, Sparkles, X, XCircle } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Clock, List, Loader2, MapPin, Sparkles, X, XCircle } from 'lucide-react';
 import { api } from '../../api';
 import CustomSelect from '../../CustomSelect';
 import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
+import WeatherMap from './WeatherMap';
 import { chartLink, collectionStatus, jobTitle, message, request, statusTone } from './userShared';
 
 const ErrorMessage = ({ error }: { error: string }) => (error ? <p className="error" role="alert">{error}</p> : null);
@@ -13,6 +14,15 @@ const JOB_STAGES = [
   { key: 'init', label: 'Khởi tạo tác vụ' },
   { key: 'fetch', label: 'Tải dữ liệu Open-Meteo' },
   { key: 'save', label: 'Lưu & kiểm định' },
+] as const;
+
+const QUICK_MAP_LOCATIONS = [
+  { label: 'Hà Nội, Việt Nam', latitude: 21.0285, longitude: 105.8542 },
+  { label: 'Đà Nẵng, Việt Nam', latitude: 16.0544, longitude: 108.2022 },
+  { label: 'TP. Hồ Chí Minh, Việt Nam', latitude: 10.8231, longitude: 106.6297 },
+  { label: 'Cần Thơ, Việt Nam', latitude: 10.0452, longitude: 105.7469 },
+  { label: 'Hoàng Sa, Đà Nẵng, Việt Nam', latitude: 16.53, longitude: 111.61 },
+  { label: 'Trường Sa, Khánh Hòa, Việt Nam', latitude: 8.644, longitude: 111.919 },
 ] as const;
 
 function isJobActive(status: string) {
@@ -396,9 +406,50 @@ export default function CollectPage() {
         <h2 id="collect-heading">Thiết lập tác vụ</h2>
         <h3>Địa điểm</h3>
         <div className="segmented" aria-label="Cách chọn địa điểm">
-          {['Tìm theo tên', 'Nhập tọa độ'].map(mode => <button type="button" key={mode} aria-pressed={locationMode === mode} onClick={() => setLocationMode(mode)}>{mode}</button>)}
+          {['Tìm theo tên', 'Chọn trên bản đồ', 'Nhập tọa độ'].map(mode => <button type="button" key={mode} aria-pressed={locationMode === mode} onClick={() => setLocationMode(mode)}>{mode}</button>)}
         </div>
         {locationMode === 'Tìm theo tên' && placeSearch}
+        {locationMode === 'Chọn trên bản đồ' && (
+          <div className="collect-map-box">
+            <div className="collect-map-presets" aria-label="Địa điểm chọn nhanh">
+              {QUICK_MAP_LOCATIONS.map(item => {
+                const isMatched = place?.label === item.label || (
+                  Math.abs(Number(form.latitude) - item.latitude) < 0.01 &&
+                  Math.abs(Number(form.longitude) - item.longitude) < 0.01
+                );
+                return (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={`map-preset-chip${isMatched ? ' active' : ''}`}
+                  onClick={() => {
+                    setPlace({ label: item.label, latitude: item.latitude, longitude: item.longitude });
+                    setForm(f => ({ ...f, latitude: String(item.latitude), longitude: String(item.longitude) }));
+                  }}
+                >
+                  <MapPin size={12} aria-hidden="true" />
+                  <span>{item.label.split(',')[0]}</span>
+                </button>
+                );
+              })}
+            </div>
+            <WeatherMap
+              mode="picker"
+              latitude={Number.isFinite(Number(form.latitude)) ? Number(form.latitude) : 16.0544}
+              longitude={Number.isFinite(Number(form.longitude)) ? Number(form.longitude) : 108.2022}
+              height={290}
+              ariaLabel="Chọn tọa độ thu thập trên bản đồ"
+              onPick={(lat, lon) => {
+                setPlace(null);
+                setForm(f => ({ ...f, latitude: String(lat), longitude: String(lon) }));
+              }}
+            />
+            <p className="muted collect-map-hint">
+              Bấm hoặc kéo ghim trên bản đồ để chọn điểm: <strong>{Number(form.latitude).toFixed(4)}, {Number(form.longitude).toFixed(4)}</strong>
+              {place ? ` · ${place.label}` : ''}
+            </p>
+          </div>
+        )}
         <form onSubmit={submit} className="stack" aria-busy={busy}>
           {locationMode === 'Nhập tọa độ' && (
             <div className="field-grid">
@@ -479,7 +530,11 @@ export default function CollectPage() {
           )}
           <ErrorMessage error={error}/>
           <div className="toolbar">
-            <button className="button" disabled={busy || !sourceVariables.length}>
+            <button
+              className="button"
+              disabled={busy || !sourceVariables.length || (locationMode === 'Tìm theo tên' && !place)}
+              title={locationMode === 'Tìm theo tên' && !place ? 'Tìm và chọn địa điểm trước khi thu thập' : undefined}
+            >
               {busy && <Loader2 size={15} className="spin" aria-hidden="true" />}
               <span>{busy ? 'Đang gửi tác vụ…' : 'Bắt đầu thu thập'}</span>
             </button>

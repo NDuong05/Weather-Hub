@@ -9,7 +9,7 @@ type DetailModalProps = {
   children: ReactNode;
   ariaLabel: string;
   closeLabel?: string;
-  size?: 'md' | 'lg';
+  size?: 'md' | 'lg' | 'xl';
   disabledClose?: boolean;
 };
 
