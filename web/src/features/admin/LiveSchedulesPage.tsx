@@ -47,7 +47,7 @@ export function LiveSchedulesPage() {
       const msg = result?.deleted != null ? `Đã dọn ${result.deleted} lịch.` : result?.disabled != null ? `Đã tắt ${result.disabled} lịch.` : result?.enabled != null ? `Đã bật ${result.enabled} lịch.` : result?.status === 'updated' ? `Đã cập nhật thêm ${result.added_hours ?? 0} giờ dữ liệu.` : result?.status === 'up_to_date' ? 'Dữ liệu đã ở trạng thái mới nhất.' : 'Thao tác thành công.';
       toast.success(msg);
       await load();
-    } catch (e) { const msg = message(e); setError(msg); toast.error(msg); } finally { setBusy(false); }
+    } catch (e) { toast.error(message(e)); } finally { setBusy(false); }
   };
 
   const all = schedules ?? [];

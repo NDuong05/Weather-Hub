@@ -90,9 +90,9 @@ export function UsersPage({ currentUser }: UsersPageProps) {
     try {
       await action();
       toast.success(message);
-      try { await load(); } catch (err) { const msg = `Thao tác thành công nhưng không thể tải lại danh sách: ${errorMessage(err)}`; setError(msg); toast.warning(msg); }
+      try { await load(); } catch (err) { toast.warning(`Thao tác thành công nhưng không thể tải lại danh sách: ${errorMessage(err)}`); }
       return true;
-    } catch (err) { const msg = errorMessage(err); setError(msg); toast.error(msg); return false; }
+    } catch (err) { toast.error(errorMessage(err)); return false; }
     finally { setBusy(false); }
   };
 
@@ -113,8 +113,8 @@ export function UsersPage({ currentUser }: UsersPageProps) {
   const createUser = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = username.trim();
-    if (!/^[A-Za-z0-9_.-]{3,32}$/.test(name)) { const msg = 'Tên đăng nhập cần 3–32 ký tự gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.'; setError(msg); toast.warning(msg); return; }
-    if (password.length < 8 || password.length > 128) { const msg = 'Mật khẩu cần từ 8 đến 128 ký tự.'; setError(msg); toast.warning(msg); return; }
+    if (!/^[A-Za-z0-9_.-]{3,32}$/.test(name)) { toast.warning('Tên đăng nhập cần 3–32 ký tự gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.'); return; }
+    if (password.length < 8 || password.length > 128) { toast.warning('Mật khẩu cần từ 8 đến 128 ký tự.'); return; }
     if (!window.confirm(`Tạo tài khoản ${name}?`)) return;
     if (await perform(() => api(`${base}/users`, { method: 'POST', body: JSON.stringify({ username: name, password, is_admin: admin }) }), `Đã tạo tài khoản ${name}.`)) {
       setCreating(false); setUsername(''); setPassword(''); setAdmin(false);

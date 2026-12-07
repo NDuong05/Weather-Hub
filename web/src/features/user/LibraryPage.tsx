@@ -115,9 +115,7 @@ export default function LibraryPage() {
     setError('');
     const alreadyEnabled = !!schedules[id]?.enabled;
     if (enabled && !alreadyEnabled && activeLiveCount >= MAX_LIVE_SCHEDULES) {
-      const msg = `Chỉ có thể bật tự động cập nhật tối đa ${MAX_LIVE_SCHEDULES} bộ dữ liệu.`;
-      setError(msg);
-      toast.warning(msg, 'Đã đạt giới hạn 5/5');
+      toast.warning(`Chỉ có thể bật tự động cập nhật tối đa ${MAX_LIVE_SCHEDULES} bộ dữ liệu.`, 'Đã đạt giới hạn 5/5');
       return;
     }
     try {
@@ -133,9 +131,7 @@ export default function LibraryPage() {
         toast.info('Đã tắt tự động cập nhật (vẫn giữ trạng thái ghim).');
       }
     } catch (err) {
-      const msg = message(err);
-      setError(msg);
-      toast.error(msg);
+      toast.error(message(err));
     }
   }
 
@@ -160,7 +156,7 @@ export default function LibraryPage() {
     finally { if (version === openVersion.current) setOpening(false); }
   }
 
-  async function action(fn: () => Promise<any>) { setError(''); try { await fn(); } catch (e) { const msg = message(e); setError(msg); toast.error(msg); } }
+  async function action(fn: () => Promise<any>) { setError(''); try { await fn(); } catch (e) { toast.error(message(e)); } }
 
   if (detailRequested) {
     return (

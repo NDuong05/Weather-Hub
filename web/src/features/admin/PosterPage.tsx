@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Moon, Move, Plus, RotateCcw, Save, Sun, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ImagePlus, Moon, Move, Plus, RotateCcw, Save, Sun, Trash2, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '../../api';
 import { PageSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
@@ -44,6 +44,8 @@ export function PosterPage() {
   const [previewIndex, setPreviewIndex] = useState(0);
   const [previewTheme, setPreviewTheme] = useState<PosterThemeMode>('light');
   const [dragging, setDragging] = useState(false);
+  const [dragSlot, setDragSlot] = useState<PosterThemeMode | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<PosterThemeMode | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const dragOrigin = useRef<{ x: number; y: number; posX: number; posY: number; width: number; height: number } | null>(null);
@@ -70,7 +72,7 @@ export function PosterPage() {
 
   async function upload(slot: PosterThemeMode, file?: File) {
     if (!file || !poster) return;
-    setBusy(true); setError('');
+    setBusy(true); setUploadingSlot(slot); setError('');
     try {
       const response = await api<{ image_url: string }>(`${endpoint}/image`, {
         method: 'POST',
@@ -84,11 +86,10 @@ export function PosterPage() {
       const label = slot === 'dark' ? 'giao diện tối' : 'giao diện sáng';
       toast.info(`Đã tải ảnh nền ${label} mới. Nhấn «Lưu cấu hình poster» để áp dụng.`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(msg);
-      toast.error(msg);
+      toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+      setUploadingSlot(null);
     }
   }
 
@@ -110,9 +111,7 @@ export function PosterPage() {
       setSavedSnapshot(JSON.stringify(updated));
       toast.success('Đã lưu cấu hình poster.');
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(msg);
-      toast.error(msg);
+      toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -326,14 +325,29 @@ export function PosterPage() {
                       <RotateCcw size={12} aria-hidden="true" /> Mặc định
                     </button>
                   </div>
-                  <label className="field">
-                    Tải ảnh cho giao diện sáng
+                  <label
+                    className={`poster-upload-zone${dragSlot === 'light' ? ' drag-over' : ''}${busy ? ' disabled' : ''}`}
+                    onDragOver={e => { e.preventDefault(); if (!busy) setDragSlot('light'); }}
+                    onDragLeave={() => setDragSlot(current => (current === 'light' ? null : current))}
+                    onDrop={e => {
+                      e.preventDefault();
+                      setDragSlot(null);
+                      if (!busy) void upload('light', e.dataTransfer.files?.[0]);
+                    }}
+                  >
                     <input
+                      className="sr-only"
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
                       disabled={busy}
                       onChange={e => { void upload('light', e.target.files?.[0]); e.target.value = ''; }}
                     />
+                    <span className="poster-upload-icon" aria-hidden="true"><Upload size={16} /></span>
+                    <span className="poster-upload-copy">
+                      <strong>{uploadingSlot === 'light' ? 'Đang tải ảnh lên…' : 'Chọn ảnh hoặc kéo thả vào đây'}</strong>
+                      <small>{poster.image_url === DEFAULT_LIGHT_POSTER ? 'Đang dùng ảnh mặc định · PNG, JPG, WebP ≤ 5 MB' : 'Đang dùng ảnh tùy chỉnh · Bấm để thay ảnh khác'}</small>
+                    </span>
+                    <span className="poster-upload-pill">Chọn ảnh</span>
                   </label>
                   <div className="poster-thumb-frame">
                     <img
@@ -360,14 +374,29 @@ export function PosterPage() {
                       <RotateCcw size={12} aria-hidden="true" /> Mặc định
                     </button>
                   </div>
-                  <label className="field">
-                    Tải ảnh cho giao diện tối
+                  <label
+                    className={`poster-upload-zone${dragSlot === 'dark' ? ' drag-over' : ''}${busy ? ' disabled' : ''}`}
+                    onDragOver={e => { e.preventDefault(); if (!busy) setDragSlot('dark'); }}
+                    onDragLeave={() => setDragSlot(current => (current === 'dark' ? null : current))}
+                    onDrop={e => {
+                      e.preventDefault();
+                      setDragSlot(null);
+                      if (!busy) void upload('dark', e.dataTransfer.files?.[0]);
+                    }}
+                  >
                     <input
+                      className="sr-only"
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
                       disabled={busy}
                       onChange={e => { void upload('dark', e.target.files?.[0]); e.target.value = ''; }}
                     />
+                    <span className="poster-upload-icon" aria-hidden="true"><Upload size={16} /></span>
+                    <span className="poster-upload-copy">
+                      <strong>{uploadingSlot === 'dark' ? 'Đang tải ảnh lên…' : 'Chọn ảnh hoặc kéo thả vào đây'}</strong>
+                      <small>{poster.dark_image_url === DEFAULT_DARK_POSTER ? 'Đang dùng ảnh mặc định · PNG, JPG, WebP ≤ 5 MB' : 'Đang dùng ảnh tùy chỉnh · Bấm để thay ảnh khác'}</small>
+                    </span>
+                    <span className="poster-upload-pill">Chọn ảnh</span>
                   </label>
                   <div className="poster-thumb-frame poster-thumb-dark">
                     <img

@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, List, ShieldCheck, X } from 'lucide-react';
 import { api } from '../../api';
 import { MetricsSkeleton, TableSkeleton } from '../../Skeleton';
@@ -117,7 +118,7 @@ export default function CollectionDetail({
             </div>
           )}
 
-          {detailVarsOpen && (
+          {detailVarsOpen && createPortal(
             <div className="modal-backdrop" role="presentation" onClick={() => setDetailVarsOpen(false)}>
               <div className="panel modal-dialog" role="dialog" aria-modal="true" aria-labelledby="detail-vars-title" onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
@@ -144,7 +145,8 @@ export default function CollectionDetail({
                 </ul>
                 <div className="modal-footer"><button type="button" className="button secondary" onClick={() => setDetailVarsOpen(false)}>Đóng</button></div>
               </div>
-            </div>
+            </div>,
+            document.body,
           )}
 
           <SavedTable key={selected.id} entry={selected} />

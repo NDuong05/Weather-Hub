@@ -57,7 +57,7 @@ export function CollectionsPage() {
       const msg = typeof result?.deleted === 'number' ? `Đã dọn ${result.deleted} tác vụ.` : 'Thao tác thành công.';
       toast.success(msg);
       setSelected(null); await load();
-    } catch (e) { const msg = message(e); setError(msg); toast.error(msg); } finally { setBusy(false); }
+    } catch (e) { toast.error(message(e)); } finally { setBusy(false); }
   };
 
   const history = data?.history ?? [];

@@ -99,7 +99,7 @@ function Analysis({ filters, catalog }: { filters: Filters; catalog: Record<stri
     for (const key of ['start', 'end']) if (range.has(key)) params.set(key, range.get(key)!);
     download(`${endpoint(filters.collection)}/export.xlsx?${params}`, 'du-lieu.xlsx')
       .then(() => toast.success('Đang tải tệp Excel (du-lieu.xlsx).'))
-      .catch(e => { const msg = message(e); setError(msg); toast.error(msg); });
+      .catch(e => toast.error(message(e)));
   };
   return <section className="panel">
     <div className="section-heading">
@@ -209,12 +209,10 @@ function Charts({ theme }: { theme: string }) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (draft.start && draft.end && draft.start > draft.end) {
-      const msg = 'Thời điểm bắt đầu phải trước hoặc bằng thời điểm kết thúc.';
-      setError(msg); toast.warning(msg); return;
+      toast.warning('Thời điểm bắt đầu phải trước hoặc bằng thời điểm kết thúc.'); return;
     }
     if (!draft.variables.length || !draft.grid) {
-      const msg = 'Chọn ít nhất 1 biến khí hậu và điểm lưới có dữ liệu.';
-      setError(msg); toast.warning(msg); return;
+      toast.warning('Chọn ít nhất 1 biến khí hậu và điểm lưới có dữ liệu.'); return;
     }
     const q = new URLSearchParams(window.location.search); ['collection','variable','grid','start','end','frequency','aggregation'].forEach(k => q.delete(k));
     q.set('collection', draft.collection); draft.variables.forEach(v => q.append('variable', v)); q.set('grid', draft.grid); if (draft.start) q.set('start', draft.start); if (draft.end) q.set('end', draft.end); q.set('frequency', draft.frequency); q.set('aggregation', draft.aggregation);
@@ -366,7 +364,7 @@ function Charts({ theme }: { theme: string }) {
           <h2>{label(result.selectedVariable)}{result.unit ? ` (${result.unit})` : ''}</h2>
           {result.complete === false && <p className="muted">Dữ liệu chưa đầy đủ: {result.available_count}/{result.expected_count} quan sát.</p>}
         </div>
-        <button className="button secondary" onClick={() => download(`${endpoint(shown.filters.collection)}/timeseries.csv?${query(shown.filters, result.selectedVariable)}`, `${result.selectedVariable}.csv`).then(() => toast.success(`Đang tải tệp ${result.selectedVariable}.csv.`)).catch(e => { const msg = message(e); setError(msg); toast.error(msg); })}><Download size={15} aria-hidden="true" /><span>Tải CSV</span></button>
+        <button className="button secondary" onClick={() => download(`${endpoint(shown.filters.collection)}/timeseries.csv?${query(shown.filters, result.selectedVariable)}`, `${result.selectedVariable}.csv`).then(() => toast.success(`Đang tải tệp ${result.selectedVariable}.csv.`)).catch(e => toast.error(message(e)))}><Download size={15} aria-hidden="true" /><span>Tải CSV</span></button>
       </div>
       {result.data?.length ? <WeatherSeriesPlot result={result} catalog={catalog} theme={theme}/> : <p className="empty">Không có quan sát phù hợp.</p>}
       <details><summary>Bảng dữ liệu hiển thị</summary><div className="table-wrap" tabIndex={0} role="region" aria-label="Dữ liệu biểu đồ"><table><thead><tr><th>Thời gian</th><th>Giá trị ({result.unit})</th></tr></thead><tbody>{(result.data || []).map((p: any, n: number) => <tr key={n}><td>{Number.isFinite(Date.parse(p.time)) ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(p.time)) : p.time}</td><td>{p.value ?? '—'}</td></tr>)}</tbody></table></div></details>

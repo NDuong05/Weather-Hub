@@ -99,7 +99,7 @@ export default function SavedTable({ entry }: { entry: Entry }) {
     applied.payloads.forEach(payload => p.append('variables', payload.variable));
     download(`${root}/export.xlsx?${p}`, 'du-lieu.xlsx')
       .then(() => toast.success('Đang tải tệp du-lieu.xlsx.'))
-      .catch(e => { const msg = message(e); setError(msg); toast.error(msg); });
+      .catch(e => toast.error(message(e)));
   }
   const dirty = applied && JSON.stringify(draft) !== JSON.stringify(applied.filters);
   const invalidRange = Boolean(draft.start && draft.end && draft.start > draft.end);
