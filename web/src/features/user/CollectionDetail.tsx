@@ -17,6 +17,7 @@ type Props = {
   onBack: () => void;
   onQualityChange: (value: any) => void;
   onAction: (fn: () => Promise<any>) => Promise<void>;
+  embedded?: boolean;
 };
 
 export default function CollectionDetail({
@@ -28,6 +29,7 @@ export default function CollectionDetail({
   onBack,
   onQualityChange,
   onAction,
+  embedded = false,
 }: Props) {
   const catalog = useSourceVariableCatalog();
   const [detailVarsOpen, setDetailVarsOpen] = useState(false);
@@ -54,10 +56,12 @@ export default function CollectionDetail({
   const qComplete = qSummary?.quality?.complete ?? (qIssues.length === 0 && (pct == null || pct >= 100));
 
   return (
-    <section className="panel detail-panel" aria-label="Chi tiết bộ dữ liệu">
-      <button className="button secondary detail-back" onClick={() => { setDetailVarsOpen(false); onBack(); }}>
-        <ArrowLeft size={16} aria-hidden="true" /><span>Quay lại danh sách</span>
-      </button>
+    <section className={embedded ? 'detail-panel detail-panel-embedded' : 'panel detail-panel'} aria-label="Chi tiết bộ dữ liệu">
+      {!embedded && (
+        <button className="button secondary detail-back" onClick={() => { setDetailVarsOpen(false); onBack(); }}>
+          <ArrowLeft size={16} aria-hidden="true" /><span>Quay lại danh sách</span>
+        </button>
+      )}
       {opening && (
         <div className="stack">
           <MetricsSkeleton count={4} label="Đang tải chi tiết bộ dữ liệu…" />
@@ -67,9 +71,9 @@ export default function CollectionDetail({
       {error && <p className="error" role="alert">{error}</p>}
       {selected && (
         <>
-          <div className="detail-header">
+          <div className={embedded ? 'detail-header detail-header-compact' : 'detail-header'}>
             <div>
-              <h2 ref={detailHeading} tabIndex={-1}>{title(selected)}</h2>
+              {!embedded && <h2 ref={detailHeading} tabIndex={-1}>{title(selected)}</h2>}
               <div className="detail-badges">
                 <span className={`status-badge ${statusTone(selected.status)}`}>{collectionStatus(selected.status)}</span>
                 <span className="badge">{sourceLabel(selected.metadata.source)}</span>
@@ -97,7 +101,7 @@ export default function CollectionDetail({
 
           <dl className="metrics detail-metrics">
             <div><dt>Khoảng thời gian</dt><dd className="detail-metric-text">{formatUtc7(selected.metadata.requested_start)} → {formatUtc7(selected.metadata.requested_end)}</dd></div>
-            <div><dt>Độ phủ dữ liệu</dt><dd>{avail ?? '—'} / {exp ?? '—'}{pct != null ? ` (${pct}%)` : ''}</dd></div>
+            <div><dt>Độ phủ dữ liệu</dt><dd className="detail-metric-text">{avail ?? '—'} / {exp ?? '—'}{pct != null ? ` (${pct}%)` : ''}</dd></div>
             <div><dt>Điểm lưới</dt><dd className="detail-metric-text">{gridText}</dd></div>
             {selected.created_at && <div><dt>Thu thập lúc</dt><dd className="detail-metric-text">{formatUtc7(selected.created_at)}</dd></div>}
           </dl>

@@ -1,16 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Pin, PinOff, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BellRing, ChevronDown, Pin, PinOff, Plus, RefreshCw, Tag, Trash2, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
 import { confirmDialog } from '../../ConfirmDialog';
 import CustomSelect from '../../CustomSelect';
+import DetailModal from '../../DetailModal';
 import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import CollectionDetail from './CollectionDetail';
-import { MAX_HOME_PINS, MAX_LIVE_SCHEDULES, pinStorageKey, readPinnedIds, writePinnedIds } from './pins';
+import { MAX_HOME_PINS, MAX_LIVE_SCHEDULES, pinStorageKey, readPinnedIds, sortCollectionsByPriority, writePinnedIds } from './pins';
 import { base, chartLink, endpoint, message, request, title, type Entry } from './userShared';
+import WeatherAlertsModal, { type AlertRule } from './WeatherAlertsModal';
 
+type CollectionMeta = {
+  collection_id: string;
+  custom_name: string;
+  note: string;
+  tags: string[];
+};
+
+const QUICK_TAGS = ['Đồ án', 'Miền Trung', 'Miền Bắc', 'Miền Nam', 'Mùa mưa', 'Nắng nóng', 'Nghiên cứu'];
 const ErrorMessage = ({ error }: { error: string }) => (error ? <p className="error" role="alert">{error}</p> : null);
 
 export default function LibraryPage() {
@@ -21,8 +31,25 @@ export default function LibraryPage() {
   const [libraryTab, setLibraryTab] = useState<'recent' | 'pinned'>('recent');
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
+  const [activeTag, setActiveTag] = useState('');
   const [offset, setOffset] = useState(0);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [metaMap, setMetaMap] = useState<Record<string, CollectionMeta>>({});
+  const [alerts, setAlerts] = useState<AlertRule[]>([]);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsCollectionId, setAlertsCollectionId] = useState<string | undefined>(undefined);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [batchDeleting, setBatchDeleting] = useState(false);
+
+  // Meta editor modal state
+  const [editingEntry, setEditingEntry] = useState<Entry | null>(null);
+  const [editAlias, setEditAlias] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [editTags, setEditTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState('');
+  const [savingMeta, setSavingMeta] = useState(false);
+
+  // Detail modal state
   const [selected, setSelected] = useState<Entry | null>(null);
   const [quality, setQuality] = useState<any>(null);
   const [schedule, setSchedule] = useState<any>(null);
@@ -51,6 +78,14 @@ export default function LibraryPage() {
       .finally(() => { if (version === listVersion.current) setListLoading(false); });
   };
 
+  const loadMeta = () => api<{ meta: Record<string, CollectionMeta> }>('/api/v1/collections-meta', { passive: true })
+    .then(r => setMetaMap(r.meta || {}))
+    .catch(() => {});
+
+  const loadAlerts = () => api<{ alerts: AlertRule[] }>('/api/v1/alerts', { passive: true })
+    .then(r => setAlerts(r.alerts || []))
+    .catch(() => {});
+
   const loadSchedules = () => api<{ schedules: any[] }>(`${base}/live`, { passive: true }).then(r => {
     const map = Object.fromEntries(r.schedules.map(s => [s.collection_id, s]));
     setSchedules(map);
@@ -64,10 +99,21 @@ export default function LibraryPage() {
   }).catch(e => setListError(message(e)));
 
   useEffect(() => { setPins(readPinnedIds(pinKey)); }, [pinKey]);
-  useEffect(() => { void load(); void loadSchedules(); return () => { listVersion.current++; }; }, [search]);
+  useEffect(() => {
+    void load();
+    void loadSchedules();
+    void loadMeta();
+    void loadAlerts();
+    return () => { listVersion.current++; };
+  }, [search]);
+
   useEffect(() => {
     if (!disclosure) return;
-    const outside = (event: PointerEvent) => { if (!disclosureRoot.current?.contains(event.target as Node)) { scheduleVersion.current++; setDisclosure(null); } };
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target instanceof Element && target.closest('.custom-select-popover')) return;
+      if (!disclosureRoot.current?.contains(target)) { scheduleVersion.current++; setDisclosure(null); }
+    };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { scheduleVersion.current++; setDisclosure(null); } };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
@@ -84,7 +130,28 @@ export default function LibraryPage() {
     return () => { openVersion.current++; };
   }, [location.search]);
 
-  const activeLiveCount = Object.values(schedules).filter(s => s?.enabled).length;
+  const activeLiveIds = Object.values(schedules).filter(s => s?.enabled).map(s => String(s.collection_id));
+  const activeLiveCount = activeLiveIds.length;
+  const activeLiveSet = new Set(activeLiveIds);
+  const activeAlertCount = alerts.filter(a => a.enabled).length;
+  const alertsByCollection = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const rule of alerts) {
+      if (rule.enabled) counts.set(rule.collection_id, (counts.get(rule.collection_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [alerts]);
+
+  const allTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const meta of Object.values(metaMap)) {
+      for (const tag of meta.tags || []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'vi'));
+  }, [metaMap]);
+
   function pinEntry(id: string) {
     setPins(current => (current.includes(id) ? current : writePinnedIds(pinKey, [...current, id])));
   }
@@ -137,13 +204,24 @@ export default function LibraryPage() {
     }
   }
 
+  const displayName = (e: Entry) => metaMap[e.id]?.custom_name || title(e);
+  const tagFiltered = activeTag
+    ? entries.filter(e => (metaMap[e.id]?.tags || []).includes(activeTag))
+    : entries;
+
   const pinOrder = new Map(pins.map((id, idx) => [id, idx]));
-  const pinnedEntries = entries.filter(e => pinOrder.has(e.id)).sort((a, b) => (pinOrder.get(a.id) ?? 0) - (pinOrder.get(b.id) ?? 0));
-  const recentEntries = entries.filter(e => !pinOrder.has(e.id));
+  const pinnedEntries = sortCollectionsByPriority(
+    tagFiltered.filter(e => pinOrder.has(e.id) || activeLiveSet.has(e.id)),
+    pins,
+    activeLiveSet,
+  );
+  const recentEntries = tagFiltered.filter(e => !pinOrder.has(e.id) && !activeLiveSet.has(e.id));
   const tabEntries = libraryTab === 'pinned' ? pinnedEntries : recentEntries;
   const pageSize = 8;
   const safeOffset = tabEntries.length === 0 ? 0 : Math.min(offset, Math.floor((tabEntries.length - 1) / pageSize) * pageSize);
   const visibleEntries = tabEntries.slice(safeOffset, safeOffset + pageSize);
+  const selectableVisible = visibleEntries.filter(e => !['queued', 'running', 'cancelling'].includes(e.status));
+  const allVisibleChecked = selectableVisible.length > 0 && selectableVisible.every(e => checkedIds.has(e.id));
 
   async function open(id: string, focus = false) {
     const version = ++openVersion.current;
@@ -158,68 +236,255 @@ export default function LibraryPage() {
     finally { if (version === openVersion.current) setOpening(false); }
   }
 
-  async function action(fn: () => Promise<any>) { setError(''); try { await fn(); } catch (e) { toast.error(message(e)); } }
-
-  if (detailRequested) {
-    return (
-      <CollectionDetail
-        selected={selected}
-        opening={opening}
-        error={error}
-        quality={quality}
-        detailHeading={detailHeading}
-        onBack={() => {
-          openVersion.current++;
-          setDetailRequested(false);
-          setOpening(false);
-          setSelected(null);
-          setQuality(null);
-          const url = new URL(window.location.href);
-          url.searchParams.delete('collection');
-          url.searchParams.delete('stored_applied');
-          window.history.replaceState(window.history.state, '', url);
-        }}
-        onQualityChange={setQuality}
-        onAction={action}
-      />
-    );
+  function closeDetail() {
+    openVersion.current++;
+    setDetailRequested(false);
+    setOpening(false);
+    setSelected(null);
+    setQuality(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('collection');
+    url.searchParams.delete('stored_applied');
+    window.history.replaceState(window.history.state, '', url);
   }
+
+  function openMetaEditor(entry: Entry) {
+    const existing = metaMap[entry.id];
+    setEditingEntry(entry);
+    setEditAlias(existing?.custom_name || '');
+    setEditNote(existing?.note || '');
+    setEditTags(existing?.tags || []);
+    setTagDraft('');
+  }
+
+  function addTagToEditor(raw: string) {
+    const clean = raw.trim().replace(/\s+/g, ' ').slice(0, 28);
+    if (!clean) return;
+    if (editTags.some(t => t.toLocaleLowerCase() === clean.toLocaleLowerCase())) {
+      setTagDraft('');
+      return;
+    }
+    if (editTags.length >= 8) {
+      toast.warning('Mỗi bộ dữ liệu chỉ gắn tối đa 8 nhãn.');
+      return;
+    }
+    setEditTags(prev => [...prev, clean]);
+    setTagDraft('');
+  }
+
+  async function saveMetaEditor(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editingEntry) return;
+    setSavingMeta(true);
+    try {
+      const pendingTags = tagDraft.trim()
+        ? [...editTags, tagDraft.trim().slice(0, 28)]
+        : editTags;
+      const res = await api<{ meta: CollectionMeta }>(
+        `/api/v1/collections-meta/${encodeURIComponent(editingEntry.id)}`,
+        request('PUT', { custom_name: editAlias, note: editNote, tags: pendingTags }),
+      );
+      setMetaMap(prev => {
+        const next = { ...prev };
+        if (res.meta.custom_name || res.meta.note || res.meta.tags.length) {
+          next[editingEntry.id] = res.meta;
+        } else {
+          delete next[editingEntry.id];
+        }
+        return next;
+      });
+      toast.success('Đã lưu nhãn và ghi chú cho bộ dữ liệu.');
+      setEditingEntry(null);
+    } catch (e) {
+      toast.error(message(e));
+    } finally {
+      setSavingMeta(false);
+    }
+  }
+
+  async function runBatchDelete() {
+    const ids = [...checkedIds];
+    if (!ids.length) return;
+    if (!(await confirmDialog({
+      title: `Xóa ${ids.length} bộ dữ liệu đã chọn`,
+      message: `Xóa vĩnh viễn ${ids.length} bộ dữ liệu cùng lịch tự động và cảnh báo liên quan? Thao tác không thể hoàn tác.`,
+      confirmLabel: `Xóa ${ids.length} bộ`,
+      tone: 'danger',
+    }))) return;
+    setBatchDeleting(true);
+    try {
+      const res = await api<{ deleted: string[]; deleted_count: number }>(
+        '/api/v1/collections/batch-delete',
+        request('POST', { collection_ids: ids }),
+      );
+      const removed = new Set(res.deleted || []);
+      setPins(current => writePinnedIds(pinKey, current.filter(id => !removed.has(id))));
+      setCheckedIds(new Set());
+      toast.success(`Đã xóa ${res.deleted_count} bộ dữ liệu.`);
+      await Promise.all([load(), loadSchedules(), loadMeta(), loadAlerts()]);
+    } catch (e) {
+      toast.error(message(e));
+    } finally {
+      setBatchDeleting(false);
+    }
+  }
+
+  async function action(fn: () => Promise<any>) { setError(''); try { await fn(); } catch (e) { toast.error(message(e)); } }
 
   return (
     <div className="library-page">
       <section aria-label="Danh sách bộ dữ liệu">
-        <form className="library-search" onSubmit={e => { e.preventDefault(); setOffset(0); if (draft === search) { void load(); void loadSchedules(); } else { setSearch(draft); } }}>
-          <label className="field">Tìm bộ dữ liệu đã lưu<input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ví dụ: Hà Nội, nhiệt độ, 2025-01"/></label>
-          <button className="button secondary">Tìm dữ liệu</button>
-        </form>
+        <div className="library-top-bar">
+          <form className="library-search" onSubmit={e => { e.preventDefault(); setOffset(0); if (draft === search) { void load(); void loadSchedules(); } else { setSearch(draft); } }}>
+            <label className="field">Tìm bộ dữ liệu đã lưu<input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ví dụ: Hà Nội, nhiệt độ, 2025-01"/></label>
+            <button className="button secondary">Tìm dữ liệu</button>
+          </form>
+          <button
+            type="button"
+            className="button secondary library-alerts-btn"
+            onClick={() => { setAlertsCollectionId(undefined); setAlertsOpen(true); }}
+          >
+            <BellRing size={15} aria-hidden="true" />
+            <span>Cảnh báo thời tiết</span>
+            {activeAlertCount > 0 && <span className="badge">{activeAlertCount}</span>}
+          </button>
+        </div>
+
         <div className="library-tabs-bar">
           <div className="segmented library-tabs" role="tablist" aria-label="Phân loại kho dữ liệu">
             <button type="button" role="tab" aria-selected={libraryTab === 'recent'} aria-pressed={libraryTab === 'recent'} onClick={() => { setLibraryTab('recent'); setOffset(0); setDisclosure(null); }}>Dữ liệu vừa thu thập ({recentEntries.length})</button>
             <button type="button" role="tab" aria-selected={libraryTab === 'pinned'} aria-pressed={libraryTab === 'pinned'} onClick={() => { setLibraryTab('pinned'); setOffset(0); setDisclosure(null); }}>Dữ liệu đã ghim ({pinnedEntries.length})</button>
           </div>
-          <span className="muted library-tab-hint">Tự động cập nhật: <strong>{activeLiveCount}/{MAX_LIVE_SCHEDULES}</strong>{libraryTab === 'pinned' ? ` · ${MAX_HOME_PINS} bộ đầu tiên hiện trên Trang chủ` : ''}</span>
+          <div className="toolbar">
+            {selectableVisible.length > 0 && (
+              <label className="check-option library-select-all">
+                <input
+                  type="checkbox"
+                  checked={allVisibleChecked}
+                  onChange={e => {
+                    setCheckedIds(prev => {
+                      const next = new Set(prev);
+                      for (const item of selectableVisible) {
+                        if (e.target.checked) next.add(item.id);
+                        else next.delete(item.id);
+                      }
+                      return next;
+                    });
+                  }}
+                />
+                <span>Chọn trang này</span>
+              </label>
+            )}
+            <span className="muted library-tab-hint">Tự động cập nhật: <strong>{activeLiveCount}/{MAX_LIVE_SCHEDULES}</strong>{libraryTab === 'pinned' ? ` · Ưu tiên tự động, rồi theo ghim (${MAX_HOME_PINS} bộ đầu hiện trên Trang chủ)` : ''}</span>
+          </div>
         </div>
+
+        {allTags.length > 0 && (
+          <div className="library-tag-filter" aria-label="Lọc theo nhãn">
+            <button
+              type="button"
+              className={`tag-filter-pill${!activeTag ? ' active' : ''}`}
+              onClick={() => { setActiveTag(''); setOffset(0); }}
+            >
+              Tất cả nhãn
+            </button>
+            {allTags.map(([tag, count]) => (
+              <button
+                key={tag}
+                type="button"
+                className={`tag-filter-pill${activeTag === tag ? ' active' : ''}`}
+                onClick={() => { setActiveTag(activeTag === tag ? '' : tag); setOffset(0); }}
+              >
+                <Tag size={12} aria-hidden="true" />
+                <span>{tag}</span>
+                <span className="tag-filter-count">{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {checkedIds.size > 0 && (
+          <div className="library-batch-bar" role="region" aria-label="Thao tác hàng loạt">
+            <span>Đã chọn <strong>{checkedIds.size}</strong> bộ dữ liệu</span>
+            <div className="toolbar">
+              <button type="button" className="button secondary" disabled={batchDeleting} onClick={() => setCheckedIds(new Set())}>Bỏ chọn</button>
+              <button type="button" className="button danger-solid" disabled={batchDeleting} onClick={() => void runBatchDelete()}>
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{batchDeleting ? 'Đang xóa…' : `Xóa ${checkedIds.size} bộ`}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {search && <p className="muted">Kết quả cho “{search}”{draft !== search && ' · Chưa áp dụng từ khóa mới'}</p>}
         <ErrorMessage error={listError}/><ErrorMessage error={error}/>
         {listLoading && <CardListSkeleton count={3} label="Đang tải danh sách bộ dữ liệu…" />}
-        {!listLoading && !visibleEntries.length && !listError && <p className="empty">{libraryTab === 'pinned' ? 'Chưa có bộ dữ liệu nào được ghim.' : 'Không có bộ dữ liệu chưa ghim nào.'}</p>}
+        {!listLoading && !visibleEntries.length && !listError && <p className="empty">{activeTag ? `Không có bộ dữ liệu nào gắn nhãn “${activeTag}”.` : libraryTab === 'pinned' ? 'Chưa có bộ dữ liệu nào được ghim.' : 'Không có bộ dữ liệu chưa ghim nào.'}</p>}
         <div className="library-cards">
           {visibleEntries.map(e => {
             const live = schedules[e.id];
+            const meta = metaMap[e.id];
+            const alertCount = alertsByCollection.get(e.id) ?? 0;
             const isPinned = pinOrder.has(e.id);
+            const isRunning = ['queued', 'running', 'cancelling'].includes(e.status);
+            const isChecked = checkedIds.has(e.id);
             const canEnableLive = !!live?.enabled || activeLiveCount < MAX_LIVE_SCHEDULES;
             const count = e.summary?.available_count, expected = e.summary?.expected_count;
             const format = (value: unknown, time = false) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}) }).format(new Date(value)) : '—';
             return (
-              <article className="library-card" key={e.id}>
+              <article className={`library-card${isChecked ? ' is-selected' : ''}${disclosure === e.id ? ' disclosure-open' : ''}`} key={e.id}>
                 <div className="library-card-heading">
-                  <h2>{title(e)}</h2>
+                  <div className="library-card-title-row">
+                    <input
+                      type="checkbox"
+                      aria-label={`Chọn ${displayName(e)}`}
+                      disabled={isRunning}
+                      checked={isChecked}
+                      onChange={event => {
+                        setCheckedIds(prev => {
+                          const next = new Set(prev);
+                          if (event.target.checked) next.add(e.id);
+                          else next.delete(e.id);
+                          return next;
+                        });
+                      }}
+                    />
+                    <div>
+                      <h2>{displayName(e)}</h2>
+                      {meta?.custom_name && <small className="muted">{title(e)}</small>}
+                    </div>
+                  </div>
                   <div className="library-badges">
                     {isPinned && <span className="badge">Đã ghim</span>}
-                    {live?.enabled && <span className="badge">{live.backed_off ? 'Tự giãn' : 'Tự động'} · {live.effective_interval_hours} giờ</span>}
-                    {typeof count === 'number' && typeof expected === 'number' && expected > 0 && <span className="badge">{count >= expected ? 'Đủ dữ liệu' : 'Thiếu dữ liệu'}</span>}
+                    {live?.enabled && <span className="status-badge info">{live.backed_off ? 'Tự giãn' : 'Tự động'} · {live.effective_interval_hours} giờ</span>}
+                    {alertCount > 0 && <span className="status-badge warning">{alertCount} cảnh báo</span>}
+                    {typeof count === 'number' && typeof expected === 'number' && expected > 0 && (
+                      <span className={`status-badge ${count >= expected ? 'success' : 'warning'}`}>
+                        {count >= expected ? 'Đủ dữ liệu' : 'Thiếu dữ liệu'}
+                      </span>
+                    )}
                   </div>
                 </div>
+                {Boolean(meta?.tags?.length || meta?.note) && (
+                  <div className="library-meta-extra">
+                    {meta?.tags?.length ? (
+                      <div className="library-card-tags">
+                        {meta.tags.map(tag => (
+                          <button
+                            key={tag}
+                            type="button"
+                            className="library-tag-chip"
+                            onClick={() => { setActiveTag(activeTag === tag ? '' : tag); setOffset(0); }}
+                          >
+                            <Tag size={11} aria-hidden="true" />
+                            <span>{tag}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {meta?.note && <p className="muted library-card-note">{meta.note}</p>}
+                  </div>
+                )}
                 <p className="muted library-meta">
                   {format(e.metadata.requested_start)} → {format(e.metadata.requested_end)}{typeof count === 'number' && typeof expected === 'number' ? ` · Đã lưu ${count}/${expected} giá trị chính` : ''}<br/>
                   {e.created_at && <>Thu thập lúc: {format(e.created_at, true)}</>}
@@ -227,7 +492,12 @@ export default function LibraryPage() {
                 <div className="library-actions">
                   <button className="button" onClick={() => void open(e.id, true)}>Xem dữ liệu</button>
                   {e.grids?.length ? <a className="button secondary" href={chartLink(e.id)}>Vẽ biểu đồ</a> : <button className="button secondary" disabled>Vẽ biểu đồ</button>}
-                  <button className="button danger" disabled={['queued', 'running', 'cancelling'].includes(e.status)} onClick={async () => { if (await confirmDialog({ title: 'Xóa bộ dữ liệu', message: 'Xóa vĩnh viễn bộ dữ liệu này? Thao tác không thể hoàn tác.', confirmLabel: 'Xóa bộ dữ liệu', tone: 'danger' })) void action(async () => { await api(endpoint(e.id), request('DELETE')); setPins(current => current.includes(e.id) ? writePinnedIds(pinKey, current.filter(item => item !== e.id)) : current); if (selected?.id === e.id) { openVersion.current++; setSelected(null); setDetailRequested(false); } toast.success('Đã xóa bộ dữ liệu.'); await load(); await loadSchedules(); }); }}>Xóa</button>
+                  <button className="button secondary" type="button" onClick={() => openMetaEditor(e)}>
+                    <Tag size={14} aria-hidden="true" /><span>Nhãn</span>
+                  </button>
+                  <button className="button secondary" type="button" onClick={() => { setAlertsCollectionId(e.id); setAlertsOpen(true); }}>
+                    <BellRing size={14} aria-hidden="true" /><span>Cảnh báo{alertCount > 0 ? ` (${alertCount})` : ''}</span>
+                  </button>
                   {e.metadata.source !== 'open_meteo' && (
                     <button className="button secondary" aria-pressed={isPinned} onClick={() => void togglePin(e.id)}>
                       {isPinned ? <><PinOff size={15} aria-hidden="true" /><span>Bỏ ghim</span></> : <><Pin size={15} aria-hidden="true" /><span>Ghim</span></>}
@@ -248,7 +518,7 @@ export default function LibraryPage() {
                               </div>
                               <p className="muted library-disclosure-hint">Đang bật {activeLiveCount}/{MAX_LIVE_SCHEDULES} · Bật tự động sẽ tự ghim bộ này.</p>
                               <label className="field">Chu kỳ cập nhật<CustomSelect ariaLabel="Chu kỳ cập nhật" value={String(interval)} options={[1, 3, 6, 24].map(n => ({ value: String(n), label: `${n} giờ` }))} onChange={raw => { const value = Number(raw); setIntervalHours(value); void action(async () => { const result = await api<any>(`${endpoint(e.id)}/live`, request('PUT', { enabled: !!schedule.enabled, interval_hours: value })); if (disclosure === e.id) setSchedule(result); toast.success(`Đã đổi chu kỳ cập nhật thành ${value} giờ.`); await loadSchedules(); }); }} /></label>
-                              <button className="button" disabled={refreshingId === e.id} onClick={() => void action(async () => { setRefreshingId(e.id); try { const res = await api<any>(`${endpoint(e.id)}/refresh`, request('POST')); toast.success(res?.status === 'up_to_date' ? 'Dữ liệu đã ở trạng thái mới nhất.' : `Đã cập nhật thêm ${res?.added_hours ?? 0} giờ dữ liệu.`); await load(); await loadSchedules(); } finally { setRefreshingId(null); } })}><RefreshCw size={15} className={refreshingId === e.id ? 'spin-icon' : undefined} aria-hidden="true" /><span>{refreshingId === e.id ? 'Đang cập nhật…' : 'Cập nhật ngay'}</span></button>
+                              <button className="button" disabled={refreshingId === e.id} onClick={() => void action(async () => { setRefreshingId(e.id); try { const res = await api<any>(`${endpoint(e.id)}/refresh`, request('POST')); toast.success(res?.status === 'up_to_date' ? 'Dữ liệu đã ở trạng thái mới nhất.' : `Đã cập nhật thêm ${res?.added_hours ?? 0} giờ dữ liệu.`); await Promise.all([load(), loadSchedules(), loadAlerts()]); } finally { setRefreshingId(null); } })}><RefreshCw size={15} className={refreshingId === e.id ? 'spin-icon' : undefined} aria-hidden="true" /><span>{refreshingId === e.id ? 'Đang cập nhật…' : 'Cập nhật ngay'}</span></button>
                               <div className="library-disclosure-divider" role="separator" />
                               <button className="button secondary library-pin-button" aria-pressed={isPinned} onClick={() => void togglePin(e.id)}>{isPinned ? <><PinOff size={15} aria-hidden="true" /><span>Bỏ ghim</span></> : <><Pin size={15} aria-hidden="true" /><span>Ghim dữ liệu</span></>}</button>
                             </>
@@ -257,6 +527,7 @@ export default function LibraryPage() {
                       )}
                     </div>
                   )}
+                  <button className="button danger library-delete-btn" disabled={isRunning} onClick={async () => { if (await confirmDialog({ title: 'Xóa bộ dữ liệu', message: 'Xóa vĩnh viễn bộ dữ liệu này? Thao tác không thể hoàn tác.', confirmLabel: 'Xóa bộ dữ liệu', tone: 'danger' })) void action(async () => { await api(endpoint(e.id), request('DELETE')); setPins(current => current.includes(e.id) ? writePinnedIds(pinKey, current.filter(item => item !== e.id)) : current); setCheckedIds(prev => { const next = new Set(prev); next.delete(e.id); return next; }); if (selected?.id === e.id) closeDetail(); toast.success('Đã xóa bộ dữ liệu.'); await Promise.all([load(), loadSchedules(), loadMeta(), loadAlerts()]); }); }}>Xóa</button>
                 </div>
               </article>
             );
@@ -270,6 +541,123 @@ export default function LibraryPage() {
           </nav>
         )}
       </section>
+
+      <DetailModal
+        open={detailRequested}
+        onClose={closeDetail}
+        size="xl"
+        ariaLabel={selected ? `Chi tiết bộ dữ liệu ${displayName(selected)}` : 'Chi tiết bộ dữ liệu'}
+        closeLabel="Đóng chi tiết bộ dữ liệu"
+        header={(
+          <div>
+            <h2>{selected ? displayName(selected) : 'Chi tiết bộ dữ liệu'}</h2>
+            {selected && <p className="muted">Xem bảng dữ liệu gốc, lọc theo biến / thời gian và xuất CSV hoặc Excel.</p>}
+          </div>
+        )}
+      >
+        <CollectionDetail
+          embedded
+          selected={selected}
+          opening={opening}
+          error={error}
+          quality={quality}
+          detailHeading={detailHeading}
+          onBack={closeDetail}
+          onQualityChange={setQuality}
+          onAction={action}
+        />
+      </DetailModal>
+
+      <DetailModal
+        open={Boolean(editingEntry)}
+        onClose={() => { if (!savingMeta) setEditingEntry(null); }}
+        disabledClose={savingMeta}
+        size="md"
+        ariaLabel="Chỉnh sửa nhãn và ghi chú bộ dữ liệu"
+        closeLabel="Đóng chỉnh sửa nhãn"
+        header={editingEntry && (
+          <div>
+            <h2>Nhãn &amp; ghi chú bộ dữ liệu</h2>
+            <p className="muted">{title(editingEntry)}</p>
+          </div>
+        )}
+      >
+        {editingEntry && (
+          <form className="stack" onSubmit={saveMetaEditor}>
+            <label className="field">
+              Tên gợi nhớ (tùy chọn)
+              <input
+                value={editAlias}
+                maxLength={120}
+                placeholder="Ví dụ: Trạm Đà Nẵng — Đồ án học kỳ 1"
+                onChange={e => setEditAlias(e.target.value)}
+                autoFocus
+              />
+            </label>
+            <div className="field">
+              <span>Nhãn phân loại ({editTags.length}/8)</span>
+              <div className="tag-editor-input-row">
+                <input
+                  value={tagDraft}
+                  maxLength={28}
+                  placeholder="Nhập nhãn rồi nhấn Thêm…"
+                  onChange={e => setTagDraft(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && tagDraft.trim()) {
+                      e.preventDefault();
+                      addTagToEditor(tagDraft);
+                    }
+                  }}
+                />
+                <button type="button" className="button secondary" onClick={() => addTagToEditor(tagDraft)}>
+                  <Plus size={14} aria-hidden="true" /><span>Thêm</span>
+                </button>
+              </div>
+              {editTags.length > 0 && (
+                <div className="recipient-chips">
+                  {editTags.map(tag => (
+                    <span className="recipient-chip" key={tag}>
+                      <span>{tag}</span>
+                      <button type="button" aria-label={`Bỏ nhãn ${tag}`} onClick={() => setEditTags(prev => prev.filter(item => item !== tag))}>
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="collect-map-presets">
+                {QUICK_TAGS.filter(t => !editTags.includes(t)).map(tag => (
+                  <button key={tag} type="button" className="map-preset-chip" onClick={() => addTagToEditor(tag)}>
+                    <Plus size={11} aria-hidden="true" /><span>{tag}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="field">
+              Ghi chú
+              <textarea
+                value={editNote}
+                maxLength={500}
+                placeholder="Ghi chú nguồn, mục đích sử dụng hoặc nhận xét nhanh…"
+                onChange={e => setEditNote(e.target.value)}
+              />
+            </label>
+            <div className="form-modal-actions">
+              <button type="button" className="button secondary" disabled={savingMeta} onClick={() => setEditingEntry(null)}>Hủy</button>
+              <button type="submit" className="button" disabled={savingMeta}>{savingMeta ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+            </div>
+          </form>
+        )}
+      </DetailModal>
+
+      <WeatherAlertsModal
+        open={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        entries={entries}
+        alerts={alerts}
+        initialCollectionId={alertsCollectionId}
+        onReload={loadAlerts}
+      />
     </div>
   );
 }
