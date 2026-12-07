@@ -234,7 +234,7 @@ def check_collection_latest_alerts(
     if entry is None:
         raise LookupError("Không tìm thấy bộ dữ liệu.")
 
-    with collection_repo._connect(read_only=True) as conn:
+    with collection_repo._connect() as conn:
         latest_row = conn.execute(
             "SELECT MAX(time_utc) AS max_t FROM collection_observations WHERE collection_id = ?",
             (collection_id,),

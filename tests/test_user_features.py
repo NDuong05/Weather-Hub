@@ -306,6 +306,45 @@ def test_alerts_convert_kelvin_temperature_and_match_pressure_msl(api_setup, mon
     assert by_var["surface_pressure"]["value"] == 1002.4
 
 
+def test_check_collection_latest_alerts_endpoint_uses_zero_arg_connect(api_setup, monkeypatch):
+    from contextlib import contextmanager
+
+    client, repo, col_service, _ = api_setup
+    monkeypatch.setattr(weather_alerts_service, "UserFeaturesRepository", lambda _p: repo)
+
+    assert client.post("/api/v1/alerts", json={
+        "collection_id": "col-1",
+        "variable": "temperature_2m",
+        "operator": "<=",
+        "threshold": 25.0,
+        "cooldown_minutes": 60,
+    }).status_code == 201
+
+    class FakeConn:
+        def execute(self, sql, params=()):
+            if "MAX(time_utc)" in sql:
+                return Mock(fetchone=lambda: {"max_t": "2026-12-07T09:00:00"})
+            return Mock(fetchall=lambda: [
+                ("col-1", "open_meteo", "2m_temperature", 16.05, 108.2, "2026-12-07T09:00:00", "K", 296.65),
+            ])
+
+    class FakeCollectionRepo:
+        def get(self, cid):
+            return {"id": cid, "metadata": {"place_name": "An Giang, Gia Lai, Việt Nam"}}
+
+        @contextmanager
+        def _connect(self):
+            yield FakeConn()
+
+    col_service.repository = FakeCollectionRepo()
+    resp = client.post("/api/v1/alerts/check/col-1")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["checked"] == 1
+    assert len(body["triggered"]) == 1
+    assert body["triggered"][0]["value"] == 23.5
+
+
 def test_chart_presets_and_collection_meta_and_batch_delete(api_setup):
     client, repo, col_service, auth_service = api_setup
 
