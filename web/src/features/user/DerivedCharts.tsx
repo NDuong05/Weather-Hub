@@ -2,9 +2,20 @@ import { useEffect, useState } from 'react';
 import Plot from 'react-plotly.js';
 import { api } from '../../api';
 import { useSourceVariableCatalog } from './sourceVariables';
-import { formatCollectionTitle, formatPlotTime, uniqueVariables, variableMeta } from './variableCatalog';
+import {
+  buildAxisTicks,
+  filterComparableCollections,
+  formatCollectionTitle,
+  formatPlotTime,
+  formatShortDateRange,
+  formatUtc7,
+  intersectTimeRanges,
+  resolveCollectionWindow,
+  uniqueVariables,
+  variableMeta,
+} from './variableCatalog';
 type Grid = { latitude: number; longitude: number };
-type Entry = { id: string; metadata: any; variables: { variable: string }[]; grids: Grid[] };
+type Entry = { id: string; status?: string; metadata: any; variables: { variable: string }[]; grids: Grid[] };
 type Filters = { collection: string; variables: string[]; grid: string; start: string; end: string; frequency: string; aggregation: string };
 type Figure = { title: string; traces: any[]; layout?: any; rows: any[]; caption?: string };
 const url = (id: string, operation: string, params: URLSearchParams) => `/api/v1/collections/${encodeURIComponent(id)}/${operation}?${params}`;
@@ -63,6 +74,18 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
     { value: 'compare', label: 'So sánh hai bộ dữ liệu', enabled: scalar },
   ];
   const available = choices.some(c => c.value === kind && c.enabled);
+  const comparableEntries = filterComparableCollections(entries, entry, {
+    variable,
+    filterStart: filters.start,
+    filterEnd: filters.end,
+  });
+  const selectedCompare = comparableEntries.find(item => item.entry.id === other);
+  const hasValidOther = Boolean(other && selectedCompare);
+  useEffect(() => {
+    if (other && entry && !hasValidOther) {
+      setOther('');
+    }
+  }, [other, entry, hasValidOther]);
   useEffect(() => { setFigures([]); setError(''); }, [filters, kind, baselineStart, baselineEnd, other]);
   useEffect(() => {
     const u = new URL(window.location.href);
@@ -142,20 +165,143 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
         if (!rows.length) throw new Error('Không có điểm lưới đủ dữ liệu trong khoảng đã chọn.');
         setFigures([{ title: 'Bản đồ thời tiết', rows, caption: `${rows.length}/${grids.length} điểm đủ dữ liệu; lấy mẫu tối đa 64 điểm.`, traces: [{ type: 'scattergeo', mode: 'markers', lat: rows.map((r: any) => r.latitude), lon: rows.map((r: any) => r.longitude), text: rows.map((r: any) => String(r.value)), marker: { size: 10, color: rows.map((r: any) => r.value), colorscale: 'Blues', showscale: true } }], layout: { geo: { fitbounds: 'locations' } } }]);
       } else {
-        if (!other || other === entry.id) throw new Error('Chọn bộ dữ liệu khác để so sánh.');
+        if (!other || other === entry.id) throw new Error('Chọn bộ dữ liệu thứ hai để so sánh.');
         const target = await api<Entry>(`/api/v1/collections/${encodeURIComponent(other)}`);
         const grid = target.grids[0];
         if (!grid) throw new Error('Bộ dữ liệu thứ hai không có điểm lưới.');
-        const targetNames = [...target.variables.map(v => v.variable), target.metadata.primary_variable];
+        const targetNames = uniqueVariables(target);
         if (!targetNames.includes(variable)) throw new Error('Bộ dữ liệu thứ hai không có biến đã chọn.');
-        const [a, b] = await Promise.all([read(variable, filters.frequency === 'hourly' ? 'timeseries' : 'aggregate'), read(variable, filters.frequency === 'hourly' ? 'timeseries' : 'aggregate', { id: other, grid: `${grid.latitude},${grid.longitude}` })]);
+        const overlap = intersectTimeRanges(
+          resolveCollectionWindow(entry, filters.start, filters.end),
+          resolveCollectionWindow(target),
+        );
+        if (!overlap) throw new Error('Hai bộ dữ liệu không có khoảng ngày trùng nhau để so sánh.');
+        const operation = filters.frequency === 'hourly' ? 'timeseries' : 'aggregate';
+        const [a, b] = await Promise.all([
+          read(variable, operation, { start: overlap.start, end: overlap.end }),
+          read(variable, operation, { id: other, grid: `${grid.latitude},${grid.longitude}`, start: overlap.start, end: overlap.end }),
+        ]);
         if (a.unit !== b.unit) throw new Error('Không thể so sánh các đơn vị khác nhau.');
-        const rows = [a, b].flatMap((payload, i) => payload.data.map((r: any) => ({ collection: i ? other : entry.id, time: r.time, value: r.value })));
-        const plotFrequency = filters.frequency === 'monthly' ? 'monthly' : filters.frequency === 'daily' ? 'daily' : 'hourly';
-        setFigures([{ title: `So sánh ${variableLabel(variable)} (${a.unit})`, rows, caption: 'Cùng khoảng thời gian và chu kỳ đã áp dụng; bộ thứ hai dùng điểm lưới đầu tiên.', traces: [a, b].map((payload, i) => ({ type: 'scatter', mode: 'lines', name: i ? formatCollectionTitle(target, { withDates: true }) : formatCollectionTitle(entry, { withDates: true }), x: payload.data.map((r: any) => formatPlotTime(r.time, plotFrequency)), y: payload.data.map((r: any) => r.value), line: { color: colors[i], width: 2 }, connectgaps: false, hovertemplate: `%{x}<br>%{y:.2f} ${a.unit}<extra>${i ? formatCollectionTitle(target, { withDates: true }) : formatCollectionTitle(entry, { withDates: true })}</extra>` })) }]);
+        const baseNameA = formatCollectionTitle(entry);
+        const baseNameB = formatCollectionTitle(target);
+        const nameA = baseNameA === baseNameB ? formatCollectionTitle(entry, { withDates: true }) : baseNameA;
+        const nameB = baseNameA === baseNameB ? formatCollectionTitle(target, { withDates: true }) : baseNameB;
+        const plotFrequency = filters.frequency === 'monthly' || filters.frequency === 'yearly'
+          ? 'monthly'
+          : filters.frequency === 'daily'
+            ? 'daily'
+            : 'hourly';
+        const timeline = [...new Set<string>([...a.data, ...b.data].map((r: any) => r.time))]
+          .sort((t1, t2) => Date.parse(t1) - Date.parse(t2))
+          .map(time => ({ time }));
+        const axisTicks = buildAxisTicks(timeline, plotFrequency, 8);
+        const categoryArray = timeline.map(point => formatPlotTime(point.time, plotFrequency));
+        const gridColor = theme === 'dark' ? '#253247' : '#e2ece8';
+        const rows = [a, b].flatMap((payload, i) => payload.data.map((r: any) => ({
+          collection: i ? nameB : nameA,
+          time: formatPlotTime(r.time, plotFrequency),
+          value: r.value,
+        })));
+        const overlapRangeLabel = formatShortDateRange(overlap.start, overlap.end);
+        setFigures([{
+          title: `So sánh ${variableLabel(variable)} (${a.unit})`,
+          rows,
+          caption: `Khoảng ngày trùng: ${overlapRangeLabel} (${formatUtc7(overlap.start)} → ${formatUtc7(overlap.end)}) · Cùng chu kỳ đã áp dụng; bộ thứ hai dùng điểm lưới đầu tiên.`,
+          traces: [a, b].map((payload, i) => {
+            const seriesName = i ? nameB : nameA;
+            return {
+              type: 'scatter',
+              mode: 'lines',
+              name: seriesName,
+              x: payload.data.map((r: any) => formatPlotTime(r.time, plotFrequency)),
+              y: payload.data.map((r: any) => r.value),
+              line: { color: colors[i], width: 2 },
+              connectgaps: false,
+              hovertemplate: `%{x}<br>%{y:.2f} ${a.unit}<extra>${seriesName}</extra>`,
+            };
+          }),
+          layout: {
+            hovermode: 'x',
+            xaxis: {
+              type: 'category',
+              categoryorder: 'array',
+              categoryarray: categoryArray,
+              automargin: true,
+              title: { text: 'Thời gian' },
+              tickmode: 'array',
+              tickvals: axisTicks.values,
+              ticktext: axisTicks.text,
+              tickangle: 0,
+              gridcolor: gridColor,
+            },
+            yaxis: {
+              title: { text: a.unit },
+              gridcolor: gridColor,
+              zeroline: true,
+              zerolinecolor: theme === 'dark' ? '#475569' : '#94a3b8',
+              zerolinewidth: 1,
+            },
+          },
+        }]);
       }
     } catch (e) { setFigures([]); setError(errorMessage(e)); }
     finally { setLoading(false); }
   }
-  return <section className="panel"><h2>Biểu đồ phân tích</h2><p className="muted">Dùng bộ lọc chuỗi thời gian đã áp dụng. Chọn loại biểu đồ và các tham số cần thiết.</p><form className="toolbar filter-bar" onSubmit={event => { event.preventDefault(); void render(); }}><label className="field">Loại biểu đồ<select disabled={loading} value={kind} onChange={e => setKind(e.target.value)}>{!choices.some(c => c.value === kind) && <option value={kind} disabled>Biểu đồ không được hỗ trợ</option>}{choices.map(c => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? ' (không khả dụng)' : ''}</option>)}</select></label>{kind === 'anomaly' && <><label className="field">Nền từ<input disabled={loading} type="datetime-local" value={baselineStart} onChange={e => setBaselineStart(e.target.value)}/></label><label className="field">Nền đến<input disabled={loading} type="datetime-local" value={baselineEnd} onChange={e => setBaselineEnd(e.target.value)}/></label></>}{kind === 'compare' && <label className="field">Bộ dữ liệu thứ hai<select disabled={loading} value={other} onChange={e => setOther(e.target.value)}><option value="">Chọn bộ dữ liệu</option>{entries.filter(e => e.id !== filters.collection).map(e => <option key={e.id} value={e.id}>{formatCollectionTitle(e, { withDates: true })}</option>)}</select></label>}<button className="button" disabled={loading || !available}>{loading ? 'Đang tải…' : 'Xem phân tích'}</button></form>{loading && <p role="status">Đang tính biểu đồ phân tích…</p>}{!available && <p className="muted">Biểu đồ đã chọn không khả dụng với biến hoặc bộ dữ liệu hiện tại.</p>}{error && <p className="error" role="alert">{error}</p>}{figures.map((figure, i) => <article className="inset chart-figure" key={i}><h3>{figure.title}</h3>{figure.caption && <p>{figure.caption}</p>}<Plot className="weather-plot" data={figure.traces} layout={{ autosize: true, margin: { t: 20, r: 30, b: 50, l: 60 }, font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', ...figure.layout }} useResizeHandler style={{ width: '100%' }} config={{ responsive: true }}/><details><summary>Bảng dữ liệu</summary><FigureTable figure={figure}/></details></article>)}</section>;
+  const canSubmit = !loading && available && (kind !== 'compare' || Boolean(selectedCompare));
+  return <section className="panel">
+    <h2>Biểu đồ phân tích</h2>
+    <p className="muted">Dùng bộ lọc chuỗi thời gian đã áp dụng. Chọn loại biểu đồ và các tham số cần thiết.</p>
+    <form className="toolbar filter-bar" onSubmit={event => { event.preventDefault(); void render(); }}>
+      <label className="field">
+        Loại biểu đồ
+        <select disabled={loading} value={kind} onChange={e => setKind(e.target.value)}>
+          {!choices.some(c => c.value === kind) && <option value={kind} disabled>Biểu đồ không được hỗ trợ</option>}
+          {choices.map(c => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? ' (không khả dụng)' : ''}</option>)}
+        </select>
+      </label>
+      {kind === 'anomaly' && <>
+        <label className="field">Nền từ<input disabled={loading} type="datetime-local" value={baselineStart} onChange={e => setBaselineStart(e.target.value)}/></label>
+        <label className="field">Nền đến<input disabled={loading} type="datetime-local" value={baselineEnd} onChange={e => setBaselineEnd(e.target.value)}/></label>
+      </>}
+      {kind === 'compare' && (
+        <label className="field">
+          Bộ dữ liệu thứ hai
+          <select disabled={loading || !comparableEntries.length} value={other} onChange={e => setOther(e.target.value)}>
+            <option value="">
+              {comparableEntries.length
+                ? `Chọn bộ dữ liệu (${comparableEntries.length} trùng ngày)`
+                : 'Không có bộ dữ liệu trùng ngày'}
+            </option>
+            {comparableEntries.map(({ entry: item, overlap }) => {
+              const overlapLabel = formatShortDateRange(overlap.start, overlap.end);
+              return (
+                <option key={item.id} value={item.id}>
+                  {formatCollectionTitle(item)}{overlapLabel ? ` · trùng ${overlapLabel}` : ''}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+      )}
+      <button className="button" disabled={!canSubmit}>{loading ? 'Đang tải…' : 'Xem phân tích'}</button>
+    </form>
+    {kind === 'compare' && available && (
+      comparableEntries.length === 0
+        ? <p className="muted">Chưa có bộ dữ liệu khác có khoảng ngày trùng và chứa biến <strong>{variableLabel(variable)}</strong> để so sánh.</p>
+        : selectedCompare && (
+          <p className="muted">
+            Khoảng ngày trùng hiển thị: <strong>{formatShortDateRange(selectedCompare.overlap.start, selectedCompare.overlap.end)}</strong> ({formatUtc7(selectedCompare.overlap.start)} → {formatUtc7(selectedCompare.overlap.end)}).
+          </p>
+        )
+    )}
+    {loading && <p role="status">Đang tính biểu đồ phân tích…</p>}
+    {!available && <p className="muted">Biểu đồ đã chọn không khả dụng với biến hoặc bộ dữ liệu hiện tại.</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {figures.map((figure, i) => <article className="inset chart-figure" key={i}>
+      <h3>{figure.title}</h3>
+      {figure.caption && <p>{figure.caption}</p>}
+      <Plot className="weather-plot" data={figure.traces} layout={{ autosize: true, margin: { t: 20, r: 30, b: 50, l: 60 }, font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', ...figure.layout }} useResizeHandler style={{ width: '100%' }} config={{ responsive: true }}/>
+      <details><summary>Bảng dữ liệu</summary><FigureTable figure={figure}/></details>
+    </article>)}
+  </section>;
 }

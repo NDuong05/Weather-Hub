@@ -117,4 +117,76 @@ test('variableCatalog helpers', async t => {
       'Thành phố Hồ Chí Minh, Việt Nam · 20/11 – 07/12/2026',
     );
   });
+
+  await t.test('filterComparableCollections matches overlapping date ranges and computes exact overlap intervals', () => {
+    const makeEntry = (id, startDay, endDay, extra = {}) => ({
+      id,
+      status: 'complete',
+      metadata: {
+        place_name: `Địa điểm ${id}`,
+        primary_variable: '2m_temperature',
+        requested_start: `2026-11-${String(startDay).padStart(2, '0')}T00:00:00+07:00`,
+        requested_end: `2026-11-${String(endDay).padStart(2, '0')}T23:00:00+07:00`,
+      },
+      variables: [{ variable: '2m_temperature' }],
+      grids: [{ latitude: 10.5, longitude: 106.5 }],
+      ...extra,
+    });
+
+    const base = makeEntry('col-1', 4, 23);
+    const col2 = makeEntry('col-2', 1, 18);
+    const col3 = makeEntry('col-3', 8, 30);
+    const col4 = makeEntry('col-4', 1, 30);
+    const col5 = makeEntry('col-5', 9, 15);
+    const col6Disjoint = makeEntry('col-6', 25, 30);
+    const col7NoVar = makeEntry('col-7', 1, 30, {
+      metadata: {
+        place_name: 'Không có biến',
+        primary_variable: 'total_precipitation',
+        requested_start: '2026-11-01T00:00:00+07:00',
+        requested_end: '2026-11-30T23:00:00+07:00',
+      },
+      variables: [{ variable: 'total_precipitation' }],
+    });
+    const col8Failed = makeEntry('col-8', 1, 30, { status: 'failed' });
+    const col9NoGrid = makeEntry('col-9', 1, 30, { grids: [] });
+
+    const all = [base, col2, col3, col4, col5, col6Disjoint, col7NoVar, col8Failed, col9NoGrid];
+    const matches = catalog.filterComparableCollections(all, base, { variable: '2m_temperature' });
+
+    assert.deepEqual(matches.map(m => m.entry.id), ['col-2', 'col-3', 'col-4', 'col-5']);
+    assert.deepEqual(
+      matches.map(m => catalog.formatShortDateRange(m.overlap.start, m.overlap.end)),
+      ['04/11 – 18/11/2026', '08/11 – 23/11/2026', '04/11 – 23/11/2026', '09/11 – 15/11/2026'],
+    );
+
+    // Narrowed applied filter window on base (10/11 – 14/11) restricts overlap accordingly
+    const narrowed = catalog.filterComparableCollections(all, base, {
+      variable: '2m_temperature',
+      filterStart: '2026-11-10T00:00',
+      filterEnd: '2026-11-14T23:00',
+    });
+    assert.deepEqual(narrowed.map(m => m.entry.id), ['col-2', 'col-3', 'col-4', 'col-5']);
+    assert.equal(
+      catalog.formatShortDateRange(narrowed[0].overlap.start, narrowed[0].overlap.end),
+      '10/11 – 14/11/2026',
+    );
+  });
+
+  await t.test('intersectTimeRanges rejects intervals with no hourly observation', () => {
+    const empty = catalog.intersectTimeRanges(
+      { start: '2026-11-05T00:15:00+07:00', end: '2026-11-05T00:45:00+07:00' },
+      { start: '2026-11-05T00:00:00+07:00', end: '2026-11-05T00:50:00+07:00' },
+    );
+    assert.equal(empty, null);
+
+    const exactHour = catalog.intersectTimeRanges(
+      { start: '2026-11-05T00:00:00+07:00', end: '2026-11-05T00:00:00+07:00' },
+      { start: '2026-11-04T00:00:00+07:00', end: '2026-11-05T00:00:00+07:00' },
+    );
+    assert.deepEqual(exactHour, {
+      start: '2026-11-05T00:00:00+07:00',
+      end: '2026-11-05T00:00:00+07:00',
+    });
+  });
 });

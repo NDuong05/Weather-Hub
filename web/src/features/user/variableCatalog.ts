@@ -194,3 +194,101 @@ export function formatCollectionTitle(
 }
 
 export function isDataValue(value: unknown) { return typeof value === 'number' && Number.isFinite(value); }
+
+export type TimeRange = { start: string; end: string };
+
+export type ComparableCollection<T> = {
+  entry: T;
+  overlap: TimeRange;
+};
+
+type CollectionLike = {
+  id: string;
+  status?: string;
+  metadata?: { requested_start?: string; requested_end?: string; primary_variable?: string };
+  variables?: { variable: string }[];
+  grids?: { latitude: number; longitude: number }[];
+};
+
+const HOUR_MS = 3_600_000;
+
+function normalizeUtc7Timestamp(value: string | undefined): string {
+  if (!value) return '';
+  return /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}:00+07:00`;
+}
+
+function hasHourlyObservation(startMs: number, endMs: number): boolean {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) return false;
+  return Math.ceil(startMs / HOUR_MS) * HOUR_MS <= endMs;
+}
+
+export function resolveCollectionWindow(
+  entry: Pick<CollectionLike, 'metadata'> | undefined,
+  filterStart?: string,
+  filterEnd?: string,
+): TimeRange | null {
+  const reqStart = normalizeUtc7Timestamp(entry?.metadata?.requested_start);
+  const reqEnd = normalizeUtc7Timestamp(entry?.metadata?.requested_end);
+  const reqStartMs = Date.parse(reqStart);
+  const reqEndMs = Date.parse(reqEnd);
+  if (!Number.isFinite(reqStartMs) || !Number.isFinite(reqEndMs) || reqStartMs > reqEndMs) return null;
+
+  let start = reqStart;
+  let startMs = reqStartMs;
+  const fStart = normalizeUtc7Timestamp(filterStart);
+  const fStartMs = Date.parse(fStart);
+  if (fStart && Number.isFinite(fStartMs) && fStartMs > startMs) {
+    start = fStart;
+    startMs = fStartMs;
+  }
+
+  let end = reqEnd;
+  let endMs = reqEndMs;
+  const fEnd = normalizeUtc7Timestamp(filterEnd);
+  const fEndMs = Date.parse(fEnd);
+  if (fEnd && Number.isFinite(fEndMs) && fEndMs < endMs) {
+    end = fEnd;
+    endMs = fEndMs;
+  }
+
+  return hasHourlyObservation(startMs, endMs) ? { start, end } : null;
+}
+
+export function intersectTimeRanges(a: TimeRange | null, b: TimeRange | null): TimeRange | null {
+  if (!a || !b) return null;
+  const aStartMs = Date.parse(a.start);
+  const aEndMs = Date.parse(a.end);
+  const bStartMs = Date.parse(b.start);
+  const bEndMs = Date.parse(b.end);
+  if (![aStartMs, aEndMs, bStartMs, bEndMs].every(Number.isFinite)) return null;
+
+  const start = aStartMs >= bStartMs ? a.start : b.start;
+  const startMs = Math.max(aStartMs, bStartMs);
+  const end = aEndMs <= bEndMs ? a.end : b.end;
+  const endMs = Math.min(aEndMs, bEndMs);
+
+  return hasHourlyObservation(startMs, endMs) ? { start, end } : null;
+}
+
+export function filterComparableCollections<T extends CollectionLike>(
+  entries: T[],
+  baseEntry: T | undefined,
+  options: { variable?: string; filterStart?: string; filterEnd?: string } = {},
+): ComparableCollection<T>[] {
+  if (!baseEntry) return [];
+  const baseWindow = resolveCollectionWindow(baseEntry, options.filterStart, options.filterEnd);
+  if (!baseWindow) return [];
+
+  const result: ComparableCollection<T>[] = [];
+  for (const candidate of entries) {
+    if (candidate.id === baseEntry.id) continue;
+    if (candidate.status === 'failed' || candidate.status === 'cancelled') continue;
+    if (!candidate.grids?.length) continue;
+    if (options.variable && !uniqueVariables(candidate).includes(options.variable)) continue;
+    const overlap = intersectTimeRanges(baseWindow, resolveCollectionWindow(candidate));
+    if (overlap) {
+      result.push({ entry: candidate, overlap });
+    }
+  }
+  return result;
+}
