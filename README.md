@@ -8,7 +8,8 @@ Weather Hub là ứng dụng web thu thập, lưu trữ và phân tích dữ li�
 - Phân tích trực quan bằng Plotly: chuỗi thời gian, hoa gió, dị thường nhiệt độ, khí hậu tháng, bản đồ thời tiết và thống kê/xu hướng; bộ chọn biến khí hậu dạng chip có tìm kiếm nhanh.
 - Cập nhật Live theo lịch (tối đa 5 bộ tự động gắn liền cơ chế ghim, có điều chỉnh chu kỳ theo mức độ hoạt động).
 - Giao diện đồng bộ 2 chế độ **Sáng (xanh ngọc)** / **Tối (xanh dương)**, hệ thống Toast thông báo sự kiện toàn cục và Skeleton loading mượt cho cả User lẫn Admin.
-- Admin Portal quản lý người dùng, thu thập, lịch cập nhật, thông báo, banner toàn cục, bộ nhớ đệm và **Quản lý Poster** (chọn ảnh riêng cho giao diện Sáng/Tối, xem trước 1:1 với Trang chủ và zoom/kéo căn chỉnh góc nhìn).
+- **Đăng nhập Google OAuth2/OIDC thật & Trang Thông tin cá nhân (`/profile`):** Đăng ký/đăng nhập lấy tên hiển thị từ Google, đặt/đổi mật khẩu, liên kết Google cho tài khoản đăng ký thường, đổi/gỡ tài khoản Google an toàn không mất dữ liệu và đăng xuất tất cả thiết bị khác.
+- Admin Portal quản lý người dùng, thu thập, lịch cập nhật, thông báo, bộ nhớ đệm và **Quản lý Poster** (chọn ảnh riêng cho giao diện Sáng/Tối, xem trước 1:1 với Trang chủ và zoom/kéo căn chỉnh góc nhìn).
 
 Các biến giao diện gồm nhiệt độ và điểm sương ở 2 m, lượng mưa, tốc độ và hướng gió ở 10 m, bức xạ mặt trời. Thời gian trên giao diện dùng UTC+7.
 
@@ -163,13 +164,40 @@ docker compose up -d --build --no-deps api
 
 Giữ nguyên `.env`, `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE` và cấu hình local (`docker-compose.local.yml`) của môi trường có dữ liệu. Không dùng `down -v`.
 
-Google login cần `GOOGLE_APP_URL` và `GOOGLE_REDIRECT_URI` trên backend khớp địa chỉ triển khai và cấu hình Google Cloud. Không đưa bí mật vào biến `VITE_*` hoặc `web/public/config.js` vì frontend là nội dung công khai.
+### Cấu hình Đăng nhập Google (Local & Chuyển lên Production bằng 1 bước)
+
+Hệ thống dùng **Google OAuth2 / OIDC thật** cho cả môi trường Local lẫn Production, đi qua cùng origin Nginx (`/api/v1/auth/google/callback`) để cookie `HttpOnly` hoạt động ổn định và bảo mật:
+
+1. **Tạo OAuth Client trên Google Cloud Console** (*APIs & Services → Credentials → Create OAuth client ID → Web application*):
+   - Thêm Authorized JavaScript origins: `http://localhost:8501`
+   - Thêm Authorized redirect URIs: `http://localhost:8501/api/v1/auth/google/callback`
+2. **Điền vào `.env` ở máy Local:**
+   ```env
+   PUBLIC_APP_URL=http://localhost:8501
+   GOOGLE_CLIENT_ID=<Client ID của bạn>
+   GOOGLE_CLIENT_SECRET=<Client Secret của bạn>
+   GOOGLE_REDIRECT_URI=
+   ```
+   Sau đó chạy `docker compose up -d --build --no-deps api app`.
+3. **Khi deploy lên Internet chính thức (chuyển bằng ĐÚNG 1 bước):**
+   - Dùng script tự động cập nhật `.env` và kiểm tra Docker Compose:
+     ```powershell
+     # Windows (Local -> Production)
+     .\scripts\switch_env.ps1 -Mode prod -Domain https://tenmien-cua-ban.com -Apply
+     # Quay lại Local khi cần
+     .\scripts\switch_env.ps1 -Mode local -Apply
+     ```
+     *(Trên server Linux/macOS dùng `./scripts/switch_env.sh prod https://tenmien-cua-ban.com --apply`)*
+   - Hoặc sửa thủ công **1 dòng** trong `.env`: `PUBLIC_APP_URL=https://tenmien-cua-ban.com` (backend tự suy ra `https://tenmien-cua-ban.com/api/v1/auth/google/callback` và tự bật cờ cookie `Secure`).
+   - Dán đúng dòng Authorized redirect URI mà script in ra vào Google Cloud Console. Không cần sửa bất kỳ dòng code nào.
+
+Không đưa bí mật vào biến `VITE_*` hoặc `web/public/config.js` vì frontend là nội dung công khai.
 
 ## Kiểm thử
 
 Các lệnh sau chạy trên máy phát triển (không cần khởi động API/PostgreSQL cho bộ test offline); chi tiết đầy đủ xem tại [`tests/README.md`](tests/README.md).
 
-### Backend (`pytest` — 77 test offline)
+### Backend (`pytest` — 82 test offline)
 
 ```powershell
 python -m venv .venv

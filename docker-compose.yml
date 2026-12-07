@@ -41,9 +41,9 @@ services:
     command: ["nginx", "-g", "daemon off;"]
     environment:
       WEB_SURFACE: user
-      MAIN_APP_URL: http://localhost:8501
-      ADMIN_BASE_URL: http://localhost:8502
-    ports: ["127.0.0.1:8501:80"]
+      MAIN_APP_URL: ${PUBLIC_APP_URL:-${MAIN_APP_URL:-http://localhost:8501}}
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:8502}
+    ports: ["127.0.0.1:${APP_PORT:-8501}:80"]
     depends_on:
       api:
         condition: service_healthy
@@ -55,9 +55,9 @@ services:
     command: ["nginx", "-g", "daemon off;"]
     environment:
       WEB_SURFACE: admin
-      MAIN_APP_URL: http://localhost:8501
-      ADMIN_BASE_URL: http://localhost:8502
-    ports: ["127.0.0.1:8502:80"]
+      MAIN_APP_URL: ${PUBLIC_APP_URL:-${MAIN_APP_URL:-http://localhost:8501}}
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:8502}
+    ports: ["127.0.0.1:${ADMIN_PORT:-8502}:80"]
     depends_on:
       api:
         condition: service_healthy

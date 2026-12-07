@@ -17,6 +17,7 @@ python -m pytest -q
 - `test_live_refresh_and_google_auth.py`: lịch cập nhật tự động, adaptive backoff và luồng Google OAuth.
 - `test_open_meteo_catalog.py`: catalog động vượt 6 biến, parse bundle/null, alias gió và aggregation.
 - `test_poster_api.py`: cấu hình Poster (ảnh giao diện Sáng/Tối, zoom/vị trí `light_transform`/`dark_transform`, upload chữ ký ảnh, phân quyền admin).
+- `test_profile_and_google_linking.py`: cấu hình `PUBLIC_APP_URL` 1 bước, sinh username tiếng Việt từ tên Google, tạo/đổi mật khẩu, liên kết/đổi/gỡ tài khoản Google giữ nguyên `user_id`, chặn chiếm dụng Google của user khác, chặn admin liên kết Google và thu hồi các phiên khác.
 - `test_providers_retry_and_open_meteo.py`: retry/backoff và xử lý lỗi upstream Open-Meteo/ERA5.
 - `test_security_regressions.py`: kiểm tra bảo mật header, phân quyền và chống injection.
 - `test_stored_climate_and_analysis.py`: truy vấn dữ liệu đã lưu, thống kê mô tả và tính xu hướng.

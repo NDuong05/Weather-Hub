@@ -2,7 +2,7 @@
 
 ## Phạm vi
 
-Audit này phản ánh working tree hiện tại sau đợt tái cấu trúc ngày **7 tháng 12 năm 2026**, gồm FastAPI + React + PostgreSQL. Toàn bộ kiểm chứng offline đều vượt qua **77 backend tests (`pytest`) + 24 frontend tests (`npm test`) + TypeScript/Vite build**.
+Audit này phản ánh working tree hiện tại sau đợt tái cấu trúc ngày **7 tháng 12 năm 2026**, gồm FastAPI + React + PostgreSQL. Toàn bộ kiểm chứng offline đều vượt qua **82 backend tests (`pytest`) + 24 frontend tests (`npm test`) + TypeScript/Vite build**.
 
 ## Cấu trúc hiện tại
 
@@ -34,7 +34,7 @@ web/src/
     └── admin/                        # AdminPages, UsersPage, CollectionsPage, LiveSchedulesPage, NotificationsPage, PosterPage, SystemPage, DashboardWidgets
 
 tests/
-└── test_*.py        # 77 unit/API regression tests offline
+└── test_*.py        # 82 unit/API regression tests offline
 ```
 
 ## Đánh giá theo 5 nguyên tắc SOLID
