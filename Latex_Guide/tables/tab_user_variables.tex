@@ -1,0 +1,43 @@
+% ==============================================================================
+% tables/tab_user_variables.tex - 18 bien khi hau theo gio tu Open-Meteo
+% ==============================================================================
+\begin{table}[htbp]
+\centering
+\caption{Danh mục 18 biến khí hậu theo giờ thu thập từ Open-Meteo (nhóm 6 biến cốt lõi và 12 biến mở rộng).}
+\label{tab:user_variables}
+{\footnotesize\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|L{3.9cm}|C{1.4cm}|Y|}
+\hline
+\textbf{Biến hiển thị (Mã nội bộ)} & \textbf{Đơn vị} & \textbf{Ý nghĩa và quy ước tổng hợp} \\
+\hline
+\multicolumn{3}{|l|}{\textbf{Nhóm 1: 6 chỉ số khí tượng cốt lõi} \textit{(cũng dùng trên dữ liệu xem thử 24 giờ ở Trang chủ)}} \\
+\hline
+Nhiệt độ ở 2\,m (\code{2m_temperature}) & \textdegree C & Nhiệt độ không khí ở độ cao 2\,m tại đầu mỗi giờ (lưu dạng Kelvin trong DB, tự đổi \textdegree C khi hiển thị). \\
+\hline
+Điểm sương ở 2\,m (\code{2m_dewpoint_temperature}) & \textdegree C & Nhiệt độ bão hòa hơi ẩm; càng gần nhiệt độ không khí thì trời càng nồm ẩm hoặc dễ hình thành mưa/sương mù. \\
+\hline
+Lượng mưa (\code{total_precipitation}) & mm & Tổng lượng mưa trong khung giờ; tự động cộng tổng (\code{sum}) khi gộp theo Ngày, Tháng hoặc Năm. \\
+\hline
+Tốc độ gió ở 10\,m (\code{wind_speed}) & m/s & Cường độ gió ở độ cao 10\,m (nhân $3{,}6$ để đổi sang km/h; ví dụ $5\text{ m/s} = 18\text{ km/h}$). \\
+\hline
+Hướng gió ở 10\,m (\code{wind_direction}) & \textdegree & Hướng gió thổi từ đâu (0\textdegree/360\textdegree: Bắc, 90\textdegree: Đông, 180\textdegree: Nam, 270\textdegree: Tây); tính trung bình góc tròn khi tổng hợp. \\
+\hline
+Bức xạ sóng ngắn (\code{surface_solar_radiation_downwards}) & MJ/m\textsuperscript{2} & Năng lượng bức xạ mặt trời xuống bề mặt trong giờ (quy đổi từ W/m\textsuperscript{2} $\times 0{,}0036$); tự cộng tổng theo Ngày/Tháng. \\
+\hline
+\multicolumn{3}{|l|}{\textbf{Nhóm 2: 12 chỉ số khí tượng mở rộng} \textit{(tự động thu thập cùng bộ dữ liệu Open-Meteo)}} \\
+\hline
+Độ ẩm tương đối 2\,m (\code{relative_humidity_2m}) & \% & Phần trăm bão hòa hơi ẩm không khí tại độ cao 2\,m. \\
+\hline
+Áp suất mực nước biển (\code{pressure_msl}) & hPa & Áp suất khí quyển quy về mực nước biển chuẩn; hữu ích theo dõi vùng áp thấp/bão. \\
+\hline
+Độ che phủ mây tổng \& 3 tầng (\code{cloud_cover}, \code{_low}, \code{_mid}, \code{_high}) & \% & Tỷ lệ che phủ mây toàn phần và tách riêng theo mây tầng thấp, tầng trung, tầng cao (4 biến độc lập). \\
+\hline
+Mưa rào (\code{showers}) & mm & Lượng mưa rào đối lưu trong giờ; tự động cộng tổng khi gộp theo ngày/tháng. \\
+\hline
+Độ sâu tuyết (\code{snow_depth}) \& Tầm nhìn (\code{visibility}) & m & Độ dày lớp tuyết phủ bề mặt và tầm nhìn ngang khí tượng (2 biến độc lập). \\
+\hline
+Gió 80\,m \& Gió giật 10\,m (\code{wind_speed_80m}, \code{wind_direction_80m}, \code{wind_gusts_10m}) & m/s, \textdegree & Tốc độ/hướng gió ở độ cao 80\,m (phục vụ đánh giá điện gió) và vận tốc gió giật cực đại ở 10\,m (3 biến độc lập). \\
+\hline
+\end{tabularx}
+}
+\end{table}

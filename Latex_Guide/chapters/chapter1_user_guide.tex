@@ -1,0 +1,220 @@
+% ==============================================================================
+% chapters/chapter1_user_guide.tex - Chuong 1: Huong dan su dung (User Guide)
+% ==============================================================================
+\chapter{HƯỚNG DẪN SỬ DỤNG (USER GUIDE)}
+\label{chap:user_guide}
+
+\textbf{Weather Hub} là nền tảng web hỗ trợ thu thập dữ liệu khí tượng theo từng giờ (mặc định trọn bộ \textbf{18 biến khí hậu} từ nguồn \textbf{Open-Meteo}), lưu trữ cô lập theo từng tài khoản, kiểm định độ phủ giờ, trực quan hóa và so sánh hai bộ dữ liệu bằng biểu đồ tương tác Plotly, xuất tệp CSV/Excel, tự động cập nhật định kỳ (Live Refresh), đăng nhập/liên kết tài khoản \textbf{Google OAuth2/OIDC} và nhận thông báo hệ thống lẫn thông báo riêng theo tài khoản.
+
+\section{Giới thiệu, quy ước dữ liệu và cổng truy cập}
+\label{sec:user_intro}
+
+Chương này dành cho \textbf{Người dùng cuối} và \textbf{Quản trị viên}, hướng dẫn thao tác trực tiếp trên giao diện web hiện hành (React 19 + TypeScript) theo từng bước mà không yêu cầu kiến thức lập trình. Phần thiết kế kỹ thuật, triển khai và mở rộng mã nguồn nằm tại \chapref{chap:dev_guide}.
+
+\subsection{Ba quy ước cốt lõi khi đọc số liệu}
+\begin{itemize}
+    \item \textbf{Mọi ngày giờ hiển thị theo giờ Việt Nam (UTC+7):} Từ ô chọn ngày khi thu thập, bộ lọc bảng dữ liệu, trục thời gian trên biểu đồ cho tới tệp CSV/Excel tải về đều thống nhất múi giờ \code{Asia/Ho_Chi_Minh} (UTC+7).
+    \item \textbf{Tự động gộp theo địa điểm:} Khi thu thập bổ sung khoảng ngày mới cho cùng một địa điểm (cùng điểm lưới Open-Meteo đã lưu), hệ thống tự động hợp nhất nguyên tử vào bộ dữ liệu hiện có thay vì tạo bộ trùng lặp.
+    \item \textbf{Tọa độ điểm lưới thực có thể lệch nhẹ:} Dữ liệu khí tượng được cung cấp theo ô lưới mô hình số trị, nên tọa độ điểm lưới thực lưu lại có thể chênh vài phần nghìn độ so với tọa độ địa điểm bạn tìm kiếm hoặc nhập ban đầu.
+\end{itemize}
+
+\subsection{Cổng truy cập giao diện web}
+\begin{itemize}
+    \item \textbf{Trang làm việc chính (User App):} \code{http://localhost:8501} (hoặc tên miền triển khai \code{PUBLIC_APP_URL}) --- trang chủ Poster, thu thập dữ liệu, kho dữ liệu, biểu đồ phân tích, xuất CSV/Excel và quản lý hồ sơ cá nhân (\code{/profile}).
+    \item \textbf{Cổng Quản trị (Admin Portal):} \code{http://localhost:8502} --- dành cho Quản trị viên giám sát tổng quan, quản lý tài khoản, thu thập, lịch trực tiếp, thông báo (toàn hệ thống \& gửi riêng), quản lý Poster và bảo trì bộ nhớ đệm dùng chung.
+\end{itemize}
+
+\section{Làm quen giao diện và 18 chỉ số thời tiết}
+\label{sec:user_ui_metrics}
+
+\subsection{Các khu vực chính trên màn hình làm việc}
+\begin{itemize}
+    \item \textbf{Thanh điều hướng bên trái (Sidebar):} Chứa 4 mục chính gồm \ui{Trang chủ}, \ui{Thu thập}, \ui{Kho dữ liệu} và \ui{Biểu đồ}; hỗ trợ nút thu gọn/mở rộng trên máy tính và menu ngăn kéo (drawer) trên màn hình nhỏ.
+    \item \textbf{Chân thanh điều hướng bên trái:} Thẻ hồ sơ người dùng (hiển thị ảnh đại diện Google hoặc chữ cái đầu cùng tên hiển thị --- nhấp vào để mở trang \ui{Thông tin cá nhân}), nút đổi giao diện \ui{Sáng (xanh ngọc)} / \ui{Tối (xanh dương)} (trình duyệt tự ghi nhớ) và nút \ui{Đăng xuất}. Nếu là tài khoản quản trị đăng nhập tại User App, nút \ui{Cổng quản trị} sẽ hiện thêm để chuyển phiên an toàn sang \code{:8502}.
+    \item \textbf{Thanh đầu trang (Topbar):} Bên trái hiển thị khung icon nhận diện trang, \textbf{Tên trang} và \textbf{Mô tả ngắn}; bên phải gồm nhãn múi giờ \ui{UTC+7} và chuông \ui{Thông báo} kèm số tin chưa đọc.
+    \item \textbf{Phản hồi tức thời (Toast \& Skeleton):} Mọi thao tác thành công, cảnh báo hoặc lỗi đều phản hồi một kênh duy nhất qua thẻ thông báo nổi (Toast) ở góc trên phải; trong lúc tải dữ liệu trang hiển thị khung xương chờ (Skeleton) mượt mà.
+\end{itemize}
+
+\subsection{Danh mục 18 chỉ số thời tiết theo giờ}
+Trên \ui{Trang chủ}, chế độ xem thử khi chưa đăng nhập trình bày \textbf{6 chỉ số cốt lõi} của mẫu 24 giờ tại TP.~Hồ Chí Minh. Khi đăng nhập và thu thập thật từ Open-Meteo, mỗi tác vụ tự động lấy đầy đủ \textbf{18 biến khí hậu theo giờ} theo \tabref{tab:user_variables} (có thể bấm nút \ui{Danh sách biến khí hậu} ngay trên trang \ui{Thu thập} để tìm kiếm nhanh).
+
+\input{tables/tab_user_variables.tex}
+
+\section{Trang chủ, Đăng ký, Đăng nhập Google và Hồ sơ cá nhân}
+\label{sec:user_auth}
+
+\subsection{Trang chủ và chế độ xem thử}
+Khi mở \code{http://localhost:8501} lần đầu, bạn thấy ngay phần \ui{Poster} đầu trang (tự động đổi ảnh nền ngày/đêm theo chế độ Sáng/Tối, luân phiên các thẻ thông điệp và tạm dừng khi rê chuột vào) cùng khung \ui{Biểu đồ nhanh} hiển thị dữ liệu mẫu 24 giờ tại TP.~Hồ Chí Minh. Sau khi đăng nhập, khu vực này tự chuyển sang các bộ dữ liệu đã ghim và hoàn tất của riêng bạn, hỗ trợ đổi nhanh độ chi tiết \ui{Theo giờ}, \ui{Theo ngày} hoặc \ui{Theo tháng}.
+
+\subsection{Đăng ký và đăng nhập (Tài khoản thường \& Google OAuth2/OIDC)}
+Bấm \ui{Đăng nhập} ở góc dưới thanh menu trái (hoặc truy cập trực tiếp các trang cần đăng nhập) để mở màn hình \textbf{Đăng nhập / Đăng ký}:
+\begin{enumerate}
+    \item \textbf{Đăng ký tài khoản thường:} Chọn tab \ui{Đăng ký}, nhập \ui{Tên đăng nhập} (3--32 ký tự chữ không dấu, số, \code{.}, \code{_}, \code{-}) và \ui{Mật khẩu} (8--128 ký tự), rồi bấm \ui{Tạo tài khoản}.
+    \item \textbf{Đăng nhập tài khoản thường:} Chọn tab \ui{Đăng nhập}, nhập tên đăng nhập, mật khẩu và bấm \ui{Đăng nhập}.
+    \item \textbf{Đăng nhập bằng Google (OAuth2/OIDC thật):} Khi hệ thống đã cấu hình Google OAuth, bấm nút \ui{Tiếp tục với Google} và chọn tài khoản Google. Hệ thống tự tạo tên hiển thị tiếng Việt có dấu từ hồ sơ Google, sinh \code{username} tương ứng và đưa bạn vào không gian làm việc ngay. \textit{(Lưu ý bảo mật: tài khoản Quản trị viên không sử dụng đăng nhập hoặc liên kết Google.)}
+\end{enumerate}
+
+\subsection{Quản lý Thông tin cá nhân (\code{/profile})}
+Nhấp vào tên/ảnh đại diện của bạn ở góc dưới thanh menu trái để mở trang \ui{Thông tin cá nhân} với 3 nhóm chức năng:
+\begin{itemize}
+    \item \textbf{Thông tin cá nhân:} Cập nhật \ui{Tên hiển thị} (hỗ trợ tiếng Việt có dấu) và đổi \ui{Tên đăng nhập (username)} mà không làm ảnh hưởng tới kho dữ liệu, biểu đồ hay lịch tự động đã lưu.
+    \item \textbf{Tài khoản Google:} Với tài khoản đăng ký thường, bấm \ui{Liên kết tài khoản Google} để bật đăng nhập 1 chạm; với tài khoản đã liên kết, có thể bấm \ui{Đổi tài khoản Google} (chuyển sang Gmail khác nhưng \textbf{giữ nguyên 100\% dữ liệu}) hoặc \ui{Gỡ liên kết} (yêu cầu đã thiết lập mật khẩu đăng nhập trước để tránh mất quyền truy cập).
+    \item \textbf{Bảo mật \& Phiên đăng nhập:} Thiết lập mật khẩu mới (cho tài khoản tạo từ Google) hoặc đổi mật khẩu hiện có, đồng thời có thể bấm \ui{Đăng xuất tất cả thiết bị khác} để thu hồi toàn bộ phiên đăng nhập trên các trình duyệt khác. Mọi thay đổi bảo mật đều tự sinh một thông báo riêng gửi vào chuông của bạn.
+\end{itemize}
+
+\begin{guidebox}[Lưu ý về phiên đăng nhập 12 giờ]
+Phiên đăng nhập có hiệu lực tối đa \textbf{12 giờ} và lưu riêng theo tab trình duyệt (\code{sessionStorage}). Bấm tải lại trang (F5) trên cùng tab vẫn giữ phiên; đóng tab hoặc quá 12 giờ cần đăng nhập lại nhưng toàn bộ bộ dữ liệu, lịch tự động và địa điểm đã ghim luôn được bảo toàn trong PostgreSQL.
+\end{guidebox}
+
+\section{Thu thập dữ liệu thời tiết}
+\label{sec:user_collect}
+
+Mở \ui{Thu thập} trên thanh menu trái. Biểu mẫu \ui{Thiết lập tác vụ} gồm 3 bước từ trên xuống dưới: \textbf{Địa điểm} $\rightarrow$ \textbf{Khoảng thời gian} $\rightarrow$ \ui{Bắt đầu thu thập}.
+
+\subsection{Bước 1: Chọn địa điểm (2 cách)}
+\begin{enumerate}
+    \item \textbf{Cách A --- \ui{Tìm theo tên} (Khuyên dùng):} Gõ tên tỉnh/thành phố hoặc địa danh (tối thiểu 2 ký tự) rồi nhấn \textbf{Enter} hoặc bấm \ui{Tìm địa điểm}. Hệ thống tra cứu qua dịch vụ Open-Meteo Geocoding và tự chọn kết quả đầu tiên; bạn có thể đổi tại danh sách \ui{Kết quả địa điểm} (kèm tọa độ trong ngoặc).
+    \item \textbf{Cách B --- \ui{Nhập tọa độ}:} Chuyển sang nút \ui{Nhập tọa độ}, nhập \ui{Vĩ độ} ($-90$ đến $90$; Việt Nam khoảng $8{,}0$--$23{,}5$) và \ui{Kinh độ} ($-180$ đến $180$; Việt Nam khoảng $102{,}0$--$110{,}0$) dùng dấu chấm thập phân (\code{.}).
+\end{enumerate}
+
+\subsection{Bước 2: Chọn khoảng thời gian (UTC+7)}
+Chọn 1 trong 4 chế độ ở \tabref{tab:time_presets}. Nếu chọn \ui{Tùy chọn}, nhập \ui{Từ ngày} và \ui{Đến ngày} (không vượt quá ngày hôm nay; nếu ngày kết thúc là hôm nay thì hệ thống tự giới hạn đến giờ tròn gần nhất theo giờ Việt Nam).
+
+\begin{table}[H]
+\centering
+\caption{Bốn lựa chọn khoảng thời gian thu thập theo giờ Việt Nam (UTC+7).}
+\label{tab:time_presets}
+{\small
+\begin{tabularx}{\textwidth}{|L{3.2cm}|L{6.3cm}|Y|}
+\hline
+\textbf{Nút lựa chọn} & \textbf{Khoảng giờ thực tế yêu cầu} & \textbf{Khi nào nên chọn} \\
+\hline
+\ui{Hôm nay} & Từ 00:00 hôm nay tới giờ tròn gần nhất hiện tại. & Theo dõi thời tiết trong ngày hoặc tạo bộ mới để bật cập nhật tự động. \\
+\hline
+\ui{7 ngày gần nhất} & Từ 00:00 của 6 ngày trước tới giờ tròn gần nhất hôm nay. & Tổng hợp nhanh diễn biến thời tiết tuần vừa qua. \\
+\hline
+\ui{30 ngày gần nhất} & Từ 00:00 của 29 ngày trước tới giờ tròn gần nhất hôm nay. & Lập báo cáo hoặc phân tích chuỗi 1 tháng gần đây. \\
+\hline
+\ui{Tùy chọn} & Từ 00:00 ngày bắt đầu đến 23:00 ngày kết thúc (hoặc giờ gần nhất nếu là hôm nay). & Thu thập một giai đoạn bất kỳ trong quá khứ (tối đa tới hôm nay). \\
+\hline
+\end{tabularx}
+}
+\end{table}
+
+\subsection{Bước 3: Theo dõi tiến trình trực tiếp, hủy hoặc xem biểu đồ}
+Bấm \ui{Bắt đầu thu thập}. Giao diện tự cuộn tới khu vực \ui{Tác vụ thu thập} và cập nhật trực tiếp mỗi \textbf{0,75 giây} mà không cần tải lại trang:
+\begin{itemize}
+    \item \textbf{Theo dõi tiến trình sống động:} Thẻ tác vụ đang chạy hiển thị nhãn \ui{Đang xử lý trực tiếp}, đồng hồ đếm thời gian chạy thực tế, thanh tiến trình mượt theo từng mốc backend (0\% $\rightarrow$ 15\% $\rightarrow$ 25--70\% $\rightarrow$ 85\% $\rightarrow$ 100\%) và 3 bước trực quan: \textit{Khởi tạo tác vụ} $\rightarrow$ \textit{Tải dữ liệu Open-Meteo} $\rightarrow$ \textit{Lưu \& kiểm định}.
+    \item \textbf{Hủy tác vụ an toàn:} Có thể bấm \ui{Hủy tác vụ} khi trạng thái là Đang chờ hoặc Đang chạy.
+    \item \textbf{Hoàn tất \& Lịch sử:} Khi xong, hệ thống bật Toast xác nhận, làm nổi bật thẻ với nhãn \ui{Vừa hoàn tất} và nút \ui{Xem biểu đồ} để mở thẳng đồ thị của bộ vừa tải. Các tác vụ cũ hơn được gom gọn trong mục \ui{Lịch sử thu thập} có phân trang 5 tác vụ/trang.
+\end{itemize}
+
+\section{Quản lý Kho dữ liệu, Bảng gốc, Xuất tệp và Tự động cập nhật}
+\label{sec:user_library}
+
+Mở \ui{Kho dữ liệu} trên thanh menu trái. Danh sách được tìm kiếm tức thời theo tên địa điểm/mã bộ và tách rõ hai nhóm: \ui{Dữ liệu đã ghim} (không giới hạn số ghim, ưu tiên hiển thị trên \ui{Trang chủ}) và \ui{Dữ liệu vừa thu thập}.
+
+\subsection{Xem chi tiết, Bảng dữ liệu gốc và Xuất CSV / Excel}
+Nhấp vào một bộ dữ liệu để mở trang chi tiết gồm 4 phần:
+\begin{enumerate}
+    \item \textbf{Tổng quan \& Chất lượng:} Xem tên địa điểm, khoảng ngày, tỷ lệ độ phủ (\textit{số giờ có / số giờ kỳ vọng}), nút mở modal \ui{Danh sách biến khí hậu} và danh sách cảnh báo chất lượng (nếu có giờ thiếu, hệ thống giữ ô trống thay vì điền số 0 giả).
+    \item \textbf{Lọc \ui{Bảng dữ liệu gốc}:} Dùng bộ chọn biến dạng thẻ \ui{VariableChipPicker} (có ô tìm nhanh, nút \ui{Chọn tất cả} / \ui{Bỏ chọn}), chọn \ui{Điểm lưới} và khoảng \ui{Từ thời điểm} -- \ui{Đến thời điểm}, sau đó bấm \ui{Xem dữ liệu}.
+    \item \textbf{Xuất báo cáo:} Bấm \ui{Tải CSV} (UTF-8 BOM tương thích Excel Windows tiếng Việt và tự bảo vệ chống công thức độc hại CSV/Formula Injection) hoặc \ui{Tải Excel (.xlsx)} gồm 2 sheet: \code{Du_lieu} (chuỗi giờ theo điểm lưới) và \code{Thong_ke} (Trung bình, Lớn nhất, Nhỏ nhất, Tỷ lệ đầy đủ \%).
+    \item \textbf{Hành động nhanh:} Chuyển thẳng sang \ui{Mở biểu đồ}, ghim/bỏ ghim lên Trang chủ, cấu hình \ui{Tự động cập nhật} hoặc \ui{Xóa bộ dữ liệu} (tạm chặn xóa nếu bộ đang có tác vụ thu thập chạy ngầm).
+\end{enumerate}
+
+\subsection{Tự động cập nhật theo giờ (Live Refresh)}
+Với các bộ dữ liệu nguồn Open-Meteo, bạn có thể bấm \ui{Cập nhật ngay} để kéo các giờ mới nhất hoặc bật công tắc \ui{Tự động cập nhật} với chu kỳ \textbf{1, 3, 6 hoặc 24 giờ} (mỗi tài khoản bật tối đa \textbf{5 bộ dữ liệu} cùng lúc). Ý nghĩa các trạng thái điều phối tự động được tóm tắt tại \tabref{tab:live_badges}.
+
+\begin{table}[H]
+\centering
+\caption{Trạng thái hoạt động và cơ chế tự giãn chu kỳ (Adaptive Backoff) của lịch Tự động cập nhật.}
+\label{tab:live_badges}
+{\small
+\begin{tabularx}{\textwidth}{|L{3.6cm}|Y|}
+\hline
+\textbf{Trạng thái lịch Live} & \textbf{Ý nghĩa và cơ chế tự động} \\
+\hline
+Đang bật $\cdot$ X giờ & Chạy đúng chu kỳ X giờ đã chọn (1, 3, 6 hoặc 24 giờ) khi bạn có hoạt động trong vòng 6 giờ gần nhất. \\
+\hline
+Tự giãn $\cdot$ X giờ & Khi bạn không thao tác từ 6 giờ đến dưới 24 giờ, chu kỳ tự giãn tối thiểu 6 giờ; từ 24 giờ đến dưới 7 ngày tự giãn tối thiểu 24 giờ. Khi bạn quay lại sử dụng, chu kỳ tự khôi phục. \\
+\hline
+Tự tắt sau 7 ngày & Không hoạt động từ 7 ngày trở lên; hệ thống tự tắt lịch và \textbf{tự động gửi một thông báo riêng} vào chuông để nhắc bạn bật lại khi cần. \\
+\hline
+Quản trị viên đã tắt & Quản trị viên tạm dừng lịch (hệ thống cũng tự gửi thông báo riêng cho bạn). \\
+\hline
+\end{tabularx}
+}
+\end{table}
+
+\section{Biểu đồ chuỗi thời gian, Thống kê và So sánh hai bộ dữ liệu}
+\label{sec:user_charts}
+
+Mở \ui{Biểu đồ} trên thanh menu trái (hoặc bấm \ui{Xem biểu đồ} từ trang Thu thập / Kho dữ liệu; khi mở sẵn một bộ dữ liệu, thanh bộ lọc sẽ tự thu gọn để nhường không gian cho đồ thị).
+
+\subsection{Thiết lập Bộ lọc biểu đồ và xem Chuỗi thời gian}
+Trong khung \ui{Bộ lọc biểu đồ}, chọn \ui{Bộ dữ liệu}, \ui{Điểm lưới}, một hoặc nhiều biến khí hậu qua \ui{VariableChipPicker}, tùy chọn khoảng thời gian (\ui{Từ thời điểm} -- \ui{Đến thời điểm}), \ui{Chu kỳ} (\ui{Theo giờ}, \ui{Theo ngày}, \ui{Theo tháng}, \ui{Theo năm}) và \ui{Phép tổng hợp} (\ui{Tự động}, \ui{Trung bình}, \ui{Nhỏ nhất}, \ui{Lớn nhất}, \ui{Tổng}), rồi bấm \ui{Áp dụng bộ lọc}. Ngay lập tức, mỗi biến đã chọn sẽ hiển thị một đồ thị Plotly tương tác kèm nút \ui{Tải CSV} và bảng dữ liệu chi tiết thu gọn.
+
+\subsection{Thống kê, Xu hướng và 6 loại Biểu đồ phân tích}
+Bên dưới các chuỗi thời gian là hai khối phân tích chuyên sâu tóm tắt tại \tabref{tab:chart_types}. Đặc biệt, ở chế độ \ui{So sánh hai bộ dữ liệu}:
+\begin{enumerate}
+    \item Chọn \ui{Loại biểu đồ} là \ui{So sánh hai bộ dữ liệu}.
+    \item Danh sách \ui{Bộ dữ liệu thứ hai} \textbf{tự động lọc} chỉ giữ lại các bộ có khoảng ngày giao nhau với bộ hiện tại và chứa cùng biến đang xem (kèm nhãn \textit{trùng dd/mm -- dd/mm/yyyy}).
+    \item Khi chọn bộ thứ hai, giao diện hiển thị sẵn dòng \textit{Khoảng ngày trùng hiển thị}; bấm \ui{Xem phân tích} để truy vấn và vẽ đồng thời 2 đường trên đúng đoạn thời gian giao nhau của cả hai bộ dữ liệu.
+\end{enumerate}
+
+\input{tables/tab_chart_types.tex}
+
+\section{Hệ thống Thông báo và Cổng Quản trị (:8502)}
+\label{sec:user_noti_admin}
+
+\subsection{Chuông thông báo người dùng (Toàn hệ thống \& Riêng tư)}
+Bấm biểu tượng chuông ở góc trên bên phải thanh đầu trang để mở hộp \ui{Thông báo}:
+\begin{itemize}
+    \item \textbf{Ba tab lọc nhanh:} \ui{Tất cả}, \ui{Riêng tôi} (thông báo chỉ dành riêng cho tài khoản của bạn) và \ui{Hệ thống} (thông báo chung cho mọi người dùng), hiển thị riêng số tin chưa đọc trên từng tab.
+    \item \textbf{Phân biệt rõ nguồn tin:} Mỗi thẻ thông báo gắn nhãn \ui{Riêng tư} / \ui{Hệ thống}, nhãn \ui{Tự động} (khi do hệ thống tự tạo), mức độ (\ui{Thông tin}, \ui{Cảnh báo}, \ui{Bảo trì}) và biểu tượng ghim nếu được ưu tiên.
+    \item \textbf{Ba nhóm thông báo tự động cho từng tài khoản:} (1) khi Quản trị viên thao tác lên tài khoản/dữ liệu của bạn (xóa bộ dữ liệu, hủy tác vụ, tắt/bật lịch trực tiếp, đặt lại mật khẩu, thu hồi phiên, đổi quyền); (2) khi có thay đổi bảo mật tài khoản (đổi/tạo mật khẩu, đăng xuất thiết bị khác, liên kết/đổi/gỡ Google); và (3) khi lịch Live tự tắt sau 7 ngày không hoạt động hoặc gặp lỗi cập nhật (có chống lặp 6 giờ).
+    \item Nhấp vào từng thông báo chưa đọc để đánh dấu đã đọc, hoặc bấm \ui{Đánh dấu đã đọc} để đánh dấu toàn bộ tin chưa đọc trong tab hiện tại.
+\end{itemize}
+
+\subsection{Hướng dẫn nhanh Cổng Quản trị (\code{:8502})}
+Tài khoản có quyền Quản trị viên truy cập \code{http://localhost:8502} (hoặc bấm \ui{Cổng quản trị} từ User App) với \textbf{7 trang chức năng}:
+\begin{itemize}
+    \item \textbf{Tổng quan (\code{/}):} Giám sát số người dùng, phiên hoạt động, bộ dữ liệu, dung lượng lưu trữ, trạng thái bộ lập lịch nền (quét 60 giây), nút \ui{Làm mới}, kiểm tra kết nối Open-Meteo (\ui{Kiểm tra kết nối}), biểu đồ xu hướng và nhật ký kiểm toán gần nhất.
+    \item \textbf{Tài khoản (\code{/users}):} Tìm kiếm/lọc người dùng, tạo tài khoản mới, cấp/gỡ quyền Admin, khóa/mở khóa, đặt lại mật khẩu, thu hồi toàn bộ phiên hoặc xóa tài khoản (chặn tự hạ quyền/xóa chính mình và tài khoản admin gốc).
+    \item \textbf{Thu thập (\code{/collections}):} Theo dõi lịch sử tác vụ toàn hệ thống, hủy tác vụ đang chạy, xóa bộ dữ liệu và nút dọn nhanh các tác vụ lỗi/hủy.
+    \item \textbf{Lịch trực tiếp (\code{/live}):} Giám sát mọi lịch Live của người dùng, chạy cập nhật ngay, bật/tắt từng lịch hoặc \ui{Tắt tất cả} / \ui{Bật lại tất cả} và dọn lịch đã tắt.
+    \item \textbf{Thông báo (\code{/notifications}):} Soạn và gửi thông báo cho \ui{Toàn hệ thống} hoặc \ui{Người dùng cụ thể} (chọn 1 hay nhiều người dùng qua ô tìm kiếm nhanh và danh sách chip); quản lý ghim/ẩn/hiện/xóa và lọc nhanh theo 4 nhóm \ui{Tất cả}, \ui{Toàn hệ thống}, \ui{Gửi riêng}, \ui{Tự động}.
+    \item \textbf{Quản lý Poster (\code{/poster}):} Tải ảnh nền riêng cho chế độ \ui{Sáng} và \ui{Tối} qua vùng kéo thả tùy chỉnh (hoặc khôi phục ảnh vệ tinh Việt Nam mặc định), phóng to/kéo căn trực tiếp góc nhìn trên bản xem trước tỉ lệ \textbf{1:1} khớp Trang chủ, và quản lý danh sách thẻ thông điệp luân phiên.
+    \item \textbf{Hệ thống (\code{/system}):} Theo dõi dung lượng, tỷ lệ dùng lại và thực hiện dọn bản ghi hết hạn hoặc xóa toàn bộ \ui{Bộ nhớ đệm dùng chung Open-Meteo}.
+\end{itemize}
+
+\section{Xử lý sự cố thường gặp cho người dùng}
+\label{sec:trouble_user}
+
+\begin{table}[H]
+\centering
+\caption{Bảng tra cứu nhanh nguyên nhân và cách xử lý sự cố trên giao diện Weather Hub.}
+\label{tab:user_troubleshooting}
+{\footnotesize\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\textwidth}{|L{4.0cm}|L{4.8cm}|Y|}
+\hline
+\textbf{Tình huống gặp phải} & \textbf{Nguyên nhân} & \textbf{Cách xử lý} \\
+\hline
+Không gửi được tác vụ ở chế độ \ui{Tìm theo tên} & Mới gõ tên địa điểm nhưng chưa bấm \ui{Tìm địa điểm} hoặc chưa chọn mục trong \ui{Kết quả địa điểm}. & Nhấn \textbf{Enter} hoặc bấm \ui{Tìm địa điểm} rồi chọn kết quả mong muốn; hoặc chuyển sang \ui{Nhập tọa độ}. \\
+\hline
+Báo \textit{Không tìm thấy địa điểm} hoặc lỗi tra cứu tên & Từ khóa quá dài/chi tiết (có số nhà) hoặc kết nối tới Open-Meteo Geocoding tạm gián đoạn. & Gõ tên tỉnh/thành gọn hơn (ví dụ \code{Da Lat}, \code{Vinh Long}) hoặc chuyển sang nhập tọa độ trực tiếp. \\
+\hline
+Không thấy nút \ui{Tiếp tục với Google} hoặc đăng nhập Google báo lỗi & Hệ thống chưa điền \code{GOOGLE_CLIENT_ID}/\code{SECRET} trong \code{.env}, hoặc đăng nhập bằng tài khoản Admin. & Đăng nhập bằng tên đăng nhập \& mật khẩu; quản trị viên dùng tài khoản nội bộ theo quy định bảo mật. \\
+\hline
+Không gỡ được liên kết Google tại \ui{Thông tin cá nhân} & Tài khoản được tạo trực tiếp từ Google nên chưa có mật khẩu nội bộ dự phòng. & Kéo xuống mục \ui{Mật khẩu \& Bảo mật} để tạo mật khẩu đăng nhập trước, sau đó quay lại bấm \ui{Gỡ liên kết}. \\
+\hline
+Danh sách \ui{Bộ dữ liệu thứ hai} trống khi chọn So sánh & Không có bộ dữ liệu nào khác có khoảng ngày giao nhau và chứa cùng biến khí hậu đang chọn. & Thu thập thêm dữ liệu có khoảng ngày trùng cho địa điểm muốn đối chiếu hoặc đổi biến đang lọc. \\
+\hline
+Không vẽ được \ui{Dị thường nhiệt độ} hoặc \ui{Hoa gió} & Giai đoạn nền trùng với khoảng xem / thiếu tháng trùng đủ giờ (Dị thường), hoặc thiếu cặp gió (Hoa gió). & Chọn \ui{Nền từ}--\ui{Nền đến} tách biệt hoàn toàn với khoảng xem; kiểm tra lại biến có trong bộ dữ liệu. \\
+\hline
+Báo đạt giới hạn 5 lịch Live hoặc mở tab mới phải đăng nhập lại & Tài khoản đã bật đủ 5 lịch tự động; phiên đăng nhập lưu theo tab (\code{sessionStorage}) tối đa 12 giờ. & Tắt bớt 1 lịch cũ trong \ui{Kho dữ liệu}; đăng nhập lại trên tab mới (mọi dữ liệu đã lưu vẫn còn nguyên). \\
+\hline
+\end{tabularx}
+}
+\end{table}

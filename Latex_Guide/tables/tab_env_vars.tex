@@ -1,0 +1,39 @@
+% ==============================================================================
+% tables/tab_env_vars.tex - Danh muc bien moi truong xac minh tu ma nguon hien tai
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Các biến môi trường chính (đối chiếu \code{backend/app/core/config.py}, \code{docker-compose.yml}, \code{.env.example}).}
+\label{tab:env_vars}
+{\footnotesize\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\textwidth}{|L{4.3cm}|L{3.3cm}|Y|}
+\hline
+\textbf{Biến môi trường} & \textbf{Mặc định} & \textbf{Ý nghĩa và ràng buộc} \\
+\hline
+\code{CLIMATE_PROVIDER} & \code{open_meteo} & Nguồn thu thập chính \code{open_meteo} (hoặc \code{mock} khi thử nghiệm). Các nguồn \code{era5}, \code{era5_land_timeseries} chỉ giữ ở chế độ kế thừa để đọc lại dữ liệu cũ. \\
+\hline
+\code{DATABASE_URL} & Do Compose cấp (\code{postgresql://...}) & Runtime yêu cầu PostgreSQL 16 hợp lệ; \code{lifespan()} từ chối khởi động nếu thiếu hoặc sai scheme. \\
+\hline
+\code{POSTGRES_PASSWORD} & Bắt buộc trong \code{.env} & Mật khẩu PostgreSQL cho Docker Compose (chỉ gồm chữ cái, chữ số, \code{-}, \code{_} để an toàn trong URL kết nối). \\
+\hline
+\code{DATA_DIR} & \code{/app/data} (Docker) & Thư mục lưu artifact thu thập trong container (gắn vào named volume \code{artifacts}). \\
+\hline
+\code{AUTH_ENABLED} & \code{true} & Bật xác thực Bearer token và cô lập dữ liệu đa tài khoản theo \code{user_id}. \\
+\hline
+\code{ADMIN_USERNAME}, \code{ADMIN_PASSWORD} & \code{admin}, \code{None} & \code{ADMIN_PASSWORD} (8--128 ký tự) chỉ dùng để bootstrap tài khoản quản trị lần đầu; không ghi đè mật khẩu admin đã đổi trong DB. \\
+\hline
+\code{PUBLIC_APP_URL} & \code{http://localhost:8501} & Địa chỉ công khai của User App. Khi deploy chỉ cần đổi 1 biến này thành \code{https://tenmien.com}; backend tự suy ra callback OAuth và bật cookie \code{Secure}. \\
+\hline
+\code{GOOGLE_CLIENT_ID}, \code{GOOGLE_CLIENT_SECRET} & Trống & Thông tin OAuth2/OIDC thật từ Google Cloud Console; khi để trống, nút đăng nhập Google tự ẩn an toàn. \\
+\hline
+\code{GOOGLE_REDIRECT_URI}, \code{GOOGLE_APP_URL} & Trống, \code{http://localhost:8501} & Nếu \code{GOOGLE_REDIRECT_URI} để trống, hệ thống tự suy ra \code{{PUBLIC_APP_URL}/api/v1/auth/google/callback} đi qua Nginx cùng origin. \\
+\hline
+\code{API_PORT}, \code{APP_PORT}, \code{ADMIN_PORT} & \code{8000}, \code{8501}, \code{8502} & Cổng host bind vào \code{127.0.0.1} cho 3 dịch vụ \code{api}, \code{app}, \code{admin}. \\
+\hline
+\code{MAIN_APP_URL}, \code{ADMIN_BASE_URL} & \code{http://localhost:8501}, \code{:8502} & Biến runtime đưa vào \code{config.js} của Nginx để chuyển tiếp phiên Admin Handoff giữa User App và Admin Portal. \\
+\hline
+\code{CDS_URL}, \code{CDS_API_KEY}, \code{ERA5_SYNC_ENABLED} & \code{None}, \code{false} & Cấu hình kế thừa cho nguồn ERA5/CDS (không chạy đồng bộ ERA5 khi đang dùng \code{open_meteo}). \\
+\hline
+\end{tabularx}
+}
+\end{table}

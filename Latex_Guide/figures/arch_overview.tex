@@ -1,0 +1,78 @@
+% ==============================================================================
+% figures/arch_overview.tex - So do kien truc 4 dich vu Docker (React + FastAPI + PG16)
+% ==============================================================================
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    box/.style={draw=NavyPrimary, fill=SoftTint, rounded corners=4pt, thick, align=center, inner sep=5pt},
+    subbox/.style={draw=SlateSecondary, fill=white, rounded corners=3pt, align=center, inner sep=4pt, minimum height=1.2cm},
+    db/.style={draw=TealAccent, fill=SoftTint, rounded corners=4pt, thick, text width=6.4cm, minimum height=1.35cm, align=center, inner sep=5pt},
+    ext/.style={draw=AmberNote, fill=AmberBg, rounded corners=4pt, dashed, thick, text width=4.3cm, minimum height=1.35cm, align=center, inner sep=5pt},
+    arr/.style={-{Stealth[length=5pt]}, draw=NavyPrimary, line width=0.85pt},
+    darr/.style={{Stealth[length=5pt]}-{Stealth[length=5pt]}, draw=SlateSecondary, line width=0.85pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt}
+]
+    % Frontend Containers (Top)
+    \node[box, text width=6.0cm] (uapp) at (-4.0, 4.5) {
+        \textbf{User App (React 19 + Nginx :8501)}\\
+        \scriptsize Trang chủ/Poster, Thu thập, Kho, Biểu đồ, Hồ sơ, Thông báo
+    };
+    \node[box, text width=6.0cm] (aapp) at (4.0, 4.5) {
+        \textbf{Admin Portal (React 19 + Nginx :8502)}\\
+        \scriptsize Tổng quan, Tài khoản, Thu thập, Live, Thông báo, Poster, Hệ thống
+    };
+
+    % Backend Container (Middle)
+    \draw[draw=NavyPrimary, line width=1.1pt, rounded corners=5pt, fill=white] (-7.4, 0.2) rectangle (7.4, 2.85);
+    \node[font=\sffamily\bfseries\small, text=NavyPrimary] at (0, 2.46) {FastAPI Backend (:8000) --- backend/app/main.py (Python 3.12)};
+
+    \node[subbox, text width=3.2cm] (api) at (-5.3, 1.15) {\textbf{API Routers (17 tệp)}\\ \scriptsize Bearer, OAuth2, ContextVar};
+    \node[subbox, text width=3.2cm] (svc) at (-1.78, 1.15) {\textbf{Services}\\ \scriptsize Jobs, Live, Analysis, Export};
+    \node[subbox, text width=3.2cm] (prov) at (1.78, 1.15) {\textbf{Providers}\\ \scriptsize Open-Meteo, Singleflight};
+    \node[subbox, text width=3.2cm] (stor) at (5.3, 1.15) {\textbf{Storage (SOLID)}\\ \scriptsize Auth, Noti, Cache, Snapshots};
+
+    % Storage (Bottom)
+    \node[db] (pg) at (-2.1, -1.75) {
+        \textbf{PostgreSQL 16 (bắt buộc, volume \texttt{pgdata})}\\
+        \scriptsize Schema \texttt{weatherhub} + Row-Level Security (RLS theo \texttt{user\_id})\\
+        \scriptsize Tài khoản, OAuth, Thông báo, Cache chung, Snapshot \& Tác vụ
+    };
+    \node[db, draw=SlateSecondary, text width=4.6cm] (art) at (4.4, -1.75) {
+        \textbf{Volume \texttt{artifacts} (\texttt{/app/data})}\\
+        \scriptsize Lưu tệp thu thập, ảnh Poster\\
+        \scriptsize Sáng/Tối tải lên từ Admin
+    };
+
+    % External Services (Right)
+    \node[ext] (ext_om) at (11.1, 2.1) {
+        \textbf{Open-Meteo API}\\
+        \scriptsize Historical Forecast (18 biến),\\
+        \scriptsize Live Forecast \& Geocoding (HTTPS)
+    };
+    \node[ext] (ext_gg) at (11.1, 0.15) {
+        \textbf{Google OAuth2 / OIDC}\\
+        \scriptsize Đăng nhập, liên kết \& đổi\\
+        \scriptsize tài khoản Google qua callback
+    };
+
+    % Arrows (clean 90-degree / straight routing)
+    \draw[darr] (uapp.south) -- node[lbl, left=2pt] {Nginx \texttt{/api/} $\rightarrow$ HTTP JSON} (-4.0, 2.85);
+    \draw[darr] (aapp.south) -- node[lbl, right=2pt] {Nginx \texttt{/api/} + Handoff} (4.0, 2.85);
+    \draw[arr, dashed] (uapp.east) -- node[lbl, above=2pt] {\texttt{?handoff=}} (aapp.west);
+
+    \draw[arr] (api.east) -- (svc.west);
+    \draw[arr] (svc.east) -- (prov.west);
+    \draw[arr] (prov.east) -- (stor.west);
+
+    \draw[darr] (-2.1, 0.2) -- (pg.north);
+    \draw[darr] (4.4, 0.2) -- (art.north);
+
+    \draw[darr] (7.4, 2.1) -- (ext_om.west);
+    \draw[darr] (7.4, 0.15) -- (ext_gg.west);
+\end{tikzpicture}%
+}
+\caption{Kiến trúc 4 dịch vụ Docker (React 19 + Nginx, FastAPI, PostgreSQL 16) và các dịch vụ tích hợp của Weather Hub.}
+\label{fig:arch_overview}
+\end{figure}

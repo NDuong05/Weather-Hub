@@ -1,0 +1,209 @@
+% ==============================================================================
+% chapters/chapter2_developer_guide.tex - Chuong 2: Huong dan phat trien (Developer Guide)
+% ==============================================================================
+\chapter{HƯỚNG DẪN PHÁT TRIỂN (DEVELOPER GUIDE)}
+\label{chap:dev_guide}
+
+Chương này cung cấp tài liệu kỹ thuật đã kiểm chứng trực tiếp trên mã nguồn hiện hành (\code{backend/}, \code{web/}, \code{scripts/}, \code{tests/}, \code{Dockerfile}, \code{web/Dockerfile}, \code{docker-compose.yml}, \code{docs/SOLID_AUDIT.md}).
+
+\section{Kiến trúc tổng thể và cấu trúc mã nguồn}
+\label{sec:dev_arch}
+
+Weather Hub triển khai thống nhất theo kiến trúc \textbf{4 dịch vụ Docker Compose} gồm: \code{postgres} (PostgreSQL 16 Alpine), \code{api} (FastAPI chạy trên Python 3.12), \code{app} (React 19 + Nginx phục vụ User App tại \code{:8501}) và \code{admin} (React 19 + Nginx phục vụ Admin Portal tại \code{:8502}). Cả hai container frontend build từ cùng một mã nguồn \code{web/} (phân tách qua biến môi trường runtime \code{WEB_SURFACE=user|admin} tiêm vào \code{config.js}) và dùng Nginx reverse-proxy \code{/api/} sang \code{http://api:8000}. Tài liệu tương tác OpenAPI đặt tại \code{http://localhost:8000/docs} và điểm kiểm tra sức khỏe tại \code{http://localhost:8000/health}.
+
+\input{figures/arch_overview.tex}
+
+\subsection{Ngăn xếp công nghệ chính (\code{requirements.txt} \& \code{web/package.json})}
+{\raggedright
+\begin{itemize}
+    \item \textbf{Backend API \& Lập lịch:} Python 3.12 (Docker \code{python:3.12-slim}), \code{fastapi>=0.115.0}, \code{uvicorn>=0.30.0}, \code{pydantic>=2.7.0}, \code{pydantic-settings>=2.3.0}, \code{APScheduler>=3.10.0}.
+    \item \textbf{Xử lý dữ liệu \& Xuất Excel:} \code{pandas>=2.0.0}, \code{numpy>=1.24.0}, \code{xarray>=2024.6.0}, \code{netCDF4>=1.7.0}, \code{metpy>=1.7.0}, \code{openpyxl>=3.1.0}, \code{requests>=2.31.0}, \code{httpx>=0.27.0}, \code{cdsapi>=0.7.7}.
+    \item \textbf{Bảo mật, OAuth \& Database:} \code{pwdlib[argon2]>=0.2.1}, \code{google-auth>=2.40,<3}, \code{psycopg[binary,pool]>=3.2,<4}, \code{pytest>=8.0.0}.
+    \item \textbf{Frontend SPA (\code{web/}):} React 19.2, TypeScript 5.9, Vite 7.2, React Router 7.9, TanStack React Query 5.90, Plotly.js 3.3 (\code{react-plotly.js}), \code{lucide-react}, đóng gói multi-stage \code{node:24-alpine} $\rightarrow$ \code{nginx:stable-alpine}.
+\end{itemize}
+}
+
+\subsection{Tổ chức thư mục mã nguồn (đã tái cấu trúc 5/5 SOLID)}
+\begin{table}[H]
+\centering
+\caption{Cấu trúc các thành phần mã nguồn chính của Weather Hub.}
+\label{tab:source_map}
+{\footnotesize\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\textwidth}{|L{4.8cm}|Y|}
+\hline
+\textbf{Đường dẫn} & \textbf{Vai trò chính} \\
+\hline
+\code{Dockerfile}, \code{web/Dockerfile}, \code{docker-compose.yml}, \code{.env.example} & Đóng gói API Python 3.12, Frontend React/Nginx và triển khai 4 dịch vụ (\code{postgres}, \code{api}, \code{app}, \code{admin}) kèm volume \code{pgdata}, \code{artifacts}. \\
+\hline
+\code{backend/app/main.py}, \code{core/} & \code{create_app()}, \code{lifespan()} (kiểm tra PostgreSQL, bootstrap admin, khôi phục tác vụ, chạy Live Scheduler), cấu hình \code{Settings} (\code{config.py}), \code{ContextVar user_id}. \\
+\hline
+\code{backend/app/api/} (17 tệp) & Tách rõ theo miền: \code{auth}, \code{google_auth}, \code{profile}, \code{admin_common}, \code{admin_users}, \code{admin_system}, \code{admin_operations}, \code{poster}, \code{routes}, \code{collections}, \code{downloads}, \code{sources}, \code{web_support}, \code{stored_climate}, \code{climate}, \code{synchronization}, \code{auth_dependencies}. \\
+\hline
+\code{backend/app/domain/} & Schema Pydantic (\code{auth.py}, \code{schemas.py}, \code{stored.py}), danh mục 18 biến Open-Meteo (\code{open_meteo_variables.py}), quy tắc thời gian/gió/chất lượng/Live backoff. \\
+\hline
+\code{backend/app/services/}, \code{providers/} & \code{AuthService}, \code{DownloadJobService}, \code{LiveRefreshService}, \code{CollectionService}, \code{ClimateAnalysisService}, \code{web_export_service}; \code{OpenMeteoProvider}, \code{MockClimateProvider}, ERA5 kế thừa. \\
+\hline
+\code{backend/app/storage/} & \code{AuthRepository} hợp từ 4 mixin (\code{system_settings_repository}, \code{live_schedule_repository}, \code{audit_repository}, \code{google_profile_repository}), \code{CollectionRepository}, \code{JobRepository}, \code{SharedOpenMeteoCache}, \code{postgres.py} cùng 3 tệp SQL schema/migration. \\
+\hline
+\code{web/src/} & Entry \code{App.tsx}, \code{api.ts}, \code{auth.tsx}, \code{Login.tsx}, \code{Notifications.tsx}, \code{Toast.tsx}, \code{Skeleton.tsx}, \code{styles.css}, \code{features/posterShared.ts}, 13 module \code{features/user/} và 10 module \code{features/admin/}. \\
+\hline
+\code{tests/}, \code{web/tests/}, \code{scripts/}, \code{docs/SOLID_AUDIT.md} & 14 tệp \code{pytest} (85 test backend), 4 tệp \code{node --test} (26 test frontend), 7 script vận hành/chuyển môi trường và hồ sơ kiểm định kiến trúc SOLID. \\
+\hline
+\end{tabularx}
+}
+\end{table}
+
+\section{Thiết lập môi trường, triển khai Docker và chuyển đổi \texorpdfstring{Local $\leftrightarrow$ Production}{Local - Production}}
+\label{sec:dev_setup}
+
+\subsection{Khởi chạy chuẩn bằng Docker Compose + PostgreSQL 16}
+Đường chạy thống nhất là Docker Compose (không cần cài Python hay chạy Vite rời trên máy host):
+\begin{enumerate}
+    \item Tạo \code{.env} từ \code{.env.example} (chỉ tạo khi chưa có để không ghi đè khóa đang dùng), điền \code{POSTGRES_PASSWORD} (chữ cái, chữ số, \code{-}, \code{_}) và \code{ADMIN_PASSWORD} (8--128 ký tự cho lần khởi tạo đầu tiên).
+    \item Khởi chạy toàn bộ stack: \code{docker compose up --build -d} rồi kiểm tra trạng thái bằng \code{docker compose ps}. Dữ liệu database lưu trong volume \code{pgdata}, tệp thu thập và ảnh Poster lưu trong volume \code{artifacts} tại \code{/app/data}. \textbf{Không chạy} \code{docker compose down -v} nếu cần bảo toàn dữ liệu.
+    \item Cập nhật nhanh sau khi chỉnh sửa mã nguồn (không khởi động lại PostgreSQL):
+\begin{lstlisting}[language=bash]
+# Sau khi sua frontend trong web/src/:
+docker compose up -d --build --no-deps app admin
+
+# Sau khi sua backend trong backend/app/:
+docker compose up -d --build --no-deps api
+\end{lstlisting}
+\end{enumerate}
+
+\subsection{Cấu hình Google OAuth2/OIDC và chuyển đổi môi trường 1 bước}
+Luồng OAuth đi qua cùng origin Nginx (\code{/api/v1/auth/google/callback}) để cookie trạng thái \code{HttpOnly} (\code{SameSite=Lax}) hoạt động ổn định cả ở Local lẫn HTTPS Production. Khi \code{GOOGLE_REDIRECT_URI} để trống, \code{Settings.effective_google_redirect_uri} tự suy ra \code{{PUBLIC_APP_URL}/api/v1/auth/google/callback} và tự bật cờ \code{Secure} khi \code{PUBLIC_APP_URL} dùng \code{https://}. Để chuyển đổi giữa Local và Production chỉ bằng 1 lệnh mà không sửa mã nguồn:
+\begin{lstlisting}[language=bash]
+# Windows (PowerShell): chuyen sang Production voi ten mien that
+.\scripts\switch_env.ps1 -Mode prod -Domain https://tenmien-cua-ban.com -Apply
+
+# Linux / macOS:
+./scripts/switch_env.sh prod https://tenmien-cua-ban.com --apply
+\end{lstlisting}
+Sau khi chạy script, dán đúng dòng \textit{Authorized redirect URI} được in ra vào Google Cloud Console.
+
+\subsection{Danh mục biến môi trường}
+\input{tables/tab_env_vars.tex}
+
+\section{Quyết định thiết kế và lưu ý kỹ thuật quan trọng}
+\label{sec:dev_decisions}
+
+\begin{itemize}
+    \item \textbf{Phân tầng chuẩn 5/5 SOLID (\code{docs/SOLID_AUDIT.md}):} Backend tuân thủ nghiêm ngặt luồng một chiều \code{api/} (HTTP/xác thực) $\rightarrow$ \code{services/} (nghiệp vụ) $\rightarrow$ \code{storage/} \& \code{providers/} (DB \& API ngoài). Tầng \code{api/} không truy cập trực tiếp thuộc tính nội bộ \code{._repository} của service.
+    \item \textbf{Nguồn mặc định Open-Meteo (18 biến) và ERA5 kế thừa:} \code{CLIMATE_PROVIDER=open_meteo} dùng Open-Meteo Historical Forecast (GFS) cho phản hồi nhanh và hỗ trợ Live Refresh. \code{DownloadJobService.create_job()} chặn tạo tác vụ mới cho \code{era5}/\code{era5_land_timeseries} khi ở chế độ Open-Meteo, nhưng vẫn cho phép đọc và phân tích các bộ ERA5 lịch sử đã lưu.
+    \item \textbf{Ba thế hệ API đọc dữ liệu:} Tuyến chuẩn hiện hành là \code{/api/v1/collections/{id}/*} (\code{CollectionService}), làm việc với snapshot bất biến. Hai nhóm \code{/api/v1/stored/climate/*} và \code{/api/v1/climate/*} là tuyến kế thừa. Mọi tính năng mới trên React UI đi qua \code{CollectionService}.
+    \item \textbf{Lưu trữ Kelvin và dịch giờ biến tích lũy:} Nhiệt độ và điểm sương lưu bằng \textbf{Kelvin (K)} trong DB (cộng $+273{,}15$ khi lưu, trừ $-273{,}15$ khi trả \textdegree C) để đồng nhất schema giữa Open-Meteo và ERA5. Các biến tích lũy (\code{total_precipitation}, \code{surface_solar_radiation_downwards}, \code{showers}) dịch truy vấn $[start+1\text{h}, end+1\text{h}]$ rồi trừ $1\text{h}$ trước khi tổng hợp ngày/tháng/năm.
+    \item \textbf{Quy ước giao diện \& phản hồi một kênh:} Chủ đề Sáng dùng xanh ngọc (\texttt{\#0F766E}) trên nền trắng; chủ đề Tối dùng xanh dương (\texttt{\#2563EB}/\texttt{\#60A5FA}) trên nền tối sâu (\texttt{\#0B0E14}). Lỗi/thành công từ hành động người dùng chỉ phát qua \code{toastStore.ts} (không hiển thị trùng banner inline); các modal danh sách biến dùng \code{createPortal(..., document.body)} để tránh bị cắt bởi vùng cuộn hoặc animation transform.
+    \item \textbf{Khởi tạo Admin an toàn:} \code{lifespan()} gọi \code{provision_admin()}, chỉ đặt mật khẩu khi tài khoản \code{ADMIN_USERNAME} chưa tồn tại --- không ghi đè mật khẩu đã đổi qua Admin Portal.
+\end{itemize}
+
+\section{Lưu trữ dữ liệu: PostgreSQL 16 tập trung và RLS}
+\label{sec:dev_storage}
+
+Khi khởi tạo \code{ConnectionPool} trong \code{backend/app/storage/postgres.py}, hệ thống dùng khóa \code{pg_advisory_xact_lock} để áp dụng lần lượt \code{postgres_schema.sql} (nếu là DB mới) và 2 tệp migration lũy đẳng \code{google_auth_schema.sql}, \code{notifications_schema.sql}, đồng thời gán role không đặc quyền \code{weatherhub_runtime} (\code{NOBYPASSRLS}) ở mỗi phiên truy vấn.
+
+\begin{table}[H]
+\centering
+\caption{Kiến trúc các vùng bảng trong schema \code{weatherhub} (PostgreSQL 16).}
+\label{tab:db_layers}
+{\footnotesize\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\textwidth}{|L{1.5cm}|L{4.0cm}|L{3.2cm}|Y|}
+\hline
+\textbf{Lớp} & \textbf{Vùng chức năng} & \textbf{Cô lập \& Cơ chế} & \textbf{Các bảng chính trong schema \code{weatherhub}} \\
+\hline
+Lớp 1 & Quản trị, OAuth \& Thông báo & Role \code{weatherhub_runtime}, lọc quyền tại tầng repo & \code{users} (\code{display_name}, \code{avatar_url}), \code{google_identities}, \code{google_login_tickets}, \code{google_link_intents}, \code{auth_sessions}, \code{admin_handoffs}, \code{admin_audit_logs}, \code{system_settings}, \code{system_notifications} (\code{recipient_user_id}, \code{source}, \code{event_type}), \code{notification_reads}, \code{collection_live_schedules} (riêng cấu hình và ảnh Poster lưu trong volume \code{artifacts} tại \code{data/poster/}). \\
+\hline
+Lớp 2 & Cache dùng chung & Dùng chung liên tài khoản, TTL Live = 1800s & \code{shared_location_grids}, \code{shared_hourly_observations}. \\
+\hline
+Lớp 3a & Kho snapshot theo user & RLS bắt buộc theo \code{weatherhub.user_id} & 6 bảng snapshot (\code{collections}, \code{collection_observations}, \code{collection_variables}, \code{collection_grids}, \code{collection_artifacts}, \code{collection_quality_issues}) + 3 bảng cache kế thừa (\code{climate_points}, \code{climate_locations}, \code{climate_areas}). \\
+\hline
+Lớp 3b & Tác vụ \& Đồng bộ theo user & RLS bắt buộc theo \code{weatherhub.user_id} & \code{download_jobs}, \code{download_quality_issues}, \code{synchronization_states}. \\
+\hline
+\end{tabularx}
+}
+\end{table}
+
+\clearpage
+\section{Các luồng xử lý cốt lõi}
+\label{sec:dev_flows}
+
+\subsection{Thu thập nền theo mốc tiến độ, Shared Cache, Singleflight và Hợp nhất}
+\begin{enumerate}
+    \item \code{POST /api/v1/downloads} gọi \code{DownloadJobService.create_job()}, kiểm tra mốc kết thúc $\le \text{latest\_weather\_hour()}$ (UTC+7), dò bộ đích cùng điểm lưới (\code{find_open_meteo_target()}), trả \code{HTTP 202} và đẩy \code{run_job()} vào \code{BackgroundTasks}.
+    \item Tiến độ tác vụ được cập nhật đơn điệu vào \code{download_jobs.progress} qua \code{JobRepository.update_progress()} (dùng \code{CASE WHEN} tương thích cả PostgreSQL lẫn SQLite): 0\% (hàng đợi) $\rightarrow$ 15\% (\code{claim_running}) $\rightarrow$ 25\%--70\% (tải từ Open-Meteo qua \code{Singleflight} + \code{SharedOpenMeteoCache} chỉ bù ngày thiếu) $\rightarrow$ 85\% (kiểm định \& gộp) $\rightarrow$ 100\% (\code{_complete}). Frontend \code{CollectPage.tsx} polling mỗi 750\,ms và nội suy mượt giữa các mốc.
+    \item Dưới khóa \code{collection_lock(user_id, target)}, \code{CollectionRepository.finish()} hợp nhất nguyên tử (\code{ON CONFLICT DO UPDATE}), gộp tối đa 5000 cảnh báo chất lượng và tính lại \code{collected_intervals}. Hủy tác vụ đặt cờ \code{cancelling} để dừng an toàn tại \code{check_cancelled()}.
+\end{enumerate}
+
+\subsection{Live Scheduler, Adaptive Backoff và Thông báo riêng tự động}
+\code{start_live_scheduler()} dùng \code{APScheduler} quét mỗi \textbf{60 giây} (\code{max_instances=1}, \code{coalesce=True}). Thời điểm đến hạn căn theo đầu giờ chẵn: $t_{\text{next}} = \lfloor t_{\text{last}}/3600 \rfloor \times 3600 + \Delta_{\text{eff}} \times 3600$. Hàm \code{adaptive_backoff()} giãn chu kỳ theo thời gian nhàn rỗi từ \code{users.last_active_at} ($<6\text{h}$ giữ nguyên; $6\text{--}24\text{h} \rightarrow \max(\Delta_{\text{req}}, 6)$; $24\text{h--}7\text{d} \rightarrow \max(\Delta_{\text{req}}, 24)$; $\ge 7\text{d}$ tự tắt với \code{disabled_reason="inactive_7_days"}). Các tuyến GET thụ động (\code{passive: true} / header \code{X-WeatherHub-Passive}) và \code{automatic=true} không làm mới \code{last_active_at}.
+
+\textbf{Cơ chế thông báo toàn hệ thống \& riêng tư (\code{system_settings_repository.py}):}
+\begin{itemize}
+    \item Cột \code{recipient_user_id} (\code{NULL} = toàn hệ thống, khác \code{NULL} = riêng cho 1 user) và \code{source} (\code{manual} / \code{system}). Truy vấn feed và thao tác \code{mark_notifications_read()} luôn lọc chặt theo \code{recipient_user_id IS NULL OR recipient_user_id = user_id} (khách ẩn danh chỉ thấy tin \code{NULL}).
+    \item Hàm \code{create_system_notification()} hỗ trợ chống lặp theo cửa sổ \code{cooldown_seconds} (6 giờ cho \code{live_refresh_error}); \code{_expire_live()} dùng \code{RETURNING} để chỉ phát 1 thông báo \code{live_inactive_7d} đúng thời điểm lịch chuyển từ bật sang tắt. Các thao tác quản trị (\code{admin_operations.py}, \code{admin_users.py}) và bảo mật cá nhân (\code{auth_service.py}) đều phát thông báo riêng tự động.
+\end{itemize}
+
+\subsection{So sánh hai bộ dữ liệu theo khoảng ngày trùng \& Luồng Google OAuth2/OIDC}
+\begin{itemize}
+    \item \textbf{So sánh hai bộ dữ liệu (\code{variableCatalog.ts}, \code{DerivedCharts.tsx}):} Các hàm thuần \code{resolveCollectionWindow()}, \code{intersectTimeRanges()} và \code{filterComparableCollections()} lọc tự động danh sách bộ thứ hai có giao nhau ít nhất 1 mốc giờ tròn, có điểm lưới và cùng biến. Khi vẽ, cả hai bộ được truy vấn bằng cùng đoạn \code{[overlap.start, overlap.end]} và căn trục thời gian chung theo hợp mốc giờ (\code{categoryarray}) nên loại bỏ triệt để lỗi vượt biên khoảng yêu cầu gốc.
+    \item \textbf{Google OAuth2/OIDC (\code{google_auth.py}, \code{google_profile_repository.py}):} Hỗ trợ 2 luồng qua chung endpoint \code{/api/v1/auth/google/callback}: (1) Đăng nhập/đăng ký dùng \code{state} + \code{nonce} + cookie \code{HttpOnly} + mã \code{challenge}/\code{verifier} SHA-256 đổi vé một lần (\code{google_login_tickets}); (2) Liên kết/đổi Google qua \code{google_link_intents} có xác thực lại mật khẩu khi đổi tài khoản và dùng \code{pg_advisory_xact_lock} chống tranh chấp cùng Google \code{sub}, đảm bảo chuyển đổi nguyên tử không mất dữ liệu user.
+\end{itemize}
+
+\section{Bảo mật, REST API và Checklist mở rộng}
+\label{sec:dev_api_ext}
+
+\subsection{Cơ chế bảo mật cốt lõi}
+Mật khẩu băm \textbf{Argon2id}; session token, vé Google Login, Google Link Intent và vé Admin Handoff (hiệu lực 300s) lưu dạng băm \textbf{SHA-256}; tài khoản quản trị bị chặn hoàn toàn khỏi luồng Google OAuth; dữ liệu tenant cô lập bằng PostgreSQL RLS; xuất CSV và Excel tự chống Excel Formula Injection (\code{cell.data_type = "s"} và tiền tố escape cho chuỗi bắt đầu bằng \code{=,+,-,@}); tuyệt đối không đưa bí mật vào biến \code{VITE_*} hay \code{config.js}.
+
+\subsection{Danh mục các nhóm REST API chính}
+Chi tiết lược đồ request/response và thử nghiệm trực tiếp có tại \code{http://localhost:8000/docs}.
+
+\input{tables/tab_api_summary.tex}
+
+\subsection{Checklist mở rộng hệ thống}
+{\raggedright\small
+\begin{itemize}
+    \item \textbf{Thêm biến khí tượng mới:} Cập nhật đồng bộ \code{VARIABLES} (\code{backend/app/domain/open_meteo_variables.py}), \code{ACCUMULATED_VARIABLES} nếu là biến tích lũy (\code{backend/app/services/aggregation.py}), \code{VARIABLE_CATALOG} (\code{web/src/features/user/variableCatalog.ts}) và bổ sung test trong \code{tests/test_open_meteo_catalog.py} \& \code{web/tests/variableCatalog.test.mjs}.
+    \item \textbf{Thêm endpoint REST mới:} Khai báo router trong \code{backend/app/api/}, đăng ký vào \code{create_app()} (\code{backend/app/main.py}) và đồng bộ kiểu/gọi hàm trong \code{web/src/api.ts}. Nếu là endpoint polling thụ động, gửi cờ \texttt{\{ passive: true \}} từ frontend (hoặc thêm vào \code{_PASSIVE_GET_ROUTES}) để không làm sai lệch Adaptive Backoff.
+    \item \textbf{Thêm sự kiện thông báo tự động:} Gọi \code{repository.create_system_notification(user_id, title=..., message=..., level=..., event_type=..., cooldown_seconds=...)} tại tầng service/router sau khi thao tác chính thành công, kèm kiểm thử trong \code{tests/test_notifications.py}.
+    \item \textbf{Thêm migration schema PostgreSQL:} Tạo hoặc cập nhật tệp SQL lũy đẳng (\code{ADD COLUMN IF NOT EXISTS}, \code{CREATE INDEX IF NOT EXISTS}), cập nhật tương ứng \code{postgres_schema.sql} + SQLite fallback trong \code{auth_repository.py}, và đăng ký thực thi trong \code{postgres.py:pool()}.
+\end{itemize}
+}
+
+\section{Kiểm thử tự động, Scripts và Cẩm nang vận hành}
+\label{sec:dev_test_debug}
+
+\subsection{Chạy kiểm thử tự động (Backend \& Frontend)}
+Hệ thống duy trì hai bộ kiểm thử tự động hoàn toàn ngoại tuyến (không cần bật API hay PostgreSQL ngoài):
+\begin{itemize}
+    \item \textbf{Backend (\code{tests/} --- 14 tệp, 85 test):} Bao phủ xác thực, hồ sơ \& liên kết Google OAuth, thông báo riêng/tự động, thu thập, cache/singleflight, Live Refresh, phân tích, xuất Excel, Poster API và bảo mật.
+    \item \textbf{Frontend (\code{web/tests/} --- 4 tệp, 26 test):} Bao phủ quản lý phiên/API (\code{api.test.mjs}), ghim Trang chủ (\code{pins.test.mjs}), hàng đợi Toast (\code{toast.test.mjs}), danh mục biến \& thuật toán lọc khoảng ngày trùng (\code{variableCatalog.test.mjs}).
+\end{itemize}
+\begin{lstlisting}[language=bash]
+# 1. Kiem thu Backend (tu thu muc goc repo)
+.\.venv\Scripts\python.exe -m pytest -q
+
+# 2. Kiem tra TypeScript, build production va chay unit test Frontend
+npm --prefix web run typecheck
+npm --prefix web run build
+npm --prefix web test
+
+# 3. Kiem tra tinh hop le cua cau hinh Docker Compose (khong in mat khau)
+docker compose config --quiet
+\end{lstlisting}
+
+{\raggedright
+\textbf{Thư mục \code{scripts/} (7 công cụ):} \code{switch_env.ps1} và \code{switch_env.sh} (chuyển cấu hình Local $\leftrightarrow$ Production 1 bước), \code{migrate_sqlite_to_postgres.py} (chuyển dữ liệu SQLite lịch sử ngoại tuyến, có \code{--dry-run}), \code{export_data.py}, \code{import_data.py}, \code{check_demo_data.py} và \code{agent_fixtures.py}.\par
+}
+
+\subsection{Cẩm nang gỡ lỗi và vận hành cho Developer}
+\begin{itemize}
+    \item \textbf{Khôi phục hoặc đổi mật khẩu Admin gốc:} Đặt \code{ADMIN_PASSWORD} trong \code{.env} chỉ có tác dụng khi tài khoản \code{admin} chưa tồn tại; mật khẩu đã đổi qua Admin Portal luôn giữ nguyên trong PostgreSQL.
+    \item \textbf{Truy vấn kiểm tra nhanh PostgreSQL khi Docker đang chạy:}
+\begin{lstlisting}[language=bash]
+docker compose exec postgres psql -U weatherhub -d weatherhub -c "SELECT id, username, display_name, is_admin, is_active FROM weatherhub.users;"
+\end{lstlisting}
+    \item \textbf{Thay đổi giao diện chưa xuất hiện trên \code{:8501}/\code{:8502}:} Container \code{app}/\code{admin} phục vụ bản build Nginx tĩnh; cần chạy \code{docker compose up -d --build --no-deps app admin} và bấm \code{Ctrl+F5}.
+    \item \textbf{Lỗi \code{redirect_uri_mismatch} khi đăng nhập Google:} Đối chiếu chính xác dòng \textit{Authorized redirect URI} trên Google Cloud Console với \code{{PUBLIC_APP_URL}/api/v1/auth/google/callback} (ở Local là \code{http://localhost:8501/api/v1/auth/google/callback}, không dùng cổng \code{:8000}).
+    \item \textbf{Chẩn đoán tác vụ kẹt hoặc lỗi Live Refresh:} Xem log trực tiếp bằng \code{docker compose logs -f api} và kiểm tra bảng \code{download_jobs}, \code{collection_live_schedules}, \code{system_notifications} trong schema \code{weatherhub}.
+\end{itemize}

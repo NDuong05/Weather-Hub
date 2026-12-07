@@ -1,0 +1,37 @@
+% ==============================================================================
+% tables/tab_api_summary.tex - Tom tat cac nhom REST API theo ma nguon hien tai
+% ==============================================================================
+\begin{table}[htbp]
+\centering
+\caption{Tổng hợp các nhóm REST API của Weather Hub Backend (\code{backend/app/api/}).}
+\label{tab:api_summary}
+{\footnotesize\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\textwidth}{|L{3.7cm}|Y|L{2.5cm}|}
+\hline
+\textbf{Nhóm / Tệp nguồn} & \textbf{Các endpoint tiêu biểu} & \textbf{Quyền truy cập} \\
+\hline
+System (\code{routes.py}) & \code{GET /health}, \code{GET /api/v1/system/notifications} (trả kèm \code{unread_personal_count}, \code{unread_global_count}), \code{POST /api/v1/system/notifications/read} & Công khai / User \\
+\hline
+Auth (\code{auth.py}) & \code{POST /api/v1/auth/{register,login,logout}}, \code{GET /api/v1/auth/me}, \code{POST /api/v1/auth/admin/handoff{,/redeem}} & Công khai / User / Admin \\
+\hline
+Google OAuth (\code{google_auth.py}) & \code{GET /api/v1/auth/google/{status,start,link/start,callback}}, \code{POST /api/v1/auth/google/{link/prepare,redeem}} & Công khai / User (chặn Admin) \\
+\hline
+Profile (\code{profile.py}) & \code{GET/PATCH /api/v1/auth/profile}, \code{POST /api/v1/auth/profile/{password,sessions/revoke-others,google/unlink}} & User \\
+\hline
+Poster (\code{poster.py}) & \code{GET /api/v1/poster}, \code{GET /api/v1/poster/image/{filename}}, \code{GET/PUT /api/v1/auth/admin/poster}, \code{POST /api/v1/auth/admin/poster/image} & Công khai / Admin \\
+\hline
+Admin Users (\code{admin_users.py}) & \code{GET/POST /api/v1/auth/users}, \code{PATCH/DELETE /api/v1/auth/users/{id}}, \code{POST .../users/{id}/{reset-password,revoke-sessions}} & Admin (\code{is_admin=True}) \\
+\hline
+Admin System (\code{admin_system.py}) & \code{GET/POST /api/v1/auth/admin/notifications} (lọc \code{scope}/\code{source}, gửi nhiều user), \code{PATCH/DELETE .../notifications/{id}}, \code{POST/DELETE .../shared-cache*}, \code{POST .../health/ping}, \code{GET .../audit-logs} & Admin (\code{is_admin=True}) \\
+\hline
+Admin Ops (\code{admin_operations.py}) & \code{GET /api/v1/auth/admin/{overview,live-schedules,collection-history}}, \code{POST .../live-schedules/*}, \code{POST .../jobs/{uid}/{jid}/cancel}, \code{DELETE .../collections/*} & Admin (\code{is_admin=True}) \\
+\hline
+Downloads \& Sources (\code{downloads.py}, \code{sources.py}) & \code{POST /api/v1/downloads} (202), \code{GET /api/v1/jobs}, \code{GET /api/v1/jobs/{id}{,/quality}}, \code{POST /api/v1/jobs/{id}/cancel}, \code{GET /api/v1/sources/open_meteo/variables} & User \\
+\hline
+Collections \& Web (\code{collections.py}, \code{web_support.py}) & \code{GET /api/v1/collections}, \code{GET/DELETE .../collections/{id}}, \code{GET/PUT .../live}, \code{POST .../refresh}, \code{GET .../{quality,timeseries,aggregate,statistics,trend,heatmap,map,timeseries.csv,export.xlsx}}, \code{GET /api/v1/places} & User \\
+\hline
+Legacy (\code{stored_climate.py}, \code{climate.py}, \code{synchronization.py}) & \code{/api/v1/stored/climate/*}, \code{/api/v1/climate/*}, \code{/api/v1/synchronization/*} (\code{POST /run} trả 409 khi dùng \code{open_meteo}) & User \\
+\hline
+\end{tabularx}
+}
+\end{table}

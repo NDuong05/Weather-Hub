@@ -1,0 +1,35 @@
+% ==============================================================================
+% tables/tab_chart_types.tex - Cac khoi truc quan hoa va 6 bieu do phan tich Plotly
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Các biểu đồ chính và 6 loại biểu đồ phân tích chuyên sâu trên trang Biểu đồ.}
+\label{tab:chart_types}
+{\footnotesize\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|L{3.5cm}|L{4.6cm}|Y|}
+\hline
+\textbf{Loại biểu đồ} & \textbf{Mục đích phân tích} & \textbf{Điều kiện áp dụng \& lưu ý thao tác} \\
+\hline
+\multicolumn{3}{|l|}{\textbf{Tự động hiển thị ngay sau khi bấm \ui{Áp dụng bộ lọc}}} \\
+\hline
+Chuỗi thời gian đa biến & Theo dõi diễn biến nhiều biến cùng lúc theo Giờ, Ngày, Tháng hoặc Năm. & Chọn nhiều biến bằng \ui{VariableChipPicker}. Biến tích lũy (mưa, bức xạ) tự cộng tổng khi chọn phép \ui{Tự động}; Hướng gió ngắt nét khi nhảy qua mốc $0^\circ/360^\circ$. Kèm nút \ui{Tải CSV} và bảng dữ liệu. \\
+\hline
+Thống kê và xu hướng & Xem KPI (\textit{Trung bình, Nhỏ nhất, Lớn nhất, Số mẫu}) và chiều hướng tuyến tính. & Bấm \ui{Xem thống kê} để tính cho toàn bộ biến đã chọn; hỗ trợ nút \ui{Tải Excel dữ liệu gốc}. Xu hướng tuyến tính yêu cầu $\ge 2$ quan sát hợp lệ và không áp dụng cho Hướng gió. \\
+\hline
+\multicolumn{3}{|l|}{\textbf{6 loại trong khối \ui{Biểu đồ phân tích} (dùng chung bộ lọc thời gian đã áp dụng)}} \\
+\hline
+1. Nhiệt đồ năm -- tháng & Ma trận màu theo 12 tháng $\times$ các năm để nhận diện mùa vụ. & Áp dụng cho biến vô hướng đầu tiên đang chọn (khác Hướng gió). Các tháng thiếu giờ được để trống, không nội suy giả. \\
+\hline
+2. Hoa gió & Phân bố tần suất gió theo 8 hướng (B, ĐB, Đ, ĐN, N, TN, T, TB) và 4 dải tốc độ. & Yêu cầu bộ dữ liệu có cặp \code{wind_speed}/\code{wind_direction} (hoặc thành phần gió $u, v$). Hiển thị riêng tỷ lệ \% gió lặng ($0$\,m/s). \\
+\hline
+3. Khí hậu tháng & Biểu đồ kép gồm đường Nhiệt độ trung bình tháng (\textdegree C) và cột Tổng mưa tháng (mm). & Yêu cầu bộ dữ liệu có đồng thời biến nhiệt độ và lượng mưa; chỉ vẽ các tháng đủ dữ liệu cả hai biến. \\
+\hline
+4. Dị thường nhiệt độ & Nhiệt đồ độ lệch nhiệt độ ($\Delta$\textdegree C) so với trung bình cùng tháng của giai đoạn nền. & Cần nhập \ui{Nền từ} và \ui{Nền đến} hợp lệ, tách biệt hoàn toàn với khoảng xem và có tháng trùng nhau đủ dữ liệu. \\
+\hline
+5. Bản đồ thời tiết & Bản đồ điểm màu (\code{scattergeo}) biểu diễn giá trị trung bình theo tọa độ lưới. & Chọn biến vô hướng; lấy mẫu tối đa 64 điểm lưới đủ dữ liệu và tự căn khung bản đồ theo vị trí. \\
+\hline
+6. So sánh hai bộ dữ liệu & Đối chiếu trực tiếp 2 bộ dữ liệu trên cùng một biến và cùng chu kỳ gộp. & \textbf{Tự động lọc} danh sách bộ thứ hai chỉ giữ các bộ có khoảng ngày giao nhau và cùng biến; tự truy vấn và vẽ đúng trên \textbf{khoảng ngày trùng} của 2 bộ. \\
+\hline
+\end{tabularx}
+}
+\end{table}

@@ -1,0 +1,57 @@
+% ==============================================================================
+% chapters/00_cover.tex - Trang bia (dong bo layout voi Latex_Report/frontmatter/cover.tex)
+% ==============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=1.8pt, color=NavyPrimary]
+        ($(current page.north west)+(2.2cm,-2.0cm)$)
+        rectangle
+        ($(current page.south east)+(-1.6cm,2.0cm)$);
+    \draw[line width=0.6pt, color=NavyPrimary]
+        ($(current page.north west)+(2.35cm,-2.15cm)$)
+        rectangle
+        ($(current page.south east)+(-1.75cm,2.15cm)$);
+\end{tikzpicture}
+
+\begin{center}
+    {\fontsize{14pt}{17pt}\selectfont\bfseries TRƯỜNG ĐẠI HỌC SÀI GÒN}\\[4pt]
+    {\fontsize{13pt}{16pt}\selectfont\bfseries KHOA CÔNG NGHỆ THÔNG TIN}\\[6pt]
+    \rule{6cm}{0.8pt}
+
+    \vspace{0.8cm}
+
+    \includegraphics[width=2.8cm]{figures/sgu_logo.jpg}
+
+    \vspace{0.9cm}
+
+    {\fontsize{14pt}{18pt}\selectfont\bfseries MÔN: SEMINAR CHUYÊN ĐỀ}
+
+    \vspace{0.8cm}
+
+    {\fontsize{15pt}{21pt}\selectfont\bfseries\color{NavyPrimary}
+        ĐỀ TÀI: XÂY DỰNG NỀN TẢNG HỖ TRỢ THU THẬP\\
+        VÀ PHÂN TÍCH DỮ LIỆU KHÍ TƯỢNG\\
+        TÍCH HỢP TRỢ LÝ AI (WEATHER HUB)
+    }
+
+    \vspace{1.0cm}
+
+    {\fontsize{13pt}{17pt}\selectfont\bfseries NHÓM 21}\\[8pt]
+    \begin{tabular}{ll}
+        1. Nguyễn Dương     & MSSV: 3123560011 \\
+        2. Hồ Quốc Đạt      & MSSV: 3123560016 \\
+        3. Đỗ Hữu Lộc       & MSSV: 3123410201 \\
+        4. Nguyễn Đức Minh  & MSSV: 3123410218 \\
+        5. Nguyễn Tuấn Kiệt & MSSV: 3123560044 \\
+    \end{tabular}
+
+    \vspace{1.1cm}
+
+    {\fontsize{13pt}{17pt}\selectfont\bfseries Giảng viên hướng dẫn: GV: Phạm Thế Bảo}
+
+    \vfill
+
+    {\fontsize{13pt}{17pt}\selectfont\bfseries Thành phố Hồ Chí Minh, năm 2026}
+\end{center}
+\end{titlepage}
