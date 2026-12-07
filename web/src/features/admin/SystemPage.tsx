@@ -3,6 +3,7 @@ import { Database, Trash2 } from 'lucide-react';
 import Metrics from './Metrics';
 import { bytes, count } from './DashboardWidgets';
 import { api } from '../../api';
+import { confirmDialog } from '../../ConfirmDialog';
 import { MetricsSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 
@@ -77,19 +78,33 @@ export function SystemPage() {
               <h3>Bảo trì bộ nhớ đệm</h3>
               <p className="muted">Dọn bản ghi trực tiếp hết hạn để tiết kiệm dung lượng, hoặc xóa toàn bộ cache khi cần làm mới hoàn toàn.</p>
               <div className="toolbar">
-                <button className="button secondary" disabled={busy} onClick={() => {
-                  if (window.confirm('Dọn các bản ghi trực tiếp hết hạn?')) void action(async () => {
-                    const result = await api<{ stats: Cache }>(`${admin}/shared-cache/prune`, { method: 'POST' });
-                    setCache(result.stats);
-                  }, 'Đã dọn bộ nhớ đệm dữ liệu trực tiếp hết hạn.');
+                <button className="button secondary" disabled={busy} onClick={async () => {
+                  if (await confirmDialog({
+                    title: 'Dọn bản ghi hết hạn',
+                    message: 'Dọn các bản ghi dữ liệu trực tiếp đã hết hạn khỏi bộ nhớ đệm dùng chung?',
+                    confirmLabel: 'Dọn bản ghi',
+                    tone: 'warning',
+                  })) {
+                    void action(async () => {
+                      const result = await api<{ stats: Cache }>(`${admin}/shared-cache/prune`, { method: 'POST' });
+                      setCache(result.stats);
+                    }, 'Đã dọn bộ nhớ đệm dữ liệu trực tiếp hết hạn.');
+                  }
                 }}>
                   <Trash2 size={15} aria-hidden="true" /><span>Dọn bản ghi hết hạn</span>
                 </button>
-                <button className="button danger" disabled={busy} onClick={() => {
-                  if (window.confirm('Xóa toàn bộ bộ nhớ đệm dùng chung và đặt lại bộ đếm?')) void action(async () => {
-                    const result = await api<{ stats: Cache }>(`${admin}/shared-cache`, { method: 'DELETE' });
-                    setCache(result.stats);
-                  }, 'Đã xóa sạch bộ nhớ đệm dùng chung.');
+                <button className="button danger" disabled={busy} onClick={async () => {
+                  if (await confirmDialog({
+                    title: 'Xóa sạch bộ nhớ đệm',
+                    message: 'Xóa toàn bộ bộ nhớ đệm dùng chung Open-Meteo và đặt lại bộ đếm thống kê?',
+                    confirmLabel: 'Xóa sạch cache',
+                    tone: 'danger',
+                  })) {
+                    void action(async () => {
+                      const result = await api<{ stats: Cache }>(`${admin}/shared-cache`, { method: 'DELETE' });
+                      setCache(result.stats);
+                    }, 'Đã xóa sạch bộ nhớ đệm dùng chung.');
+                  }
                 }}>
                   <Trash2 size={15} aria-hidden="true" /><span>Xóa sạch bộ nhớ đệm</span>
                 </button>

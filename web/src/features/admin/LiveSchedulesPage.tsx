@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Pause, Play, RefreshCw, Trash2, X } from 'lucide-react';
+import { Pause, Play, RefreshCw, Trash2 } from 'lucide-react';
 import Metrics from './Metrics';
 import { api } from '../../api';
+import { confirmDialog, type ConfirmOptions } from '../../ConfirmDialog';
+import CustomSelect from '../../CustomSelect';
+import DetailModal from '../../DetailModal';
 import { MetricsSkeleton, TableSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
+import TablePagination, { clampPage } from '../user/TablePagination';
 import { cleanPlaceName } from '../user/variableCatalog';
 
 type Schedule = {
@@ -34,13 +38,14 @@ export function LiveSchedulesPage() {
   const [schedules, setSchedules] = useState<Schedule[] | null>(null);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState(''); const [view, setView] = useState('Cần quản lý'); const [interval, setInterval] = useState('');
+  const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState<string | null>(null); const [chosen, setChosen] = useState(1);
 
   const load = async () => { const result = await api<{ schedules: Schedule[] }>(`${root}/live-schedules`); setSchedules(result.schedules); };
   useEffect(() => { load().catch(e => setError(message(e))); }, []);
 
-  const action = async (path: string, method: string, confirmation: string, body?: object) => {
-    if (!window.confirm(confirmation)) return;
+  const action = async (path: string, method: string, confirmation: ConfirmOptions, body?: object) => {
+    if (!(await confirmDialog(confirmation))) return;
     setBusy(true); setError('');
     try {
       const result = await api<{ disabled?: number; enabled?: number; deleted?: number; status?: string; added_hours?: number }>(`${root}${path}`, { method, ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}) });
@@ -54,12 +59,37 @@ export function LiveSchedulesPage() {
   const active = all.filter(r => r.enabled);
   const adminDisabled = all.filter(r => !r.enabled && r.disabled_reason === 'disabled_by_admin');
   const manual = all.filter(r => !r.enabled && !r.disabled_reason);
-  const rows = all.filter(r => {
+  const matchesView = (r: Schedule, targetView: string) => {
     const s = liveStatus(r);
-    return (view === 'Tất cả' || (view === 'Cần quản lý' ? s !== 'Người dùng tự tắt' : view === 'Hệ thống / quản trị viên tắt' ? ['Tự tắt (7 ngày)', 'Quản trị viên đã tắt'].includes(s) : s === view)) &&
-      `${r.username} ${r.place_name ?? ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (!interval || String(r.effective_interval_hours) === interval);
-  });
+    if (targetView === 'Tất cả') return true;
+    if (targetView === 'Cần quản lý') return s !== 'Người dùng tự tắt';
+    return s === targetView;
+  };
+  const viewOptions = [
+    'Cần quản lý',
+    'Đang bật',
+    'Đang tự giãn',
+    'Tự tắt (7 ngày)',
+    'Quản trị viên đã tắt',
+    'Người dùng tự tắt',
+    'Tất cả',
+  ].map(label => ({
+    value: label,
+    label,
+    meta: String(all.filter(r => matchesView(r, label)).length),
+  }));
+  const intervalOptions = [
+    { value: '', label: 'Tất cả' },
+    ...intervals.map(h => ({ value: String(h), label: `${h} giờ` })),
+  ];
+  const rows = all.filter(r => (
+    matchesView(r, view) &&
+    `${r.username} ${r.place_name ?? ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) &&
+    (!interval || String(r.effective_interval_hours) === interval)
+  ));
   const row = rows.find(r => `${r.user_id}/${r.collection_id}` === selected);
+  const { safePage, startIndex, endIndex } = clampPage(page, rows.length, pageSize);
+  const visibleRows = rows.slice(startIndex, endIndex);
   const requested = active.reduce((n, r) => n + 24 / (r.requested_interval_hours || 1), 0);
   const effective = active.reduce((n, r) => n + 24 / (r.effective_interval_hours || r.requested_interval_hours || 1), 0);
 
@@ -84,6 +114,22 @@ export function LiveSchedulesPage() {
             ]} />
           </section>
 
+          <section className="panel danger-box">
+            <h2>Thao tác toàn hệ thống</h2>
+            <p className="muted">Dọn bản ghi lịch đã tắt thủ công hoặc tạm dừng / bật lại hàng loạt lịch cập nhật Open-Meteo.</p>
+            <div className="toolbar">
+              <button className="button danger" disabled={busy || !manual.length} onClick={() => void action('/live-schedules/cleanup', 'DELETE', { title: 'Dọn lịch đã tắt', message: 'Xóa các bản ghi lịch do người dùng tự tắt? Dữ liệu đã lưu không bị ảnh hưởng.', confirmLabel: 'Dọn lịch', tone: 'danger' })}>
+                <Trash2 size={15} aria-hidden="true" /><span>Dọn lịch đã tắt ({manual.length})</span>
+              </button>
+              <button className="button danger" disabled={busy || !active.length} onClick={() => void action('/live-schedules/disable-all', 'POST', { title: 'Tạm dừng toàn bộ lịch', message: `Tắt toàn bộ ${active.length} lịch đang bật trên hệ thống?`, confirmLabel: 'Tạm dừng tất cả', tone: 'danger' })}>
+                <Pause size={15} aria-hidden="true" /><span>Tạm dừng tất cả ({active.length})</span>
+              </button>
+              <button className="button secondary" disabled={busy || !adminDisabled.length} onClick={() => void action('/live-schedules/enable-all', 'POST', { title: 'Bật lại toàn bộ lịch', message: 'Bật lại toàn bộ lịch Quản trị viên đã tắt? Không ảnh hưởng lịch người dùng hoặc hệ thống tự tắt.', confirmLabel: 'Bật lại tất cả', tone: 'primary' })}>
+                <Play size={15} aria-hidden="true" /><span>Bật lại tất cả ({adminDisabled.length})</span>
+              </button>
+            </div>
+          </section>
+
           <section className="panel">
             <div className="section-heading">
               <div>
@@ -92,10 +138,10 @@ export function LiveSchedulesPage() {
               </div>
               <span className="badge">{rows.length}/{all.length} lịch</span>
             </div>
-            <div className="grid filter-bar">
-              <label className="field">Chế độ xem <select value={view} onChange={e => setView(e.target.value)}>{['Cần quản lý', 'Đang bật', 'Đang tự giãn', 'Hệ thống / quản trị viên tắt', 'Tất cả'].map(v => <option key={v}>{v}</option>)}</select></label>
-              <label className="field">Tìm kiếm <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tài khoản hoặc địa điểm" /></label>
-              <label className="field">Chu kỳ thực tế <select value={interval} onChange={e => setInterval(e.target.value)}><option value="">Tất cả</option>{intervals.map(h => <option key={h} value={h}>{h} giờ</option>)}</select></label>
+            <div className="grid filter-bar live-filter-bar">
+              <label className="field filter-search-field">Tìm kiếm <input value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Tài khoản hoặc địa điểm" /></label>
+              <label className="field">Chế độ xem <CustomSelect ariaLabel="Chế độ xem" value={view} options={viewOptions} onChange={value => { setView(value); setPage(1); }} /></label>
+              <label className="field">Chu kỳ thực tế <CustomSelect ariaLabel="Chu kỳ thực tế" value={interval} options={intervalOptions} onChange={value => { setInterval(value); setPage(1); }} /></label>
             </div>
             <div className="table-wrap" tabIndex={0} role="region" aria-label="Lịch cập nhật">
               <table>
@@ -103,7 +149,7 @@ export function LiveSchedulesPage() {
                   <tr><th>Bộ dữ liệu</th><th>Trạng thái</th><th>Chu kỳ gốc → thực tế</th><th>Chạy tiếp</th><th>Tài khoản</th><th>Cập nhật cuối</th></tr>
                 </thead>
                 <tbody>
-                  {rows.map(r => {
+                  {visibleRows.map(r => {
                     const key = `${r.user_id}/${r.collection_id}`;
                     return (
                       <tr key={key} className={selected === key ? 'selected-row' : undefined}>
@@ -113,10 +159,10 @@ export function LiveSchedulesPage() {
                           </button>
                         </td>
                         <td><span className={`status-badge ${liveTone(r)}`}>{liveStatus(r)}</span></td>
-                        <td>{r.requested_interval_hours} → {r.effective_interval_hours ?? '—'} giờ</td>
-                        <td>{r.enabled ? date(r.next_refresh_at) : '—'}</td>
+                        <td className="table-time-cell">{r.requested_interval_hours} → {r.effective_interval_hours ?? '—'} giờ</td>
+                        <td className="table-time-cell">{r.enabled ? date(r.next_refresh_at) : '—'}</td>
                         <td>{r.username}</td>
-                        <td>{date(r.last_refreshed_at)}</td>
+                        <td className="table-time-cell">{date(r.last_refreshed_at)}</td>
                       </tr>
                     );
                   })}
@@ -124,66 +170,66 @@ export function LiveSchedulesPage() {
               </table>
             </div>
             {!rows.length && <p className="empty">Không có lịch cập nhật phù hợp.</p>}
+            <TablePagination
+              totalItems={rows.length}
+              page={safePage}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              ariaLabel="Phân trang danh sách lịch cập nhật"
+            />
           </section>
 
-          {row && (
-            <article className="panel admin-detail-card">
-              <div className="detail-header">
-                <div>
-                  <h2>{cleanPlaceName(row.place_name) || row.collection_id}</h2>
-                  <div className="detail-badges">
-                    <span className={`status-badge ${liveTone(row)}`}>{liveStatus(row)}</span>
-                    <span className="badge">Tài khoản: {row.username}</span>
-                  </div>
+          <DetailModal
+            open={Boolean(row)}
+            onClose={() => setSelected(null)}
+            disabledClose={busy}
+            size="md"
+            ariaLabel={row ? `Chi tiết lịch cập nhật ${cleanPlaceName(row.place_name) || row.collection_id}` : 'Chi tiết lịch cập nhật'}
+            closeLabel="Đóng chi tiết lịch"
+            header={row && (
+              <div>
+                <h2>{cleanPlaceName(row.place_name) || row.collection_id}</h2>
+                <div className="detail-badges">
+                  <span className={`status-badge ${liveTone(row)}`}>{liveStatus(row)}</span>
+                  <span className="badge">Tài khoản: {row.username}</span>
                 </div>
-                <button className="icon-button" type="button" aria-label="Đóng chi tiết lịch" onClick={() => setSelected(null)}><X size={18} /></button>
               </div>
-              <dl className="metrics detail-metrics">
-                <div><dt>Chu kỳ yêu cầu</dt><dd>{row.requested_interval_hours} giờ</dd></div>
-                <div><dt>Chu kỳ thực tế</dt><dd>{row.effective_interval_hours != null ? `${row.effective_interval_hours} giờ` : '—'}</dd></div>
-                <div><dt>Không hoạt động</dt><dd className="detail-metric-text">{row.idle_seconds == null ? '—' : `${Math.floor(row.idle_seconds / 3600)} giờ`}</dd></div>
-                <div><dt>Lịch đang bật của user</dt><dd>{row.user_active_live_count ?? 0}/5</dd></div>
-              </dl>
-              <div className="toolbar filter-bar">
-                <button className="button" disabled={busy} onClick={() => action(`/live-schedules/${row.user_id}/${encodeURIComponent(row.collection_id)}/refresh`, 'POST', 'Chạy cập nhật ngay cho bộ dữ liệu này?')}>
-                  <RefreshCw size={15} aria-hidden="true" /><span>Chạy cập nhật ngay</span>
-                </button>
-                {row.enabled ? (
-                  <button className="button secondary" disabled={busy} onClick={() => action(`/live-schedules/${row.user_id}/${encodeURIComponent(row.collection_id)}/disable`, 'POST', 'Tắt lịch cập nhật này?')}>
-                    <Pause size={15} aria-hidden="true" /><span>Tắt lịch này</span>
+            )}
+          >
+            {row && (
+              <>
+                <dl className="metrics detail-metrics">
+                  <div><dt>Chu kỳ yêu cầu</dt><dd>{row.requested_interval_hours} giờ</dd></div>
+                  <div><dt>Chu kỳ thực tế</dt><dd>{row.effective_interval_hours != null ? `${row.effective_interval_hours} giờ` : '—'}</dd></div>
+                  <div><dt>Không hoạt động</dt><dd className="detail-metric-text">{row.idle_seconds == null ? '—' : `${Math.floor(row.idle_seconds / 3600)} giờ`}</dd></div>
+                  <div><dt>Lịch đang bật của user</dt><dd>{row.user_active_live_count ?? 0}/5</dd></div>
+                </dl>
+                <div className="toolbar filter-bar">
+                  <button className="button" disabled={busy} onClick={() => void action(`/live-schedules/${row.user_id}/${encodeURIComponent(row.collection_id)}/refresh`, 'POST', { title: 'Chạy cập nhật ngay', message: 'Chạy cập nhật dữ liệu mới nhất ngay bây giờ cho bộ dữ liệu này?', confirmLabel: 'Chạy cập nhật', tone: 'primary' })}>
+                    <RefreshCw size={15} aria-hidden="true" /><span>Chạy cập nhật ngay</span>
                   </button>
-                ) : (
-                  <>
-                    <label className="field">Chu kỳ bật lại <select value={chosen} onChange={e => setChosen(Number(e.target.value))}>{intervals.map(h => <option key={h} value={h}>{h} giờ</option>)}</select></label>
-                    <button className="button secondary" disabled={busy} onClick={() => action(`/live-schedules/${row.user_id}/${encodeURIComponent(row.collection_id)}/enable`, 'POST', 'Bật lại lịch cập nhật này?', { interval_hours: chosen })}>
-                      <Play size={15} aria-hidden="true" /><span>Bật lại lịch</span>
+                  {row.enabled ? (
+                    <button className="button secondary" disabled={busy} onClick={() => void action(`/live-schedules/${row.user_id}/${encodeURIComponent(row.collection_id)}/disable`, 'POST', { title: 'Tắt lịch cập nhật', message: 'Tắt lịch tự động cập nhật cho bộ dữ liệu này?', confirmLabel: 'Tắt lịch', tone: 'warning' })}>
+                      <Pause size={15} aria-hidden="true" /><span>Tắt lịch này</span>
                     </button>
-                  </>
-                )}
-                {(row.user_active_live_count ?? 0) >= 2 && (
-                  <button className="button danger" disabled={busy} onClick={() => action(`/live-schedules/disable-all?user_id=${row.user_id}`, 'POST', `Tắt toàn bộ lịch đang bật của ${row.username}?`)}>
-                    Tắt hết lịch của {row.username}
-                  </button>
-                )}
-              </div>
-            </article>
-          )}
-
-          <section className="panel danger-box">
-            <h2>Thao tác toàn hệ thống</h2>
-            <p className="muted">Dọn bản ghi lịch đã tắt thủ công hoặc tạm dừng / bật lại hàng loạt lịch cập nhật Open-Meteo.</p>
-            <div className="toolbar">
-              <button className="button danger" disabled={busy || !manual.length} onClick={() => action('/live-schedules/cleanup', 'DELETE', 'Xóa các bản ghi lịch do người dùng tự tắt? Dữ liệu đã lưu không bị ảnh hưởng.')}>
-                <Trash2 size={15} aria-hidden="true" /><span>Dọn lịch đã tắt ({manual.length})</span>
-              </button>
-              <button className="button danger" disabled={busy || !active.length} onClick={() => action('/live-schedules/disable-all', 'POST', `Tắt toàn bộ ${active.length} lịch đang bật trên hệ thống?`)}>
-                <Pause size={15} aria-hidden="true" /><span>Tạm dừng tất cả ({active.length})</span>
-              </button>
-              <button className="button secondary" disabled={busy || !adminDisabled.length} onClick={() => action('/live-schedules/enable-all', 'POST', 'Bật lại toàn bộ lịch Quản trị viên đã tắt? Không ảnh hưởng lịch người dùng hoặc hệ thống tự tắt.')}>
-                <Play size={15} aria-hidden="true" /><span>Bật lại tất cả ({adminDisabled.length})</span>
-              </button>
-            </div>
-          </section>
+                  ) : (
+                    <>
+                      <label className="field">Chu kỳ bật lại <CustomSelect ariaLabel="Chu kỳ bật lại" value={String(chosen)} options={intervals.map(h => ({ value: String(h), label: `${h} giờ` }))} onChange={value => setChosen(Number(value))} /></label>
+                      <button className="button secondary" disabled={busy} onClick={() => void action(`/live-schedules/${row.user_id}/${encodeURIComponent(row.collection_id)}/enable`, 'POST', { title: 'Bật lại lịch cập nhật', message: `Bật lại lịch cập nhật với chu kỳ ${chosen} giờ cho bộ dữ liệu này?`, confirmLabel: 'Bật lại lịch', tone: 'primary' }, { interval_hours: chosen })}>
+                        <Play size={15} aria-hidden="true" /><span>Bật lại lịch</span>
+                      </button>
+                    </>
+                  )}
+                  {(row.user_active_live_count ?? 0) >= 2 && (
+                    <button className="button danger" disabled={busy} onClick={() => void action(`/live-schedules/disable-all?user_id=${row.user_id}`, 'POST', { title: `Tắt hết lịch của ${row.username}`, message: `Tắt toàn bộ lịch đang bật của tài khoản ${row.username}?`, confirmLabel: 'Tắt tất cả', tone: 'danger' })}>
+                      Tắt hết lịch của {row.username}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </DetailModal>
         </>
       )}
     </>

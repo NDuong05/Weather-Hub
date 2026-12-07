@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Activity, Cloud, RefreshCw, Server } from 'lucide-react';
+import CustomSelect from '../../CustomSelect';
 import type { Overview, Job, Schedule } from './adminTypes';
 
 export const count = (value?: number) => value == null ? '—' : value.toLocaleString('vi-VN');
@@ -85,11 +86,17 @@ export function TrendChart({ jobs }: { jobs: Job[] }) {
           <h2>Xu hướng thu thập</h2>
           <p className="muted">Số tác vụ theo ngày và trạng thái trong {period} ngày qua</p>
         </div>
-        <select aria-label="Khoảng thời gian biểu đồ" value={period} onChange={event => setPeriod(Number(event.target.value))}>
-          <option value="7">7 ngày</option>
-          <option value="14">14 ngày</option>
-          <option value="30">30 ngày</option>
-        </select>
+        <CustomSelect
+          compact
+          ariaLabel="Khoảng thời gian biểu đồ"
+          value={String(period)}
+          options={[
+            { value: '7', label: '7 ngày' },
+            { value: '14', label: '14 ngày' },
+            { value: '30', label: '30 ngày' },
+          ]}
+          onChange={value => setPeriod(Number(value))}
+        />
       </div>
       <div className="chart-legend">
         <span className="legend-success">Hoàn tất ({totals.complete})</span>

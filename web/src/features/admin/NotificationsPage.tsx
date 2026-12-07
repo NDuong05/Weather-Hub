@@ -15,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../api';
+import { confirmDialog } from '../../ConfirmDialog';
+import CustomSelect from '../../CustomSelect';
 import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 
@@ -180,7 +182,12 @@ export function NotificationsPage() {
   }
 
   async function remove(notification: Notification) {
-    if (!window.confirm(`Xóa vĩnh viễn thông báo “${notification.title}”?`)) return;
+    if (!(await confirmDialog({
+      title: 'Xóa thông báo',
+      message: `Xóa vĩnh viễn thông báo “${notification.title}”?`,
+      confirmLabel: 'Xóa vĩnh viễn',
+      tone: 'danger',
+    }))) return;
     setBusy(true); setError('');
     try {
       await api(`${endpoint}/${notification.id}`, { method: 'DELETE' });
@@ -317,12 +324,8 @@ export function NotificationsPage() {
             )}
 
             <label className="field full-width">Tiêu đề <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required placeholder="Nhập tiêu đề ngắn gọn, dễ hiểu" /></label>
-            <label className="field">Loại <select value={category} onChange={(event) => setCategory(event.target.value as Category)}>
-              {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label>
-            <label className="field">Mức độ <select value={level} onChange={(event) => setLevel(event.target.value as Level)}>
-              {Object.entries(levels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label>
+            <label className="field">Loại <CustomSelect ariaLabel="Loại thông báo" value={category} options={Object.entries(categories).map(([value, label]) => ({ value, label }))} onChange={value => setCategory(value as Category)} /></label>
+            <label className="field">Mức độ <CustomSelect ariaLabel="Mức độ thông báo" value={level} options={Object.entries(levels).map(([value, label]) => ({ value, label }))} onChange={value => setLevel(value as Level)} /></label>
             <label className="field full-width">Nội dung <textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={4000} required placeholder="Nội dung chi tiết gửi đến người dùng…" /></label>
             <label className="check-option full-width"><input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} /><span>Ghim lên đầu danh sách thông báo</span></label>
             <div className="full-width">
