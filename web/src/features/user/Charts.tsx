@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Download, SlidersHorizontal, Table2 } from 'lucide-react';
+import { Bookmark, BookmarkPlus, Check, ChevronDown, Download, SlidersHorizontal, Table2, X } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api, download } from '../../api';
 import CustomSelect from '../../CustomSelect';
 import { ChartSkeleton, MetricsSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
+import ClimateInsights from './ClimateInsights';
 import DerivedCharts from './DerivedCharts';
 import { useSourceVariableCatalog } from './sourceVariables';
 import TablePagination, { formatTableCellNumber } from './TablePagination';
@@ -12,6 +13,7 @@ import VariableChipPicker from './VariableChipPicker';
 import { buildAxisTicks, formatCollectionTitle, formatPlotTime, formatUtc7, localTime, splitDirectionJumps, uniqueVariables, variableMeta } from './variableCatalog';
 type Entry = { id: string; status: string; metadata: any; summary: any; variables: { variable: string }[]; grids: { latitude: number; longitude: number }[] };
 type Filters = { collection: string; variables: string[]; grid: string; start: string; end: string; frequency: string; aggregation: string };
+type ChartPreset = { id: number; name: string; config: Partial<Filters>; created_at: number };
 const base = '/api/v1/collections';
 const label = (v: string, catalog?: Record<string, ReturnType<typeof variableMeta>>) => variableMeta(v, catalog).label;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -71,7 +73,7 @@ function WeatherSeriesPlot({ result, catalog, theme }: { result: any; catalog: R
 
   const frequency = result.frequency === 'monthly' ? 'monthly' : result.frequency === 'daily' ? 'daily' : 'hourly';
   const axisTicks = buildAxisTicks(source, frequency, 8);
-  return <Plot className="weather-plot" data={[{ x: points.map((p: any) => formatPlotTime(p.time, frequency)), y: points.map((p: any) => p.value), type: meta.chart === 'bar' ? 'bar' : 'scatter', ...(meta.chart === 'bar' ? {} : { mode: 'lines' }), name: meta.label, line: { color, width: 2 }, marker: { color }, connectgaps: false, hovertemplate: `%{x}<br>%{y:.2f} ${unit}<extra>${meta.label}</extra>` }]} layout={{ autosize: true, xaxis: { type: 'category', automargin: true, title: { text: 'Thời gian' }, tickmode: 'array', tickvals: axisTicks.values, ticktext: axisTicks.text, tickangle: 0, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, yaxis: { title: { text: unit }, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8', zeroline: true, zerolinecolor: theme === 'dark' ? '#475569' : '#94a3b8', zerolinewidth: 1, ...(meta.chart === 'direction' ? { range: [0, 360], dtick: 90 } : {}) }, margin: { t: 20, r: 20, b: 56, l: 65 }, hovermode: 'x', font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)' }} useResizeHandler style={{ width: '100%', display: 'block' }} config={{ responsive: true }} />;
+  return <Plot className="weather-plot" data={[{ x: points.map((p: any) => formatPlotTime(p.time, frequency)), y: points.map((p: any) => p.value), type: meta.chart === 'bar' ? 'bar' : 'scatter', ...(meta.chart === 'bar' ? {} : { mode: 'lines' }), name: meta.label, line: { color, width: 2 }, marker: { color }, connectgaps: false, hovertemplate: `%{x}<br>%{y:.2f} ${unit}<extra>${meta.label}</extra>` }]} layout={{ autosize: true, xaxis: { type: 'category', automargin: true, ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: 'Thời gian', standoff: 12 }, tickmode: 'array', tickvals: axisTicks.values, ticktext: axisTicks.text, tickangle: 0, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, yaxis: { ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: unit, standoff: 10 }, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8', zeroline: true, zerolinecolor: theme === 'dark' ? '#475569' : '#94a3b8', zerolinewidth: 1, ...(meta.chart === 'direction' ? { range: [0, 360], dtick: 90 } : {}) }, margin: { t: 20, r: 20, b: 60, l: 74 }, hovermode: 'x', font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)' }} useResizeHandler style={{ width: '100%', display: 'block' }} config={{ responsive: true }} />;
 }
 
 function Analysis({ filters, catalog }: { filters: Filters; catalog: Record<string, ReturnType<typeof variableMeta>> }) {
@@ -143,6 +145,16 @@ function Charts({ theme }: { theme: string }) {
   const [entries, setEntries] = useState<Entry[]>([]); const [draft, setDraft] = useState<Filters>(readFilters); const [applied, setApplied] = useState<Filters | null>(null); const [resolved, setResolved] = useState<{ filters: Filters; series: any[] } | null>(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
   const initialized = useRef(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [presets, setPresets] = useState<ChartPreset[]>([]);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetName, setPresetName] = useState('');
+  const [presetBusy, setPresetBusy] = useState(false);
+  const loadPresets = () => {
+    api<{ presets: ChartPreset[] }>('/api/v1/chart-presets', { passive: true })
+      .then(res => setPresets(res.presets || []))
+      .catch(() => {});
+  };
+  useEffect(() => { loadPresets(); }, []);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
   useEffect(() => {
@@ -208,6 +220,21 @@ function Charts({ theme }: { theme: string }) {
     return () => window.clearInterval(timer);
   }, [applied?.collection]);
   function selectCollection(id: string) { const e = entries.find(item => item.id === id); setDraft(f => ({ ...f, collection: id, variables: e ? variables(e).slice(0, 1) : [], grid: e?.grids[0] ? `${e.grids[0].latitude},${e.grids[0].longitude}` : '', start: '', end: '' })); }
+  function applyFilters(next: Filters) {
+    const q = new URLSearchParams(window.location.search); ['collection','variable','grid','start','end','frequency','aggregation'].forEach(k => q.delete(k));
+    q.set('collection', next.collection); next.variables.forEach(v => q.append('variable', v)); q.set('grid', next.grid); if (next.start) q.set('start', next.start); if (next.end) q.set('end', next.end); q.set('frequency', next.frequency); q.set('aggregation', next.aggregation);
+    const [latitude, longitude] = next.grid.split(',').map(Number);
+    const metadata = entries.find(e => e.id === next.collection)?.metadata;
+    const start = next.start ? `${next.start}:00+07:00` : metadata?.requested_start;
+    const end = next.end ? `${next.end}:00+07:00` : metadata?.requested_end;
+    const params = { variable: next.variables[0], latitude, longitude, start, end, frequency: next.frequency, aggregation: next.aggregation };
+    q.set('chart_applied', JSON.stringify([next.collection, 'Chuỗi thời gian', params, next.frequency === 'hourly' ? 'timeseries' : 'aggregate', next.variables]));
+    q.delete('stored_applied');
+    window.history.replaceState(null, '', `${window.location.pathname}?${q}${window.location.hash}`);
+    setApplied({ ...next, variables: [...next.variables] });
+    setFiltersOpen(false);
+    setSavingPreset(false);
+  }
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (draft.start && draft.end && draft.start > draft.end) {
@@ -216,16 +243,58 @@ function Charts({ theme }: { theme: string }) {
     if (!draft.variables.length || !draft.grid) {
       toast.warning('Chọn ít nhất 1 biến khí hậu và điểm lưới có dữ liệu.'); return;
     }
-    const q = new URLSearchParams(window.location.search); ['collection','variable','grid','start','end','frequency','aggregation'].forEach(k => q.delete(k));
-    q.set('collection', draft.collection); draft.variables.forEach(v => q.append('variable', v)); q.set('grid', draft.grid); if (draft.start) q.set('start', draft.start); if (draft.end) q.set('end', draft.end); q.set('frequency', draft.frequency); q.set('aggregation', draft.aggregation);
-    const [latitude, longitude] = draft.grid.split(',').map(Number);
-    const metadata = entries.find(e => e.id === draft.collection)?.metadata;
-    const start = draft.start ? `${draft.start}:00+07:00` : metadata?.requested_start;
-    const end = draft.end ? `${draft.end}:00+07:00` : metadata?.requested_end;
-    const params = { variable: draft.variables[0], latitude, longitude, start, end, frequency: draft.frequency, aggregation: draft.aggregation };
-    q.set('chart_applied', JSON.stringify([draft.collection, 'Chuỗi thời gian', params, draft.frequency === 'hourly' ? 'timeseries' : 'aggregate', draft.variables]));
-    q.delete('stored_applied');
-    window.history.replaceState(null, '', `${window.location.pathname}?${q}${window.location.hash}`); setApplied({ ...draft, variables: [...draft.variables] }); setFiltersOpen(false);
+    applyFilters(draft);
+  }
+  async function saveCurrentPreset(event: React.FormEvent) {
+    event.preventDefault();
+    const target = applied ?? draft;
+    const cleanName = presetName.trim();
+    if (!cleanName || !target.collection || !target.variables.length) return;
+    setPresetBusy(true);
+    try {
+      await api('/api/v1/chart-presets', request('POST', { name: cleanName, config: target }));
+      toast.success(`Đã lưu góc nhìn «${cleanName}».`);
+      setPresetName('');
+      setSavingPreset(false);
+      loadPresets();
+    } catch (e) {
+      toast.error(message(e));
+    } finally {
+      setPresetBusy(false);
+    }
+  }
+  function loadPreset(preset: ChartPreset) {
+    const cfg = preset.config || {};
+    const targetEntry = entries.find(item => item.id === cfg.collection);
+    if (!targetEntry) {
+      toast.warning('Bộ dữ liệu của góc nhìn này không còn tồn tại trong kho.');
+      return;
+    }
+    const availableVars = variables(targetEntry);
+    const vars = Array.isArray(cfg.variables) ? cfg.variables.filter(v => availableVars.includes(v)) : [];
+    const next: Filters = {
+      collection: targetEntry.id,
+      grid: cfg.grid || (targetEntry.grids[0] ? `${targetEntry.grids[0].latitude},${targetEntry.grids[0].longitude}` : ''),
+      variables: vars.length ? vars : availableVars.slice(0, 1),
+      start: cfg.start || '',
+      end: cfg.end || '',
+      frequency: cfg.frequency || 'hourly',
+      aggregation: cfg.aggregation || 'auto',
+    };
+    setDraft(next);
+    if (next.grid && next.variables.length) {
+      applyFilters(next);
+      toast.info(`Đã mở góc nhìn «${preset.name}».`);
+    }
+  }
+  async function removePreset(preset: ChartPreset) {
+    try {
+      await api(`/api/v1/chart-presets/${preset.id}`, { method: 'DELETE' });
+      setPresets(prev => prev.filter(item => item.id !== preset.id));
+      toast.info(`Đã xóa góc nhìn «${preset.name}».`);
+    } catch (e) {
+      toast.error(message(e));
+    }
   }
   const filterKey = JSON.stringify(applied);
   const shown = resolved && JSON.stringify(resolved.filters) === filterKey ? resolved : null;
@@ -250,16 +319,75 @@ function Charts({ theme }: { theme: string }) {
           </div>
           {filtersOpen && <p className="muted">Chọn bộ dữ liệu, biến khí hậu và chu kỳ tổng hợp rồi nhấn Áp dụng.</p>}
         </div>
-        <button
-          type="button"
-          className="button secondary filter-toggle-btn"
-          aria-expanded={filtersOpen}
-          onClick={() => setFiltersOpen(open => !open)}
-        >
-          <span>{filtersOpen ? 'Thu gọn' : 'Tùy chỉnh bộ lọc'}</span>
-          <ChevronDown size={15} className={`filter-chevron${filtersOpen ? ' open' : ''}`} aria-hidden="true" />
-        </button>
+        <div className="toolbar">
+          {Boolean(draft.collection && draft.variables.length) && (
+            <button
+              type="button"
+              className="button secondary"
+              aria-expanded={savingPreset}
+              onClick={() => {
+                setSavingPreset(v => !v);
+                if (!savingPreset && entry) {
+                  setPresetName(`${formatCollectionTitle(entry)} · ${freqLabel((applied ?? draft).frequency)}`);
+                }
+              }}
+            >
+              <BookmarkPlus size={15} aria-hidden="true" />
+              <span>Lưu góc nhìn</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="button secondary filter-toggle-btn"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(open => !open)}
+          >
+            <span>{filtersOpen ? 'Thu gọn' : 'Tùy chỉnh bộ lọc'}</span>
+            <ChevronDown size={15} className={`filter-chevron${filtersOpen ? ' open' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
       </div>
+
+      {savingPreset && (
+        <form className="preset-save-bar" onSubmit={saveCurrentPreset}>
+          <input
+            value={presetName}
+            maxLength={100}
+            required
+            placeholder="Đặt tên góc nhìn (vd: Nhiệt độ Đà Nẵng 7 ngày)…"
+            aria-label="Tên góc nhìn biểu đồ"
+            onChange={e => setPresetName(e.target.value)}
+            autoFocus
+          />
+          <button className="button" type="submit" disabled={presetBusy || !presetName.trim()}>
+            {presetBusy ? 'Đang lưu…' : 'Lưu'}
+          </button>
+          <button className="button secondary" type="button" onClick={() => setSavingPreset(false)}>Hủy</button>
+        </form>
+      )}
+
+      {presets.length > 0 && (
+        <div className="preset-strip" aria-label="Góc nhìn biểu đồ đã lưu">
+          <span className="preset-strip-label"><Bookmark size={13} aria-hidden="true" /> Đã lưu:</span>
+          <div className="preset-chips">
+            {presets.map(preset => (
+              <span className="preset-chip" key={preset.id}>
+                <button type="button" className="preset-chip-open" onClick={() => loadPreset(preset)}>
+                  {preset.name}
+                </button>
+                <button
+                  type="button"
+                  className="preset-chip-remove"
+                  aria-label={`Xóa góc nhìn ${preset.name}`}
+                  onClick={() => void removePreset(preset)}
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {catalogLoading && <p role="status">Đang tải danh sách bộ dữ liệu…</p>}
       <ErrorMessage error={catalogError}/>
@@ -382,6 +510,19 @@ function Charts({ theme }: { theme: string }) {
       {(loading || !shown) && <ChartSkeleton height={320} label="Đang tải chuỗi thời gian…" />}
       {shown && !shown.series.length && <p className="empty">Không có chuỗi thời gian hiển thị.</p>}
     </section>}
+    {shown && shown.series.length > 0 && (
+      <ClimateInsights
+        title={entries.find(item => item.id === shown.filters.collection) ? title(entries.find(item => item.id === shown.filters.collection)!) : shown.filters.collection}
+        rangeLabel={`${formatLocalInput(shown.filters.start) || 'Đầu bộ dữ liệu'} → ${formatLocalInput(shown.filters.end) || 'Cuối bộ dữ liệu'}`}
+        metaLine={`${freqLabel(shown.filters.frequency)} · ${aggLabel(shown.filters.aggregation)} · Lưới ${formatGridLabel(shown.filters.grid)}`}
+        series={shown.series.map(item => ({
+          variable: item.selectedVariable,
+          label: label(item.selectedVariable),
+          unit: item.unit || variableMeta(item.selectedVariable, catalog).unit || '',
+          data: item.data || [],
+        }))}
+      />
+    )}
     {shown && shown.series.map((result) => <section className="panel" key={result.selectedVariable}>
       <div className="section-heading">
         <div>
