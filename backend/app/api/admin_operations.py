@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import datetime
 import json
+import re
 import sqlite3
 import time
 
@@ -34,6 +35,12 @@ from backend.app.storage.auth_repository import LiveScheduleLimitError
 from backend.app.storage.collection_repository import CollectionRepository
 
 router = APIRouter()
+
+
+def _clean_place(value: str | None, fallback: str) -> str:
+    text = str(value or "").strip()
+    cleaned = re.sub(r"\s*\(-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\)\s*$", "", text).strip()
+    return cleaned or text or fallback
 
 
 @router.get("/admin/overview")
@@ -70,10 +77,21 @@ def admin_disable_live_schedule(
     admin: dict = Depends(require_admin),
     service: AuthService = Depends(get_auth_service),
 ):
-    if not service.repository.disable_live_schedule(user_id, collection_id, int(time.time())):
+    place = _clean_place(service.repository.get_live_schedule_place_name(user_id, collection_id), collection_id)
+    now = int(time.time())
+    if not service.repository.disable_live_schedule(user_id, collection_id, now):
         raise HTTPException(404, "Không tìm thấy lịch tự động cập nhật.")
     record_audit(service, admin, "disable_live_schedule", "live_schedule", collection_id, user_id=user_id)
-    return service.get_live_schedule(user_id, collection_id, int(time.time()))
+    if user_id != admin["id"]:
+        service.repository.create_system_notification(
+            user_id,
+            title="Lịch cập nhật tự động đã bị tạm tắt",
+            message=f"Quản trị viên đã tạm tắt lịch tự động cập nhật cho bộ dữ liệu “{place}”.",
+            level="warning",
+            event_type="admin_disable_live",
+            now=now,
+        )
+    return service.get_live_schedule(user_id, collection_id, now)
 
 
 @router.post("/admin/jobs/{user_id}/{job_id}/cancel", response_model=DownloadJob)
@@ -87,6 +105,14 @@ def admin_cancel_job(
         raise HTTPException(404, "Không tìm thấy tác vụ.")
     job = get_download_job_service_for_user(user_id).cancel_job(job_id)
     record_audit(service, admin, "cancel_job", "job", job_id, user_id=user_id, status=job.status)
+    if user_id != admin["id"]:
+        service.repository.create_system_notification(
+            user_id,
+            title="Tác vụ thu thập đã bị quản trị viên hủy",
+            message=f"Quản trị viên đã hủy tác vụ thu thập ({job.start_date} → {job.end_date}) trên tài khoản của bạn.",
+            level="warning",
+            event_type="admin_cancel_job",
+        )
     return job
 
 
@@ -98,17 +124,30 @@ def admin_delete_collection(
     service: AuthService = Depends(get_auth_service),
 ):
     settings = get_settings_for_user(user_id)
+    place = collection_id
     try:
         with collection_lock(user_id, collection_id):
             if not postgres.storage_exists(settings.climate_data_db_path):
                 raise LookupError("Không tìm thấy bộ dữ liệu.")
-            result = CollectionRepository(settings.climate_data_db_path).delete(collection_id, settings.job_metadata_db_path)
+            collections = CollectionRepository(settings.climate_data_db_path)
+            existing = collections.get(collection_id)
+            if existing is not None:
+                place = _clean_place(existing.get("metadata", {}).get("place_name"), collection_id)
+            result = collections.delete(collection_id, settings.job_metadata_db_path)
             service.delete_live_schedule(user_id, collection_id)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     record_audit(service, admin, "delete_collection", "collection", collection_id, user_id=user_id)
+    if user_id != admin["id"]:
+        service.repository.create_system_notification(
+            user_id,
+            title="Bộ dữ liệu đã bị quản trị viên xóa",
+            message=f"Quản trị viên đã xóa bộ dữ liệu “{place}” khỏi kho dữ liệu của bạn.",
+            level="warning",
+            event_type="admin_delete_collection",
+        )
     return result
 
 
@@ -157,11 +196,23 @@ def admin_disable_all_live_schedules(
     admin: dict = Depends(require_admin),
     service: AuthService = Depends(get_auth_service),
 ):
-    disabled = service.repository.disable_all_live_schedules(int(time.time()), user_id)
+    now = int(time.time())
+    affected = service.repository.disable_all_live_schedules_for_admin(now, user_id)
+    disabled = sum(affected.values())
     record_audit(
         service, admin, "disable_all_live_schedules", "live_schedule",
         user_id if user_id is not None else "all", disabled=disabled,
     )
+    for uid, count in affected.items():
+        if uid != admin["id"] and count > 0:
+            service.repository.create_system_notification(
+                uid,
+                title="Lịch cập nhật tự động đã bị tạm tắt",
+                message=f"Quản trị viên đã tạm tắt {count} lịch tự động cập nhật trên tài khoản của bạn.",
+                level="warning",
+                event_type="admin_disable_live",
+                now=now,
+            )
     return {"disabled": disabled}
 
 
@@ -171,11 +222,23 @@ def admin_enable_all_live_schedules(
     admin: dict = Depends(require_admin),
     service: AuthService = Depends(get_auth_service),
 ):
-    enabled = service.repository.enable_all_admin_disabled_live_schedules(int(time.time()), user_id)
+    now = int(time.time())
+    affected = service.repository.enable_all_admin_disabled_live_schedules_for_admin(now, user_id)
+    enabled = sum(affected.values())
     record_audit(
         service, admin, "enable_all_live_schedules", "live_schedule",
         user_id if user_id is not None else "all", enabled=enabled,
     )
+    for uid, count in affected.items():
+        if uid != admin["id"] and count > 0:
+            service.repository.create_system_notification(
+                uid,
+                title="Lịch cập nhật tự động đã được bật lại",
+                message=f"Quản trị viên đã bật lại {count} lịch tự động cập nhật trên tài khoản của bạn.",
+                level="info",
+                event_type="admin_enable_live",
+                now=now,
+            )
     return {"enabled": enabled}
 
 
@@ -232,6 +295,15 @@ def admin_enable_live_schedule(
         service, admin, "enable_live_schedule", "live_schedule", collection_id,
         user_id=user_id, interval_hours=body.interval_hours,
     )
+    if user_id != admin["id"]:
+        place = _clean_place(entry["metadata"].get("place_name"), collection_id)
+        service.repository.create_system_notification(
+            user_id,
+            title="Lịch cập nhật tự động đã được bật lại",
+            message=f"Quản trị viên đã bật lịch tự động cập nhật (mỗi {body.interval_hours} giờ) cho bộ dữ liệu “{place}”.",
+            level="info",
+            event_type="admin_enable_live",
+        )
     return schedule
 
 

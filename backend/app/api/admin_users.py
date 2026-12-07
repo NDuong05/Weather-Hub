@@ -70,6 +70,14 @@ def admin_reset_password(
     if revoked is None:
         raise HTTPException(404, "Không tìm thấy tài khoản.")
     record_audit(service, admin, "reset_password", "user", user_id, revoke_sessions=body.revoke_sessions, revoked=revoked)
+    if user_id != admin["id"]:
+        service.repository.create_system_notification(
+            user_id,
+            title="Mật khẩu tài khoản đã được quản trị viên đặt lại",
+            message="Quản trị viên vừa đặt lại mật khẩu đăng nhập cho tài khoản của bạn. Hãy đổi sang mật khẩu riêng trong trang Thông tin cá nhân sau khi đăng nhập.",
+            level="warning",
+            event_type="admin_reset_password",
+        )
     return {"status": "ok", "revoked": revoked}
 
 
@@ -83,6 +91,18 @@ def admin_revoke_sessions(
         raise HTTPException(404, "Không tìm thấy tài khoản.")
     revoked = service.repository.revoke_user_sessions(user_id, int(time.time()))
     record_audit(service, admin, "revoke_sessions", "user", user_id, revoked=revoked)
+    if user_id != admin["id"]:
+        service.repository.create_system_notification(
+            user_id,
+            title="Phiên đăng nhập đã bị quản trị viên thu hồi",
+            message=(
+                f"Quản trị viên đã đăng xuất {revoked} phiên đang hoạt động trên tài khoản của bạn."
+                if revoked > 0
+                else "Quản trị viên đã thực hiện thu hồi phiên đăng nhập trên tài khoản của bạn."
+            ),
+            level="warning",
+            event_type="admin_revoke_sessions",
+        )
     return {"revoked": revoked}
 
 
@@ -124,4 +144,19 @@ def update_user(
         raise HTTPException(status_code=400, detail="Không thể tự thu hồi quyền quản trị.")
     service.repository.set_user_access(user_id, is_admin=access.is_admin, is_active=access.is_active)
     record_audit(service, admin, "update_user", "user", user_id, **access.model_dump(exclude_none=True))
-    return next(u for u in service.repository.list_users() if u["id"] == user_id)
+    updated = next(u for u in service.repository.list_users() if u["id"] == user_id)
+    if user_id != admin["id"]:
+        changes: list[str] = []
+        if access.is_admin is not None and bool(target.get("is_admin")) != bool(access.is_admin):
+            changes.append("được cấp quyền quản trị viên" if access.is_admin else "đã được thu hồi quyền quản trị viên")
+        if access.is_active is not None and bool(target.get("is_active")) != bool(access.is_active):
+            changes.append("đã được mở khóa trở lại" if access.is_active else "đã bị tạm khóa")
+        if changes:
+            service.repository.create_system_notification(
+                user_id,
+                title="Quyền truy cập tài khoản đã được cập nhật",
+                message=f"Tài khoản của bạn {', '.join(changes)} bởi quản trị viên.",
+                level="warning" if access.is_active is False or access.is_admin is False else "info",
+                event_type="admin_update_access",
+            )
+    return updated

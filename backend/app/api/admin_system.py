@@ -1,5 +1,6 @@
 """Admin system routes: announcements, notifications, shared cache, health ping, audit logs."""
 import time
+from typing import Literal
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
@@ -32,8 +33,22 @@ def admin_update_announcement(
 
 
 @router.get("/admin/notifications")
-def admin_list_notifications(_: dict = Depends(require_admin), service: AuthService = Depends(get_auth_service)):
-    return {"notifications": service.repository.list_notifications(include_inactive=True, limit=-1)}
+def admin_list_notifications(
+    scope: Literal["all", "global", "personal"] = "all",
+    source: Literal["all", "manual", "system"] = "all",
+    recipient_user_id: int | None = Query(default=None, gt=0),
+    _: dict = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+):
+    return {
+        "notifications": service.repository.list_notifications(
+            include_inactive=True,
+            limit=-1,
+            scope=None if scope == "all" else scope,
+            source=None if source == "all" else source,
+            recipient_user_id=recipient_user_id,
+        )
+    }
 
 
 @router.post("/admin/notifications", status_code=status.HTTP_201_CREATED)
@@ -42,13 +57,47 @@ def admin_create_notification(
     admin: dict = Depends(require_admin),
     service: AuthService = Depends(get_auth_service),
 ):
-    notification = service.repository.create_notification(**body.model_dump(), author_username=admin["username"])
+    target_ids: list[int] = []
+    if body.recipient_user_ids is not None:
+        target_ids.extend(body.recipient_user_ids)
+    if body.recipient_user_id is not None:
+        target_ids.append(body.recipient_user_id)
+    target_ids = list(dict.fromkeys(target_ids))
+
+    payload = {
+        "title": body.title,
+        "message": body.message,
+        "level": body.level,
+        "category": body.category,
+        "pinned": body.pinned,
+        "author_username": admin["username"],
+        "source": "manual",
+    }
+    try:
+        if target_ids:
+            created = service.repository.create_notifications_for_users(target_ids, **payload)
+        else:
+            created = [service.repository.create_notification(**payload)]
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    first = created[0]
     record_audit(
-        service, admin, "create_notification", "system_notification", notification["id"],
-        title=notification["title"], category=notification["category"], level=notification["level"],
-        pinned=notification["pinned"],
+        service,
+        admin,
+        "create_notification",
+        "system_notification",
+        first["id"],
+        title=first["title"],
+        category=first["category"],
+        level=first["level"],
+        pinned=first["pinned"],
+        scope="personal" if target_ids else "global",
+        recipient_count=len(target_ids),
     )
-    return notification
+    return {**first, "created_count": len(created), "notifications": created}
 
 
 @router.patch("/admin/notifications/{notification_id}")

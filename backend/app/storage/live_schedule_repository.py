@@ -1,6 +1,7 @@
 """Live refresh schedule persistence and adaptive-backoff state projection."""
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
+import re
 
 from backend.app.domain.live_refresh import (
     DEFAULT_LIVE_INTERVAL_HOURS,
@@ -8,6 +9,12 @@ from backend.app.domain.live_refresh import (
     MAX_ACTIVE_LIVE_SCHEDULES,
     adaptive_backoff,
 )
+
+
+def _clean_place_label(place_name: str | None, fallback: str = "") -> str:
+    text = str(place_name or "").strip()
+    cleaned = re.sub(r"\s*\(-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\)\s*$", "", text).strip()
+    return cleaned or text or fallback
 
 
 class LiveScheduleLimitError(Exception):
@@ -39,15 +46,40 @@ _LIVE_ROWS = """
 class LiveScheduleRepositoryMixin:
     @staticmethod
     def _expire_live(connection, now, user_id=None):
-        connection.execute(
+        expired_rows = connection.execute(
             """UPDATE collection_live_schedules
                SET enabled = 0, disabled_reason = 'inactive_7_days', updated_at = ?
                WHERE enabled = 1 AND (? IS NULL OR user_id = ?) AND user_id IN (
                    SELECT id FROM users
                    WHERE COALESCE(last_active_at, last_login_at, created_at) <= ?
-               )""",
+               )
+               RETURNING user_id, collection_id, place_name""",
             (now, user_id, user_id, now - INACTIVE_AFTER_SECONDS),
-        )
+        ).fetchall()
+        if not expired_rows:
+            return
+        by_user: dict[int, list[str]] = defaultdict(list)
+        for row in expired_rows:
+            uid = int(row["user_id"])
+            label = _clean_place_label(row["place_name"], row["collection_id"])
+            if label not in by_user[uid]:
+                by_user[uid].append(label)
+        for uid, places in by_user.items():
+            summary = ", ".join(f"“{place}”" for place in places[:3])
+            if len(places) > 3:
+                summary += f" và {len(places) - 3} bộ khác"
+            connection.execute(
+                """INSERT INTO system_notifications(
+                       title, message, level, category, pinned, author_username,
+                       recipient_user_id, source, event_type, created_at
+                   ) VALUES (?, ?, 'warning', 'announcement', 0, 'system', ?, 'system', 'live_inactive_7d', ?)""",
+                (
+                    "Lịch cập nhật tự động đã tạm tắt sau 7 ngày",
+                    f"Lịch tự động cập nhật cho {summary} đã tạm tắt do tài khoản không hoạt động quá 7 ngày. Bạn có thể bật lại bất cứ lúc nào trong Kho dữ liệu.",
+                    uid,
+                    now,
+                ),
+            )
 
     def get_live_schedule(self, user_id, collection_id, now):
         with self._connect() as connection:
@@ -135,17 +167,23 @@ class LiveScheduleRepositoryMixin:
             })
         return result
 
-    def disable_all_live_schedules(self, now: int, user_id: int | None = None) -> int:
+    def disable_all_live_schedules_for_admin(self, now: int, user_id: int | None = None) -> dict[int, int]:
         with self._connect() as connection:
             self._expire_live(connection, now, user_id)
-            return connection.execute(
+            rows = connection.execute(
                 """UPDATE collection_live_schedules
                    SET enabled = 0, disabled_reason = 'disabled_by_admin', updated_at = ?
-                   WHERE enabled = 1 AND (? IS NULL OR user_id = ?)""",
+                   WHERE enabled = 1 AND (? IS NULL OR user_id = ?)
+                   RETURNING user_id""",
                 (now, user_id, user_id),
-            ).rowcount
+            ).fetchall()
+        counts = Counter(int(row["user_id"]) for row in rows)
+        return dict(counts)
 
-    def enable_all_admin_disabled_live_schedules(self, now: int, user_id: int | None = None) -> int:
+    def disable_all_live_schedules(self, now: int, user_id: int | None = None) -> int:
+        return sum(self.disable_all_live_schedules_for_admin(now, user_id).values())
+
+    def enable_all_admin_disabled_live_schedules_for_admin(self, now: int, user_id: int | None = None) -> dict[int, int]:
         with self._connect() as connection:
             rows = connection.execute(
                 """SELECT s.user_id, s.collection_id
@@ -159,15 +197,15 @@ class LiveScheduleRepositoryMixin:
                 (user_id, user_id),
             ).fetchall()
             if not rows:
-                return 0
+                return {}
             active_counts = dict(
                 connection.execute(
                     "SELECT user_id, COUNT(*) FROM collection_live_schedules WHERE enabled = 1 GROUP BY user_id"
                 ).fetchall()
             )
-            enabled = 0
+            enabled_by_user: Counter[int] = Counter()
             for row in rows:
-                uid = row["user_id"]
+                uid = int(row["user_id"])
                 if active_counts.get(uid, 0) >= MAX_ACTIVE_LIVE_SCHEDULES:
                     continue
                 cursor = connection.execute(
@@ -178,8 +216,19 @@ class LiveScheduleRepositoryMixin:
                 )
                 if cursor.rowcount == 1:
                     active_counts[uid] = active_counts.get(uid, 0) + 1
-                    enabled += 1
-            return enabled
+                    enabled_by_user[uid] += 1
+            return dict(enabled_by_user)
+
+    def enable_all_admin_disabled_live_schedules(self, now: int, user_id: int | None = None) -> int:
+        return sum(self.enable_all_admin_disabled_live_schedules_for_admin(now, user_id).values())
+
+    def get_live_schedule_place_name(self, user_id: int, collection_id: str) -> str | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT place_name FROM collection_live_schedules WHERE user_id = ? AND collection_id = ?",
+                (user_id, collection_id),
+            ).fetchone()
+        return row["place_name"] if row is not None else None
 
     def cleanup_disabled_live_schedules(self) -> int:
         with self._connect() as connection:

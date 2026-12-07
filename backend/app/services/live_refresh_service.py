@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from itertools import groupby
 import logging
+import re
 from threading import Lock
 import time
 
@@ -142,6 +143,18 @@ def run_live_schedules(schedules, *, now=None):
             except Exception as exc:
                 last_error = str(exc) or type(exc).__name__
                 logger.exception("Live refresh failed for account %s, collection %s", user_id, collection_id)
+                if hasattr(schedules, "create_system_notification"):
+                    raw_place = str(row.get("place_name") or collection_id).strip()
+                    place = re.sub(r"\s*\(-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\)\s*$", "", raw_place).strip() or raw_place
+                    schedules.create_system_notification(
+                        int(user_id),
+                        title=f"Cập nhật tự động gặp lỗi: {place}",
+                        message=f"Hệ thống chưa thể tự động cập nhật bộ dữ liệu “{place}” ({last_error}). Hệ thống sẽ tự thử lại ở chu kỳ kế tiếp.",
+                        level="warning",
+                        event_type="live_refresh_error",
+                        cooldown_seconds=6 * 3600,
+                        now=checked_at,
+                    )
     except Exception as exc:
         last_error = str(exc) or type(exc).__name__
         raise
