@@ -7,6 +7,7 @@ from backend.app.api.admin_operations import router as admin_operations_router
 from backend.app.api.admin_system import router as admin_system_router
 from backend.app.api.admin_users import router as admin_users_router
 from backend.app.api.auth_dependencies import require_current_user
+from backend.app.api.profile import router as profile_router
 from backend.app.core.config import get_settings
 from backend.app.domain.auth import (
     AdminHandoffRequest,
@@ -101,6 +102,7 @@ def logout(
     return {"status": "ok"}
 
 
+router.include_router(profile_router)
 router.include_router(admin_users_router)
 router.include_router(admin_system_router)
 router.include_router(admin_operations_router)

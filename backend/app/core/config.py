@@ -14,9 +14,10 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr | None = None
+    public_app_url: str = ""
     google_client_id: str = ""
     google_client_secret: SecretStr | None = None
-    google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
+    google_redirect_uri: str = ""
     google_app_url: str = "http://localhost:8501"
     climate_provider: Literal["mock", "era5", "era5_land_timeseries", "open_meteo"] = "open_meteo"
     data_dir: Path = Path("data")
@@ -58,6 +59,18 @@ class Settings(BaseSettings):
     @property
     def raw_era5_dir(self) -> Path:
         return self.data_dir / "raw" / "era5"
+
+    @property
+    def effective_google_app_url(self) -> str:
+        base = (self.public_app_url or self.google_app_url or "http://localhost:8501").strip()
+        return base.rstrip("/")
+
+    @property
+    def effective_google_redirect_uri(self) -> str:
+        explicit = (self.google_redirect_uri or "").strip()
+        if explicit:
+            return explicit
+        return f"{self.effective_google_app_url}/api/v1/auth/google/callback"
 
 
 @lru_cache

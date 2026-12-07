@@ -183,7 +183,13 @@ def test_google_start_validates_challenge_and_sets_state_cookie():
 
 
 def test_google_callback_state_mismatch_and_success(monkeypatch):
-    client = _make_google_client(_google_enabled_settings(), SimpleNamespace())
+    class FakeGoogleSvc:
+        def issue_google_login_ticket(self, **kwargs):
+            assert kwargs["subject"] == "sub-123"
+            assert kwargs["display_name"] == "Nguyễn Dương"
+            return "T" * 43
+
+    client = _make_google_client(_google_enabled_settings(), FakeGoogleSvc())
     challenge = "b" * 64
 
     # Mismatched state -> error redirect
@@ -193,8 +199,16 @@ def test_google_callback_state_mismatch_and_success(monkeypatch):
     assert parse_qs(urlsplit(bad.headers["location"]).query) == {"google_error": ["1"]}
 
     # Matching state -> issues ticket and redirects cleanly
-    monkeypatch.setattr(google_auth, "_google_subject", lambda settings, code, nonce: "sub-123")
-    monkeypatch.setattr(google_auth, "_issue_ticket", lambda svc, subject, ch: "T" * 43)
+    monkeypatch.setattr(
+        google_auth,
+        "_google_identity",
+        lambda settings, code, nonce: google_auth.GoogleIdentity(
+            subject="sub-123",
+            email="duong@example.com",
+            display_name="Nguyễn Dương",
+            avatar_url="https://lh3.googleusercontent.com/a/avatar",
+        ),
+    )
     client.cookies.set("weatherhub_google_state", f"good-state.{challenge}")
     ok = client.get("/api/v1/auth/google/callback?code=abc&state=good-state", follow_redirects=False)
     assert ok.status_code == 303

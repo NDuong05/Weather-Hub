@@ -8,6 +8,12 @@ from psycopg.errors import UniqueViolation
 
 from backend.app.storage import postgres
 from backend.app.storage.audit_repository import AuditRepositoryMixin
+from backend.app.storage.google_profile_repository import (
+    GoogleAccountLinkError,
+    GoogleIdentityAlreadyLinkedError,
+    GoogleProfileRepositoryMixin,
+    derive_username_base,
+)
 from backend.app.storage.live_schedule_repository import (
     LiveScheduleLimitError,
     LiveScheduleRepositoryMixin,
@@ -26,6 +32,7 @@ class AuthRepository(
     SystemSettingsRepositoryMixin,
     LiveScheduleRepositoryMixin,
     AuditRepositoryMixin,
+    GoogleProfileRepositoryMixin,
 ):
     def __init__(self, db_path: Path) -> None:
         self._db_path = Path(db_path)
@@ -43,7 +50,29 @@ class AuthRepository(
                     is_admin INTEGER NOT NULL DEFAULT 0,
                     is_active INTEGER NOT NULL DEFAULT 1,
                     created_at INTEGER NOT NULL,
-                    last_login_at INTEGER
+                    last_login_at INTEGER,
+                    last_active_at INTEGER,
+                    display_name TEXT,
+                    avatar_url TEXT
+                );
+                CREATE TABLE IF NOT EXISTS google_identities (
+                    subject TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                    email TEXT,
+                    linked_at INTEGER
+                );
+                CREATE TABLE IF NOT EXISTS google_login_tickets (
+                    ticket_hash TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    expires_at INTEGER NOT NULL,
+                    browser_challenge TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS google_link_intents (
+                    intent_hash TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    mode TEXT NOT NULL CHECK (mode IN ('link', 'change')),
+                    state_hash TEXT,
+                    expires_at INTEGER NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS auth_sessions (
                     token_hash TEXT PRIMARY KEY,
@@ -86,6 +115,9 @@ class AuthRepository(
                     pinned INTEGER NOT NULL DEFAULT 0,
                     is_active INTEGER NOT NULL DEFAULT 1,
                     author_username TEXT NOT NULL DEFAULT 'admin',
+                    recipient_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                    source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'system')),
+                    event_type TEXT,
                     created_at INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS ix_system_notifications_order
@@ -124,6 +156,21 @@ class AuthRepository(
                 connection.execute("ALTER TABLE users ADD COLUMN last_login_at INTEGER")
             if "last_active_at" not in columns:
                 connection.execute("ALTER TABLE users ADD COLUMN last_active_at INTEGER")
+            if "display_name" not in columns:
+                connection.execute("ALTER TABLE users ADD COLUMN display_name TEXT")
+            if "avatar_url" not in columns:
+                connection.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT")
+            notif_columns = {row[1] for row in connection.execute("PRAGMA table_info(system_notifications)")}
+            if "recipient_user_id" not in notif_columns:
+                connection.execute("ALTER TABLE system_notifications ADD COLUMN recipient_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE")
+            if "source" not in notif_columns:
+                connection.execute("ALTER TABLE system_notifications ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+            if "event_type" not in notif_columns:
+                connection.execute("ALTER TABLE system_notifications ADD COLUMN event_type TEXT")
+            connection.execute(
+                """CREATE INDEX IF NOT EXISTS ix_system_notifications_recipient_order
+                   ON system_notifications(recipient_user_id, is_active, pinned DESC, created_at DESC, id DESC)"""
+            )
 
     @contextmanager
     def _connect(self):
@@ -305,16 +352,32 @@ class AuthRepository(
     def get_user_for_session(self, token_hash: str, now: int) -> dict | None:
         with self._connect() as connection:
             row = connection.execute(
-                """SELECT users.id, users.username, users.is_admin
-                   FROM auth_sessions
-                   JOIN users ON users.id = auth_sessions.user_id
-                   WHERE auth_sessions.token_hash = ?
-                     AND auth_sessions.revoked_at IS NULL
-                     AND users.is_active = 1
-                     AND auth_sessions.expires_at > ?""",
+                """SELECT u.id, u.username, u.is_admin, u.display_name, u.avatar_url,
+                          u.password_hash,
+                          g.subject AS google_subject, g.email AS google_email, g.linked_at AS google_linked_at
+                   FROM auth_sessions s
+                   JOIN users u ON u.id = s.user_id
+                   LEFT JOIN google_identities g ON g.user_id = u.id
+                   WHERE s.token_hash = ?
+                     AND s.revoked_at IS NULL
+                     AND u.is_active = 1
+                     AND s.expires_at > ?""",
                 (token_hash, now),
             ).fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        data = dict(row)
+        return {
+            "id": int(data["id"]),
+            "username": data["username"],
+            "is_admin": bool(data["is_admin"]),
+            "display_name": data["display_name"] or data["username"],
+            "avatar_url": data["avatar_url"],
+            "has_password": bool(data["password_hash"]),
+            "google_linked": data["google_subject"] is not None,
+            "google_email": data["google_email"],
+            "google_linked_at": int(data["google_linked_at"]) if data["google_linked_at"] is not None else None,
+        }
 
     def revoke_session(self, token_hash: str, revoked_at: int) -> None:
         with self._connect() as connection:
@@ -328,6 +391,9 @@ class AuthRepository(
 __all__ = [
     "AuthRepository",
     "DEFAULT_SYSTEM_ANNOUNCEMENT",
+    "GoogleAccountLinkError",
+    "GoogleIdentityAlreadyLinkedError",
     "LiveScheduleLimitError",
     "UsernameAlreadyExistsError",
+    "derive_username_base",
 ]

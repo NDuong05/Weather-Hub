@@ -11,8 +11,11 @@ CREATE TABLE users (
                     is_admin BIGINT NOT NULL DEFAULT 0,
                     is_active BIGINT NOT NULL DEFAULT 1,
                     created_at BIGINT NOT NULL,
-                    last_login_at BIGINT
-                , last_active_at BIGINT);
+                    last_login_at BIGINT,
+                    last_active_at BIGINT,
+                    display_name TEXT,
+                    avatar_url TEXT
+                );
 
 CREATE TABLE auth_sessions (
                     token_hash TEXT PRIMARY KEY,
@@ -65,6 +68,9 @@ CREATE TABLE system_notifications (
                     pinned BIGINT NOT NULL DEFAULT 0,
                     is_active BIGINT NOT NULL DEFAULT 1,
                     author_username TEXT NOT NULL DEFAULT 'admin',
+                    recipient_user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+                    source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'system')),
+                    event_type TEXT,
                     created_at BIGINT NOT NULL
                 );
 
@@ -109,6 +115,9 @@ CREATE INDEX ix_system_notifications_order
 
 CREATE INDEX ix_system_notifications_active_order
                     ON system_notifications(is_active, pinned DESC, created_at DESC, id DESC);
+
+CREATE INDEX ix_system_notifications_recipient_order
+                    ON system_notifications(recipient_user_id, is_active, pinned DESC, created_at DESC, id DESC);
 
 CREATE INDEX ix_notification_reads_notification_id
                     ON notification_reads(notification_id);
