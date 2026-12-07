@@ -78,6 +78,21 @@ def refresh_collection(schedules, user_id, collection_id, *, automatic=False, no
             writer = CollectionRepository(settings.climate_data_db_path)
             end, added = writer.apply_live_refresh(collection_id, latest, observations)
             result = dict(status="updated", added_hours=added, requested_end=end)
+            if observations:
+                try:
+                    from backend.app.services.weather_alerts_service import evaluate_collection_alerts
+                    triggered = evaluate_collection_alerts(
+                        schedules,
+                        user_id,
+                        collection_id,
+                        observations,
+                        metadata.get("place_name") or collection_id,
+                        now=checked_at,
+                    )
+                    if triggered:
+                        result["triggered_alerts"] = len(triggered)
+                except Exception:
+                    logger.exception("Weather alert evaluation failed for account %s, collection %s", user_id, collection_id)
 
         if automatic or result["status"] == "updated":
             refreshed_at = time.time() if now is None else now

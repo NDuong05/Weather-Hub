@@ -69,6 +69,13 @@ def delete(collection_id: str, s: Service, auth_service: AuthService = Depends(g
             result = s.delete(collection_id)
             if user_id is not None:
                 auth_service.delete_live_schedule(user_id, collection_id)
+                from backend.app.core.config import get_settings
+                from backend.app.storage.user_features_repository import UserFeaturesRepository
+                repo = auth_service.repository
+                db_path = getattr(repo, "_db_path", None) or getattr(repo, "db_path", None) or get_settings().auth_db_path
+                feature_repo = UserFeaturesRepository(db_path)
+                feature_repo.delete_alerts_for_collection(user_id, collection_id)
+                feature_repo.delete_collection_meta(user_id, collection_id)
             return result
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc

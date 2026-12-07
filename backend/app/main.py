@@ -15,6 +15,7 @@ from backend.app.api.sources import router as sources_router
 from backend.app.api.synchronization import router as synchronization_router
 from backend.app.api.stored_climate import router as stored_climate_router
 from backend.app.api.collections import router as collections_router
+from backend.app.api.user_features import router as user_features_router
 from backend.app.api.web_support import router as web_support_router
 from backend.app.api.poster import router as poster_router, admin_router as admin_poster_router
 
@@ -137,6 +138,7 @@ def create_app() -> FastAPI:
         stored_climate_router,
         web_support_router,
         collections_router,
+        user_features_router,
         downloads_router,
         synchronization_router,
     )
