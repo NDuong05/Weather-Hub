@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
@@ -176,7 +178,7 @@ export default function Home({ theme }: { theme: string }) {
       </section>
     <div className="home-columns"><section className="panel home-preview"><div className="home-heading"><h2>Biểu đồ xem nhanh</h2><a className="button" href={user ? `/charts?${chartQuery}` : '/login'}>Mở trong Biểu đồ</a></div>
       {!user && <p><span className="badge">Chế độ xem thử · Dữ liệu demo giả lập</span></p>}
-      {entry && <><h3>{currentMeta.label}{currentMeta.unit ? ` (${currentMeta.unit})` : ''} · {formatCollectionTitle(entry)}</h3><p className="muted">{format(previewRange?.start)} – {format(previewRange?.end)}{entry.metadata.source === 'mock' ? ' · Giả lập' : ''}</p><p className="muted">Biến khí hậu</p><div className="home-pills home-variable-pills" aria-label="Biến khí hậu">{quickVariables.map(v => { const meta = variableMeta(v, catalog); return <button key={v} type="button" aria-pressed={v === current} title={`${meta.label}${meta.unit ? ` (${meta.unit})` : ''}`} onClick={() => setVariable(v)}>{meta.shortLabel}</button>; })}{otherVariables.length > 0 && <select aria-label="Biến khác" value={otherVariables.includes(current) ? current : ''} onChange={event => setVariable(event.target.value)}><option value="" disabled>Biến khác</option>{otherVariables.map(v => { const meta = variableMeta(v, catalog); return <option key={v} value={v}>{meta.label}{meta.unit ? ` (${meta.unit})` : ''}</option>; })}</select>}</div><p className="muted">Hiển thị dữ liệu</p><div className="home-pills home-frequency-pills" aria-label="Chu kỳ hiển thị">{([['hourly', 'Theo giờ'], ['daily', 'Theo ngày'], ['monthly', 'Theo tháng']] as const).map(([value, text]) => <button key={value} type="button" aria-pressed={displayFrequency === value} onClick={() => setDisplayFrequency(value)}>{text}</button>)}</div></>}
+      {entry && <><h3>{currentMeta.label}{currentMeta.unit ? ` (${currentMeta.unit})` : ''} · {formatCollectionTitle(entry)}</h3><p className="muted">{format(previewRange?.start)} – {format(previewRange?.end)}{entry.metadata.source === 'mock' ? ' · Giả lập' : ''}</p><p className="muted">Biến khí hậu</p><div className="home-pills home-variable-pills" aria-label="Biến khí hậu">{quickVariables.map(v => { const meta = variableMeta(v, catalog); return <button key={v} type="button" aria-pressed={v === current} title={`${meta.label}${meta.unit ? ` (${meta.unit})` : ''}`} onClick={() => setVariable(v)}>{meta.shortLabel}</button>; })}{otherVariables.length > 0 && <OtherVariablePicker options={otherVariables} current={current} catalog={catalog} onSelect={v => setVariable(v)} />}</div><p className="muted">Hiển thị dữ liệu</p><div className="home-pills home-frequency-pills" aria-label="Chu kỳ hiển thị">{([['hourly', 'Theo giờ'], ['daily', 'Theo ngày'], ['monthly', 'Theo tháng']] as const).map(([value, text]) => <button key={value} type="button" aria-pressed={displayFrequency === value} onClick={() => setDisplayFrequency(value)}>{text}</button>)}</div></>}
 
       <ErrorMessage error={seriesError}/>
       {previewLoading ? <ChartSkeleton height={275} label="Đang tải biểu đồ xem nhanh…" />
@@ -196,4 +198,146 @@ export default function Home({ theme }: { theme: string }) {
     </footer>
   </div>;
 }
+function OtherVariablePicker({
+  options,
+  current,
+  catalog,
+  onSelect,
+}: {
+  options: string[];
+  current: string;
+  catalog: ReturnType<typeof useSourceVariableCatalog>;
+  onSelect: (variable: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [pos, setPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 300 });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const activeOther = options.includes(current) ? current : '';
+  const activeMeta = activeOther ? variableMeta(activeOther, catalog) : null;
+
+  function updatePosition() {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(340, Math.max(270, window.innerWidth - 24));
+    const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
+    const estHeight = Math.min(340, options.length * 42 + 64);
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const top = spaceBelow < estHeight && rect.top > estHeight
+      ? Math.max(12, rect.top - estHeight - 6)
+      : rect.bottom + 6;
+    setPos({ top, left, width });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onViewportChange = () => updatePosition();
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+    };
+  }, [open, options.length]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = normalizedQuery
+    ? options.filter(v => {
+        const meta = variableMeta(v, catalog);
+        return `${meta.label} ${meta.shortLabel} ${meta.unit} ${v}`.toLowerCase().includes(normalizedQuery);
+      })
+    : options;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`home-other-var-trigger${open ? ' open' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-pressed={Boolean(activeOther)}
+        title={activeMeta ? `${activeMeta.label}${activeMeta.unit ? ` (${activeMeta.unit})` : ''}` : 'Chọn biến khí hậu khác'}
+        onClick={() => {
+          setQuery('');
+          setOpen(prev => !prev);
+        }}
+      >
+        <span className="home-other-var-label">{activeMeta ? activeMeta.shortLabel : 'Biến khác'}</span>
+        <ChevronDown size={15} className={`home-other-var-chevron${open ? ' open' : ''}`} aria-hidden="true" />
+      </button>
+
+      {open && createPortal(
+        <div
+          ref={menuRef}
+          className="home-var-popover"
+          role="dialog"
+          aria-label="Chọn biến khí hậu khác"
+          style={{ top: `${pos.top}px`, left: `${pos.left}px`, width: `${pos.width}px` }}
+        >
+          {options.length >= 6 && (
+            <div className="home-var-search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                autoFocus
+                placeholder="Tìm biến khí hậu…"
+                aria-label="Tìm biến khí hậu"
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+              />
+            </div>
+          )}
+          <div className="home-var-list" role="listbox" aria-label="Danh sách biến khí hậu khác">
+            {filtered.length ? filtered.map(v => {
+              const meta = variableMeta(v, catalog);
+              const selected = v === current;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={`home-var-option${selected ? ' selected' : ''}`}
+                  onClick={() => {
+                    onSelect(v);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="home-var-option-name">{meta.label}</span>
+                  <span className="home-var-option-meta">
+                    {meta.unit && <span className="home-var-unit">{meta.unit}</span>}
+                    {selected && <Check size={14} className="home-var-check" aria-hidden="true" />}
+                  </span>
+                </button>
+              );
+            }) : (
+              <p className="home-var-empty">Không tìm thấy biến phù hợp.</p>
+            )}
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 function ErrorMessage({ error }: { error: string }) { return error ? <p className="error" role="alert">{error}</p> : null; }
