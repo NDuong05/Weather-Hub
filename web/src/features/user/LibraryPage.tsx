@@ -3,6 +3,8 @@ import { ChevronDown, Pin, PinOff, RefreshCw } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
+import { confirmDialog } from '../../ConfirmDialog';
+import CustomSelect from '../../CustomSelect';
 import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import CollectionDetail from './CollectionDetail';
@@ -225,7 +227,7 @@ export default function LibraryPage() {
                 <div className="library-actions">
                   <button className="button" onClick={() => void open(e.id, true)}>Xem dữ liệu</button>
                   {e.grids?.length ? <a className="button secondary" href={chartLink(e.id)}>Vẽ biểu đồ</a> : <button className="button secondary" disabled>Vẽ biểu đồ</button>}
-                  <button className="button danger" disabled={['queued', 'running', 'cancelling'].includes(e.status)} onClick={() => { if (window.confirm('Xóa bộ dữ liệu này? Thao tác không thể hoàn tác.')) void action(async () => { await api(endpoint(e.id), request('DELETE')); setPins(current => current.includes(e.id) ? writePinnedIds(pinKey, current.filter(item => item !== e.id)) : current); if (selected?.id === e.id) { openVersion.current++; setSelected(null); setDetailRequested(false); } toast.success('Đã xóa bộ dữ liệu.'); await load(); await loadSchedules(); }); }}>Xóa</button>
+                  <button className="button danger" disabled={['queued', 'running', 'cancelling'].includes(e.status)} onClick={async () => { if (await confirmDialog({ title: 'Xóa bộ dữ liệu', message: 'Xóa vĩnh viễn bộ dữ liệu này? Thao tác không thể hoàn tác.', confirmLabel: 'Xóa bộ dữ liệu', tone: 'danger' })) void action(async () => { await api(endpoint(e.id), request('DELETE')); setPins(current => current.includes(e.id) ? writePinnedIds(pinKey, current.filter(item => item !== e.id)) : current); if (selected?.id === e.id) { openVersion.current++; setSelected(null); setDetailRequested(false); } toast.success('Đã xóa bộ dữ liệu.'); await load(); await loadSchedules(); }); }}>Xóa</button>
                   {e.metadata.source !== 'open_meteo' && (
                     <button className="button secondary" aria-pressed={isPinned} onClick={() => void togglePin(e.id)}>
                       {isPinned ? <><PinOff size={15} aria-hidden="true" /><span>Bỏ ghim</span></> : <><Pin size={15} aria-hidden="true" /><span>Ghim</span></>}
@@ -245,7 +247,7 @@ export default function LibraryPage() {
                                 <span className={`status-badge ${schedule.enabled ? 'success' : 'muted'}`}>{schedule.enabled ? 'Đang bật' : 'Đang tắt'}</span>
                               </div>
                               <p className="muted library-disclosure-hint">Đang bật {activeLiveCount}/{MAX_LIVE_SCHEDULES} · Bật tự động sẽ tự ghim bộ này.</p>
-                              <label className="field">Chu kỳ cập nhật<select value={interval} onChange={event => { const value = Number(event.target.value); setIntervalHours(value); void action(async () => { const result = await api<any>(`${endpoint(e.id)}/live`, request('PUT', { enabled: !!schedule.enabled, interval_hours: value })); if (disclosure === e.id) setSchedule(result); toast.success(`Đã đổi chu kỳ cập nhật thành ${value} giờ.`); await loadSchedules(); }); }}>{[1,3,6,24].map(n => <option key={n} value={n}>{n} giờ</option>)}</select></label>
+                              <label className="field">Chu kỳ cập nhật<CustomSelect ariaLabel="Chu kỳ cập nhật" value={String(interval)} options={[1, 3, 6, 24].map(n => ({ value: String(n), label: `${n} giờ` }))} onChange={raw => { const value = Number(raw); setIntervalHours(value); void action(async () => { const result = await api<any>(`${endpoint(e.id)}/live`, request('PUT', { enabled: !!schedule.enabled, interval_hours: value })); if (disclosure === e.id) setSchedule(result); toast.success(`Đã đổi chu kỳ cập nhật thành ${value} giờ.`); await loadSchedules(); }); }} /></label>
                               <button className="button" disabled={refreshingId === e.id} onClick={() => void action(async () => { setRefreshingId(e.id); try { const res = await api<any>(`${endpoint(e.id)}/refresh`, request('POST')); toast.success(res?.status === 'up_to_date' ? 'Dữ liệu đã ở trạng thái mới nhất.' : `Đã cập nhật thêm ${res?.added_hours ?? 0} giờ dữ liệu.`); await load(); await loadSchedules(); } finally { setRefreshingId(null); } })}><RefreshCw size={15} className={refreshingId === e.id ? 'spin-icon' : undefined} aria-hidden="true" /><span>{refreshingId === e.id ? 'Đang cập nhật…' : 'Cập nhật ngay'}</span></button>
                               <div className="library-disclosure-divider" role="separator" />
                               <button className="button secondary library-pin-button" aria-pressed={isPinned} onClick={() => void togglePin(e.id)}>{isPinned ? <><PinOff size={15} aria-hidden="true" /><span>Bỏ ghim</span></> : <><Pin size={15} aria-hidden="true" /><span>Ghim dữ liệu</span></>}</button>

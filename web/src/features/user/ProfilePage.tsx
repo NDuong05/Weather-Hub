@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, KeyRound, Link2, LogOut, RefreshCw, ShieldCheck, Unlink, UserRound } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
+import { confirmDialog } from '../../ConfirmDialog';
 import { GoogleLogo } from '../../Login';
 import { PageSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
@@ -249,7 +250,12 @@ export default function ProfilePage() {
   }
 
   async function revokeOtherSessions() {
-    if (!window.confirm('Đăng xuất tất cả các thiết bị/trình duyệt khác đang mở tài khoản này?')) return;
+    if (!(await confirmDialog({
+      title: 'Đăng xuất thiết bị khác',
+      message: 'Đăng xuất tất cả các thiết bị/trình duyệt khác đang mở tài khoản này?',
+      confirmLabel: 'Đăng xuất tất cả',
+      tone: 'warning',
+    }))) return;
     setRevokingSessions(true);
     try {
       const result = await api<{ revoked_sessions: number }>('/api/v1/auth/profile/sessions/revoke-others', {

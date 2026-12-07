@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, Download, Table2 } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api } from '../../api';
+import CustomSelect from '../../CustomSelect';
 import { toast } from '../../Toast';
 import { useSourceVariableCatalog } from './sourceVariables';
 import TablePagination, { formatTableCellNumber } from './TablePagination';
@@ -400,10 +401,20 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
     <form className="toolbar filter-bar" onSubmit={event => { event.preventDefault(); void render(); }}>
       <label className="field">
         Loại biểu đồ
-        <select disabled={loading} value={kind} onChange={e => setKind(e.target.value)}>
-          {!choices.some(c => c.value === kind) && <option value={kind} disabled>Biểu đồ không được hỗ trợ</option>}
-          {choices.map(c => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? ' (không khả dụng)' : ''}</option>)}
-        </select>
+        <CustomSelect
+          ariaLabel="Loại biểu đồ"
+          disabled={loading}
+          value={kind}
+          options={[
+            ...(!choices.some(c => c.value === kind) ? [{ value: kind, label: 'Biểu đồ không được hỗ trợ', disabled: true }] : []),
+            ...choices.map(c => ({
+              value: c.value,
+              label: `${c.label}${!c.enabled ? ' (không khả dụng)' : ''}`,
+              disabled: !c.enabled,
+            })),
+          ]}
+          onChange={value => setKind(value)}
+        />
       </label>
       {kind === 'anomaly' && <>
         <label className="field">Nền từ<input disabled={loading} type="datetime-local" value={baselineStart} onChange={e => setBaselineStart(e.target.value)}/></label>
@@ -412,21 +423,28 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
       {kind === 'compare' && (
         <label className="field">
           Bộ dữ liệu thứ hai
-          <select disabled={loading || !comparableEntries.length} value={other} onChange={e => setOther(e.target.value)}>
-            <option value="">
-              {comparableEntries.length
-                ? `Chọn bộ dữ liệu (${comparableEntries.length} trùng ngày)`
-                : 'Không có bộ dữ liệu trùng ngày'}
-            </option>
-            {comparableEntries.map(({ entry: item, overlap }) => {
-              const overlapLabel = formatShortDateRange(overlap.start, overlap.end);
-              return (
-                <option key={item.id} value={item.id}>
-                  {formatCollectionTitle(item)}{overlapLabel ? ` · trùng ${overlapLabel}` : ''}
-                </option>
-              );
-            })}
-          </select>
+          <CustomSelect
+            ariaLabel="Bộ dữ liệu thứ hai"
+            disabled={loading || !comparableEntries.length}
+            value={other}
+            searchPlaceholder="Tìm bộ dữ liệu so sánh…"
+            options={[
+              {
+                value: '',
+                label: comparableEntries.length
+                  ? `Chọn bộ dữ liệu (${comparableEntries.length} trùng ngày)`
+                  : 'Không có bộ dữ liệu trùng ngày',
+              },
+              ...comparableEntries.map(({ entry: item, overlap }) => {
+                const overlapLabel = formatShortDateRange(overlap.start, overlap.end);
+                return {
+                  value: item.id,
+                  label: `${formatCollectionTitle(item)}${overlapLabel ? ` · trùng ${overlapLabel}` : ''}`,
+                };
+              }),
+            ]}
+            onChange={value => setOther(value)}
+          />
         </label>
       )}
       <button className="button" disabled={!canSubmit}>{loading ? 'Đang tải…' : 'Xem phân tích'}</button>

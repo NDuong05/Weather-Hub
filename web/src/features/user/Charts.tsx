@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Download, SlidersHorizontal, Table2 } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api, download } from '../../api';
+import CustomSelect from '../../CustomSelect';
 import { ChartSkeleton, MetricsSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import DerivedCharts from './DerivedCharts';
@@ -269,21 +270,33 @@ function Charts({ theme }: { theme: string }) {
           <div className="filter-row-source">
             <label className="field">
               Bộ dữ liệu
-              <select value={draft.collection} onChange={e => selectCollection(e.target.value)}>
-                <option value="">Chọn bộ dữ liệu</option>
-                {entries.map(e => <option key={e.id} value={e.id}>{title(e)}</option>)}
-              </select>
+              <CustomSelect
+                ariaLabel="Bộ dữ liệu"
+                value={draft.collection}
+                placeholder="Chọn bộ dữ liệu"
+                searchPlaceholder="Tìm bộ dữ liệu…"
+                options={[
+                  { value: '', label: 'Chọn bộ dữ liệu' },
+                  ...entries.map(e => ({ value: e.id, label: title(e) })),
+                ]}
+                onChange={value => selectCollection(value)}
+              />
             </label>
             <label className="field">
               Điểm lưới
-              <select value={draft.grid} onChange={e => setDraft(f => ({ ...f, grid: e.target.value }))}>
-                <option value="">Chọn điểm lưới</option>
-                {entry?.grids.map(g => (
-                  <option key={`${g.latitude},${g.longitude}`} value={`${g.latitude},${g.longitude}`}>
-                    {g.latitude.toFixed(4)}, {g.longitude.toFixed(4)}
-                  </option>
-                ))}
-              </select>
+              <CustomSelect
+                ariaLabel="Điểm lưới"
+                value={draft.grid}
+                placeholder="Chọn điểm lưới"
+                options={[
+                  { value: '', label: 'Chọn điểm lưới' },
+                  ...(entry?.grids.map(g => {
+                    const key = `${g.latitude},${g.longitude}`;
+                    return { value: key, label: `${g.latitude.toFixed(4)}, ${g.longitude.toFixed(4)}` };
+                  }) ?? []),
+                ]}
+                onChange={value => setDraft(f => ({ ...f, grid: value }))}
+              />
             </label>
           </div>
 
@@ -305,22 +318,32 @@ function Charts({ theme }: { theme: string }) {
             </label>
             <label className="field">
               Chu kỳ
-              <select value={draft.frequency} onChange={e => setDraft(f => ({ ...f, frequency: e.target.value }))}>
-                <option value="hourly">Theo giờ</option>
-                <option value="daily">Theo ngày</option>
-                <option value="monthly">Theo tháng</option>
-                <option value="yearly">Theo năm</option>
-              </select>
+              <CustomSelect
+                ariaLabel="Chu kỳ"
+                value={draft.frequency}
+                options={[
+                  { value: 'hourly', label: 'Theo giờ' },
+                  { value: 'daily', label: 'Theo ngày' },
+                  { value: 'monthly', label: 'Theo tháng' },
+                  { value: 'yearly', label: 'Theo năm' },
+                ]}
+                onChange={value => setDraft(f => ({ ...f, frequency: value }))}
+              />
             </label>
             <label className="field">
               Phép tổng hợp
-              <select value={draft.aggregation} onChange={e => setDraft(f => ({ ...f, aggregation: e.target.value }))}>
-                <option value="auto">Tự động</option>
-                <option value="mean">Trung bình</option>
-                <option value="min">Nhỏ nhất</option>
-                <option value="max">Lớn nhất</option>
-                <option value="sum">Tổng</option>
-              </select>
+              <CustomSelect
+                ariaLabel="Phép tổng hợp"
+                value={draft.aggregation}
+                options={[
+                  { value: 'auto', label: 'Tự động' },
+                  { value: 'mean', label: 'Trung bình' },
+                  { value: 'min', label: 'Nhỏ nhất' },
+                  { value: 'max', label: 'Lớn nhất' },
+                  { value: 'sum', label: 'Tổng' },
+                ]}
+                onChange={value => setDraft(f => ({ ...f, aggregation: value }))}
+              />
             </label>
           </div>
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Check, CheckCircle2, Clock, List, Loader2, Sparkles, X, XCircle } from 'lucide-react';
 import { api } from '../../api';
+import CustomSelect from '../../CustomSelect';
 import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import { chartLink, collectionStatus, jobTitle, message, request, statusTone } from './userShared';
@@ -377,13 +378,13 @@ export default function CollectPage() {
       <ErrorMessage error={placeError}/>
       {searched && !places.length && <p className="muted" role="status">Không tìm thấy địa điểm. Thử tên khác hoặc nhập tọa độ bên dưới.</p>}
       {places.length > 0 && (
-        <label className="field">Kết quả địa điểm<select value={place && places.includes(place) ? places.indexOf(place) : ''} onChange={e => {
-          if (e.target.value === '') return;
-          const chosen = places[Number(e.target.value)];
+        <label className="field">Kết quả địa điểm<CustomSelect ariaLabel="Kết quả địa điểm" value={place && places.includes(place) ? String(places.indexOf(place)) : ''} options={[{ value: '', label: 'Chọn địa điểm để cập nhật tọa độ' }, ...places.map((p, i) => ({ value: String(i), label: p.label || p.name }))]} onChange={raw => {
+          if (raw === '') return;
+          const chosen = places[Number(raw)];
           if (!chosen) return;
           setPlace(chosen);
           setForm(f => ({ ...f, latitude: String(chosen.latitude), longitude: String(chosen.longitude) }));
-        }}><option value="">Chọn địa điểm để cập nhật tọa độ</option>{places.map((p, i) => <option key={i} value={i}>{p.label || p.name}</option>)}</select></label>
+        }} /></label>
       )}
       {place && <p className="muted">Đã chọn: {place.label}</p>}
     </div>

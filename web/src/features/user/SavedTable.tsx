@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Download, SlidersHorizontal, Table2 } from 'lucide-react';
 import { api, download } from '../../api';
+import CustomSelect from '../../CustomSelect';
 import { TableSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import { useSourceVariableCatalog } from './sourceVariables';
@@ -139,13 +140,15 @@ export default function SavedTable({ entry }: { entry: Entry }) {
           <div className="filter-row-3">
             <label className="field">
               Điểm lưới
-              <select value={draft.grid} onChange={e => setDraft({ ...draft, grid: e.target.value })}>
-                {entry.grids.map(g => (
-                  <option key={`${g.latitude},${g.longitude}`} value={`${g.latitude},${g.longitude}`}>
-                    {g.latitude.toFixed(4)}, {g.longitude.toFixed(4)}
-                  </option>
-                ))}
-              </select>
+              <CustomSelect
+                ariaLabel="Điểm lưới"
+                value={draft.grid}
+                options={entry.grids.map(g => {
+                  const key = `${g.latitude},${g.longitude}`;
+                  return { value: key, label: `${g.latitude.toFixed(4)}, ${g.longitude.toFixed(4)}` };
+                })}
+                onChange={value => setDraft({ ...draft, grid: value })}
+              />
             </label>
             <label className="field">
               Từ thời điểm

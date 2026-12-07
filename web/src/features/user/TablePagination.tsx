@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import CustomSelect from '../../CustomSelect';
 import { buildPageItems, clampPage, formatTableCellNumber, TABLE_PAGE_SIZES } from './tablePaginationUtils';
 
 export { buildPageItems, clampPage, formatTableCellNumber, TABLE_PAGE_SIZES };
@@ -35,19 +36,18 @@ export default function TablePagination({
         </span>
         <label className="table-page-size">
           <span className="muted">Mỗi trang</span>
-          <select
-            aria-label="Số dòng mỗi trang"
-            value={pageSize}
-            onChange={event => {
-              const nextSize = Number(event.target.value);
+          <CustomSelect
+            compact
+            searchable={false}
+            ariaLabel="Số dòng mỗi trang"
+            value={String(pageSize)}
+            options={TABLE_PAGE_SIZES.map(size => ({ value: String(size), label: String(size) }))}
+            onChange={value => {
+              const nextSize = Number(value);
               onPageSizeChange(nextSize);
               onPageChange(1);
             }}
-          >
-            {TABLE_PAGE_SIZES.map(size => (
-              <option key={size} value={size}>{size}</option>
-            ))}
-          </select>
+          />
         </label>
       </div>
 
