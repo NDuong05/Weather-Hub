@@ -114,8 +114,20 @@ class JobRepository:
     def claim_running(self, job_id: str) -> bool:
         """Only one background worker may claim a queued job."""
         with self._connect() as connection:
-            return connection.execute("UPDATE download_jobs SET status='running',updated_at=? WHERE job_id=? AND status='queued'",
-                                      (self._now().isoformat(), job_id)).rowcount == 1
+            return connection.execute(
+                "UPDATE download_jobs SET status='running', progress=CASE WHEN progress < 15 THEN 15 ELSE progress END, updated_at=? WHERE job_id=? AND status='queued'",
+                (self._now().isoformat(), job_id),
+            ).rowcount == 1
+
+    def update_progress(self, job_id: str, progress: int) -> None:
+        clamped = max(0, min(99, int(progress)))
+        with self._connect() as connection:
+            connection.execute(
+                """UPDATE download_jobs
+                   SET progress = CASE WHEN progress < ? THEN ? ELSE progress END, updated_at = ?
+                   WHERE job_id = ? AND status = 'running'""",
+                (clamped, clamped, self._now().isoformat(), job_id),
+            )
 
     def request_cancel(self, job_id):
         with self._connect() as c:

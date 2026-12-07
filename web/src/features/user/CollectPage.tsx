@@ -1,11 +1,128 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { List, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, Check, CheckCircle2, Clock, List, Loader2, Sparkles, X, XCircle } from 'lucide-react';
 import { api } from '../../api';
 import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import { chartLink, collectionStatus, jobTitle, message, request, statusTone } from './userShared';
 
 const ErrorMessage = ({ error }: { error: string }) => (error ? <p className="error" role="alert">{error}</p> : null);
+const ACTIVE_JOB_STATUSES = ['queued', 'running', 'cancelling'] as const;
+const JOB_STAGES = [
+  { key: 'init', label: 'Khởi tạo tác vụ' },
+  { key: 'fetch', label: 'Tải dữ liệu Open-Meteo' },
+  { key: 'save', label: 'Lưu & kiểm định' },
+] as const;
+
+function isJobActive(status: string) {
+  return (ACTIVE_JOB_STATUSES as readonly string[]).includes(status);
+}
+
+function formatElapsed(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  if (safe < 60) return `${safe} giây`;
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}p ${String(secs).padStart(2, '0')}s`;
+}
+
+function JobStatusIcon({ status }: { status: string }) {
+  if (isJobActive(status)) return <Loader2 size={13} className="spin" aria-hidden="true" />;
+  if (status === 'completed') return <CheckCircle2 size={13} aria-hidden="true" />;
+  if (status === 'failed') return <AlertCircle size={13} aria-hidden="true" />;
+  if (status === 'cancelled' || status === 'interrupted') return <XCircle size={13} aria-hidden="true" />;
+  return <Clock size={13} aria-hidden="true" />;
+}
+
+function ActiveJobTracker({ job }: { job: any }) {
+  const backendPct = Math.max(0, Math.min(100, Number(job.progress ?? 0)));
+  const createdMs = Date.parse(job.created_at || '');
+  const startedAtRef = useRef<number>(Number.isFinite(createdMs) ? Math.min(createdMs, Date.now()) : Date.now());
+  const [displayPct, setDisplayPct] = useState<number>(() => Math.max(backendPct, job.status === 'queued' ? 6 : 16));
+  const [elapsedSec, setElapsedSec] = useState<number>(() => Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+
+  useEffect(() => {
+    const softCeiling = job.status === 'queued'
+      ? 16
+      : job.status === 'cancelling'
+        ? Math.max(backendPct, 10)
+        : backendPct < 25
+          ? 24
+          : backendPct < 70
+            ? 68
+            : 95;
+
+    const timer = window.setInterval(() => {
+      setDisplayPct(prev => {
+        if (prev < backendPct) {
+          const step = Math.max(1.5, (backendPct - prev) * 0.38);
+          return Math.min(backendPct, prev + step);
+        }
+        if (job.status === 'cancelling' || prev >= softCeiling) return prev;
+        const creep = Math.max(0.16, (softCeiling - prev) * 0.045);
+        return Math.min(softCeiling, prev + creep);
+      });
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [backendPct, job.status]);
+
+  const roundedPct = Math.round(displayPct);
+  const stageIndex = job.status === 'queued' || roundedPct < 20 ? 0 : roundedPct < 72 ? 1 : 2;
+  const stageMessage = job.status === 'cancelling'
+    ? 'Đang gửi tín hiệu dừng tác vụ…'
+    : stageIndex === 0
+      ? 'Đang khởi tạo yêu cầu và hàng đợi…'
+      : stageIndex === 1
+        ? 'Đang kết nối và tải chuỗi khí hậu từ Open-Meteo…'
+        : 'Đang lưu dữ liệu và kiểm định chất lượng…';
+
+  return (
+    <div className="job-live-box">
+      <div className="job-live-meta">
+        <span className="job-live-stage">
+          <span className="job-live-dot" aria-hidden="true" />
+          <span>{stageMessage}</span>
+        </span>
+        <span className="job-live-numbers">
+          <strong className="job-pct">{roundedPct}%</strong>
+          <span className="muted">· {formatElapsed(elapsedSec)}</span>
+        </span>
+      </div>
+
+      <div
+        className="job-progress-track job-progress-active"
+        role="progressbar"
+        aria-label="Tiến độ thu thập dữ liệu"
+        aria-valuenow={roundedPct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <span className="job-progress-fill" style={{ width: `${Math.max(roundedPct, 6)}%` }} />
+      </div>
+
+      {job.status !== 'cancelling' && (
+        <ol className="job-steps" aria-label="Các bước thực hiện">
+          {JOB_STAGES.map((stage, idx) => {
+            const state = idx < stageIndex ? 'done' : idx === stageIndex ? 'active' : 'pending';
+            return (
+              <li key={stage.key} className={`job-step ${state}`}>
+                <span className="job-step-icon" aria-hidden="true">
+                  {state === 'done'
+                    ? <Check size={11} />
+                    : state === 'active'
+                      ? <Loader2 size={11} className="spin" />
+                      : <span className="job-step-dot" />}
+                </span>
+                <span>{stage.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
 
 export default function CollectPage() {
   const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
@@ -22,6 +139,8 @@ export default function CollectPage() {
   const [catalogError, setCatalogError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cancellingIds, setCancellingIds] = useState<Set<string>>(() => new Set());
+  const [justCompletedIds, setJustCompletedIds] = useState<Set<string>>(() => new Set());
   const [placeQuery, setPlaceQuery] = useState('');
   const [places, setPlaces] = useState<any[]>([]);
   const [place, setPlace] = useState<any>(null);
@@ -30,7 +149,9 @@ export default function CollectPage() {
   const [searched, setSearched] = useState(false);
   const searchVersion = useRef(0);
   const jobsVersion = useRef(0);
+  const jobsSectionRef = useRef<HTMLElement>(null);
   const prevJobStatuses = useRef<Map<string, string>>(new Map());
+  const completionTimers = useRef<number[]>([]);
 
   useEffect(() => {
     api<{ variables: { variable: string; label: string; unit?: string }[] }>('/api/v1/sources/open_meteo/variables', { passive: true })
@@ -44,6 +165,11 @@ export default function CollectPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [variablesModalOpen]);
+
+  useEffect(() => () => {
+    for (const timer of completionTimers.current) window.clearTimeout(timer);
+    completionTimers.current = [];
+  }, []);
 
   async function findPlaces(e: React.FormEvent) {
     e.preventDefault();
@@ -69,6 +195,19 @@ export default function CollectPage() {
     }
   }
 
+  const markJustCompleted = (jobId: string) => {
+    setJustCompletedIds(prev => new Set(prev).add(jobId));
+    const timer = window.setTimeout(() => {
+      setJustCompletedIds(prev => {
+        if (!prev.has(jobId)) return prev;
+        const next = new Set(prev);
+        next.delete(jobId);
+        return next;
+      });
+    }, 5000);
+    completionTimers.current.push(timer);
+  };
+
   const load = () => {
     const version = ++jobsVersion.current;
     return api<{ jobs: any[] }>('/api/v1/jobs?limit=100', { passive: true })
@@ -78,9 +217,13 @@ export default function CollectPage() {
         if (prev.size > 0) {
           for (const job of r.jobs) {
             const before = prev.get(job.job_id);
-            if (before && ['queued', 'running', 'cancelling'].includes(before)) {
-              if (job.status === 'completed') toast.success(`Đã hoàn tất thu thập: ${jobTitle(job)}.`);
-              else if (job.status === 'failed') toast.error(job.error || `Thu thập thất bại: ${jobTitle(job)}.`);
+            if (before && isJobActive(before)) {
+              if (job.status === 'completed') {
+                markJustCompleted(job.job_id);
+                toast.success(`Đã hoàn tất thu thập: ${jobTitle(job)}.`);
+              } else if (job.status === 'failed') {
+                toast.error(job.error || `Thu thập thất bại: ${jobTitle(job)}.`);
+              }
             }
           }
         }
@@ -93,12 +236,12 @@ export default function CollectPage() {
   };
 
   useEffect(() => { void load(); return () => { jobsVersion.current++; searchVersion.current++; }; }, []);
-  const hasActiveJobs = jobs.some(job => ['queued', 'running', 'cancelling'].includes(job.status));
+  const activeCount = jobs.filter(job => isJobActive(job.status)).length;
   useEffect(() => {
-    if (!hasActiveJobs) return;
-    const timer = window.setInterval(load, 4000);
+    if (activeCount === 0) return;
+    const timer = window.setInterval(load, 750);
     return () => window.clearInterval(timer);
-  }, [hasActiveJobs]);
+  }, [activeCount]);
 
   const change = (key: string, value: string) => {
     if (key === 'latitude' || key === 'longitude') setPlace(null);
@@ -130,8 +273,26 @@ export default function CollectPage() {
       await api('/api/v1/downloads', request('POST', payload));
       toast.success('Đã gửi tác vụ thu thập dữ liệu.');
       await load();
-    } catch (err) { const msg = message(err); setError(msg); toast.error(msg); }
+      jobsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) { toast.error(message(err)); }
     finally { setBusy(false); }
+  }
+
+  async function cancelJob(jobId: string) {
+    setCancellingIds(prev => new Set(prev).add(jobId));
+    try {
+      await api(`/api/v1/jobs/${encodeURIComponent(jobId)}/cancel`, request('POST'));
+      toast.info('Đã gửi yêu cầu hủy tác vụ.');
+      await load();
+    } catch (e) {
+      toast.error(message(e));
+    } finally {
+      setCancellingIds(prev => {
+        const next = new Set(prev);
+        next.delete(jobId);
+        return next;
+      });
+    }
   }
 
   const history = jobs.slice(1);
@@ -139,30 +300,69 @@ export default function CollectPage() {
   const currentHistoryPage = Math.min(historyPage, historyPages - 1);
 
   const renderJob = (job: any, latest = false) => {
-    const active = ['queued', 'running', 'cancelling'].includes(job.status);
+    const active = isJobActive(job.status);
+    const justDone = justCompletedIds.has(job.job_id) && job.status === 'completed';
     const pct = Math.max(0, Math.min(100, Number(job.progress ?? 0)));
+    const isCancelling = cancellingIds.has(job.job_id);
+    const cardClasses = [
+      'job-row',
+      latest ? 'job-latest' : '',
+      active ? 'job-active' : '',
+      justDone ? 'job-just-completed' : '',
+    ].filter(Boolean).join(' ');
+
     return (
-      <article className={`job-row${latest ? ' job-latest' : ''}`} key={job.job_id}>
+      <article className={cardClasses} key={job.job_id}>
         <div className="job-description">
-          {latest && <span className="job-caption">Tác vụ mới nhất</span>}
+          {latest && (
+            <div className="job-caption-row">
+              <span className="job-caption">Tác vụ mới nhất</span>
+              {active && <span className="job-live-chip">Đang xử lý trực tiếp</span>}
+              {justDone && (
+                <span className="job-done-chip">
+                  <Sparkles size={11} aria-hidden="true" />
+                  <span>Vừa hoàn tất</span>
+                </span>
+              )}
+            </div>
+          )}
           <h3>{jobTitle(job)}</h3>
           <div className="job-status">
-            <span className={`status-badge ${statusTone(job.status)}`}>{collectionStatus(job.status)}</span>
-            <span className="job-pct">{pct}%</span>
-            {job.created_at && <time className="muted" dateTime={job.created_at}>{new Date(job.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time>}
+            <span className={`status-badge ${statusTone(job.status)} job-status-pill`}>
+              <JobStatusIcon status={job.status} />
+              <span>{collectionStatus(job.status)}</span>
+            </span>
+            {!active && <span className="job-pct">{pct}%</span>}
+            {job.created_at && (
+              <time className="muted" dateTime={job.created_at}>
+                {new Date(job.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+              </time>
+            )}
           </div>
-          {active && (
-            <div className="job-progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <span className="job-progress-fill" style={{ width: `${Math.max(pct, 8)}%` }} />
+          {active && <ActiveJobTracker job={job} />}
+          {justDone && (
+            <div className="job-progress-track job-progress-done" aria-hidden="true">
+              <span className="job-progress-fill" style={{ width: '100%' }} />
             </div>
           )}
           {job.error && <p className="error">{job.error}</p>}
         </div>
         <div className="toolbar job-actions">
           {['queued', 'running'].includes(job.status) && (
-            <button className="button danger" onClick={() => api(`/api/v1/jobs/${encodeURIComponent(job.job_id)}/cancel`, request('POST')).then(() => { toast.info('Đã gửi yêu cầu hủy tác vụ.'); return load(); }).catch(e => { const msg = message(e); setJobsError(msg); toast.error(msg); })}>Hủy tác vụ</button>
+            <button
+              type="button"
+              className="button danger"
+              disabled={isCancelling}
+              onClick={() => void cancelJob(job.job_id)}
+            >
+              {isCancelling ? 'Đang hủy…' : 'Hủy tác vụ'}
+            </button>
           )}
-          {job.collection_id && job.status === 'completed' && <a className="button secondary" href={chartLink(job.collection_id)}>Xem biểu đồ</a>}
+          {job.collection_id && job.status === 'completed' && (
+            <a className={`button ${justDone ? '' : 'secondary'}`} href={chartLink(job.collection_id)}>
+              Xem biểu đồ
+            </a>
+          )}
         </div>
       </article>
     );
@@ -242,7 +442,7 @@ export default function CollectPage() {
               )}
             </div>
           </div>
-          {variablesModalOpen && (
+          {variablesModalOpen && createPortal(
             <div className="modal-backdrop" role="presentation" onClick={() => setVariablesModalOpen(false)}>
               <div className="panel modal-dialog" role="dialog" aria-modal="true" aria-labelledby="variables-modal-title" onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
@@ -273,15 +473,29 @@ export default function CollectPage() {
                   <button type="button" className="button secondary" onClick={() => setVariablesModalOpen(false)}>Đóng</button>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body,
           )}
           <ErrorMessage error={error}/>
-          <div className="toolbar"><button className="button" disabled={busy || !sourceVariables.length}>{busy ? 'Đang gửi tác vụ…' : 'Bắt đầu thu thập'}</button></div>
+          <div className="toolbar">
+            <button className="button" disabled={busy || !sourceVariables.length}>
+              {busy && <Loader2 size={15} className="spin" aria-hidden="true" />}
+              <span>{busy ? 'Đang gửi tác vụ…' : 'Bắt đầu thu thập'}</span>
+            </button>
+          </div>
         </form>
       </section>
 
-      <section className="panel" aria-labelledby="jobs-heading">
-        <h2 id="jobs-heading">Tác vụ thu thập</h2>
+      <section className="panel" ref={jobsSectionRef} aria-labelledby="jobs-heading">
+        <div className="section-heading">
+          <h2 id="jobs-heading">Tác vụ thu thập</h2>
+          {activeCount > 0 && (
+            <span className="job-live-chip">
+              <Loader2 size={12} className="spin" aria-hidden="true" />
+              <span>Đang chạy {activeCount} tác vụ</span>
+            </span>
+          )}
+        </div>
         <ErrorMessage error={jobsError}/>
         {jobsLoading && <CardListSkeleton count={2} label="Đang tải tác vụ thu thập…" />}
         {!jobsLoading && !jobs.length && !jobsError && <p className="empty">Chưa có tác vụ nào.</p>}

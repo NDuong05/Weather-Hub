@@ -227,7 +227,9 @@ class DownloadJobService:
                 bundle = job.source == 'era5' and len(job.retrieval_variables) > len(WIND_COMPONENTS)
                 variables = job.retrieval_variables if bundle else [job.variable]
                 artifact = None
-                for variable in variables:
+                self._report_progress(job_id, 25)
+                total_vars = max(1, len(variables))
+                for index, variable in enumerate(variables, start=1):
                     check_cancelled()
                     downloaded = download(variable=variable, **spatial, start_date=job.start_date,
                                           end_date=job.end_date, frequency=job.frequency)
@@ -238,8 +240,10 @@ class DownloadJobService:
                         artifact = downloaded
                     if has_snapshot:
                         self.collections.artifact(job_id, downloaded.file_path)
+                    self._report_progress(job_id, 25 + int(45 * index / total_vars))
                 if collector is not None and (collector.report.rows_read or collector.report.issue_count) and not collector.report.imported_values:
                     raise ValueError("No valid observations were imported; original files were preserved.")
+                self._report_progress(job_id, 85)
                 if has_snapshot:
                     summary = self._finish_collection(job_id, collector, publish=job.source != 'open_meteo')
                     if bundle and any(not summary['counts_by_variable'].get(v) for v in variables):
@@ -319,6 +323,13 @@ class DownloadJobService:
             self._repository.save_quality(job_id, job.quality)
             summary = self.collections.finish(job_id, issues, job.quality.model_dump(mode='json'), error, publish=publish)
         return summary
+
+    def _report_progress(self, job_id: str, progress: int) -> None:
+        if hasattr(self._repository, "update_progress"):
+            try:
+                self._repository.update_progress(job_id, progress)
+            except Exception:
+                pass
 
     def _safe_error(self, exc: Exception) -> str:
         message = str(exc).strip()
