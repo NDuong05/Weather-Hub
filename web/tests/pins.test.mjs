@@ -92,4 +92,26 @@ test('Home chart pins helpers', async t => {
     assert.deepEqual(pins.writePinnedIds('k', ['x', 'y']), ['x', 'y']);
     assert.equal(fired, true);
   });
+
+  await t.test('sortCollectionsByPriority prioritizes active live schedules first, then pin order, then recency', async () => {
+    globalThis.window = new EventTarget();
+    globalThis.localStorage = createStorage();
+    const pins = await loadPins();
+
+    const entries = [
+      { id: 'an-giang' },
+      { id: 'da-nang' },
+      { id: 'hoang-sa' },
+      { id: 'vung-tau' },
+      { id: 'ha-noi' },
+    ];
+    const pinList = ['an-giang', 'da-nang', 'hoang-sa', 'vung-tau'];
+    const activeLive = ['an-giang', 'da-nang', 'vung-tau'];
+
+    const orderedIds = pins.prioritizeCollectionIds(pinList, activeLive);
+    assert.deepEqual(orderedIds, ['an-giang', 'da-nang', 'vung-tau', 'hoang-sa']);
+
+    const sorted = pins.sortCollectionsByPriority(entries, pinList, activeLive).map(e => e.id);
+    assert.deepEqual(sorted, ['an-giang', 'da-nang', 'vung-tau', 'hoang-sa', 'ha-noi']);
+  });
 });

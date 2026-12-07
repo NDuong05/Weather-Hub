@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Map as MapIcon, MapPin, Search } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
+import DetailModal from '../../DetailModal';
 import { CardListSkeleton, ChartSkeleton } from '../../Skeleton';
 import {
   normalizeTransform,
@@ -13,9 +14,11 @@ import {
   type PosterCard,
   type PosterConfig,
 } from '../posterShared';
+import ForecastStrip from './ForecastStrip';
 import { useSourceVariableCatalog } from './sourceVariables';
 import { buildAxisTicks, formatByFrequency, formatCollectionTitle, formatPlotTime, formatUtc7, hasNumericData, localTime, splitDirectionJumps, uniqueVariables, variableMeta, type DisplayFrequency } from './variableCatalog';
-import { MAX_HOME_PINS, pinStorageKey, readPinnedIds } from './pins';
+import { MAX_HOME_PINS, pinStorageKey, prioritizeCollectionIds, readPinnedIds, sortCollectionsByPriority } from './pins';
+import WeatherMap from './WeatherMap';
 
 type Entry = { id: string; status: string; created_at?: string; metadata: any; summary: any; variables: { variable: string }[]; grids: { latitude: number; longitude: number }[] };
 type Series = { unit: string; data: { time: string; value: number | null }[] };
@@ -28,7 +31,15 @@ const DEFAULT_POSTER_CARDS: PosterCard[] = [
 const demoVariables: Record<string, [string, string]> = { temperature: ['Nhiệt độ', '°C'], precipitation: ['Lượng mưa', 'mm'], dewpoint: ['Điểm sương', '°C'], wind_speed: ['Tốc độ gió', 'm/s'], wind_direction: ['Hướng gió', '°'], solar_radiation: ['Bức xạ mặt trời', 'MJ/m²'] };
 const demo: Entry = { id: 'demo', status: 'complete', metadata: { place_name: 'TP. Hồ Chí Minh, Việt Nam', requested_start: '2026-01-01T00:00:00+07:00', requested_end: '2026-01-01T23:00:00+07:00' }, summary: { available_count: 24, expected_count: 24 }, variables: Object.keys(demoVariables).map(variable => ({ variable })), grids: [{ latitude: 10.78, longitude: 106.7 }] };
 const vars = (entry: Entry) => [...new Set([...(entry.variables || []).map(v => v.variable), entry.metadata.primary_variable].filter(Boolean) as string[])];
-  const format = (date: string | undefined) => formatUtc7(date);
+const format = (date: string | undefined) => formatUtc7(date);
+const formatChipDateRange = (start?: string, end?: string) => {
+  const s = format(start).slice(6);
+  const e = format(end).slice(6);
+  if (s.length === 10 && e.length === 10 && s.slice(6) === e.slice(6)) {
+    return `${s.slice(0, 5)}–${e.slice(0, 5)}`;
+  }
+  return `${s.slice(0, 5)}/${s.slice(8)}–${e.slice(0, 5)}/${e.slice(8)}`;
+};
 const demoSeries = (variable: string): Series => ({ unit: demoVariables[variable][1], data: Array.from({ length: 24 }, (_, h) => { const daylight = h > 6 && h < 18 ? Math.sin(Math.PI * (h - 6) / 12) : 0; const rain = ({ 16: .8, 17: 2.1, 18: .4 } as Record<number, number>)[h] || 0; const values: Record<string, number> = { temperature: 27.4 + 4.3 * Math.cos(2 * Math.PI * (h - 14) / 24) - .8 * rain, precipitation: rain, dewpoint: 20.7 + .8 * Math.sin(h / 6) + .4 * rain, wind_speed: 1.4 + 2.6 * daylight + .6 * Math.sin(h / 5) + .5 * rain, wind_direction: (82 + 32 * Math.sin(h / 8) + 45 * daylight) % 360, solar_radiation: 2.8 * daylight * (1 / (1 + rain)) }; return { time: new Date(Date.parse('2026-01-01T00:00:00+07:00') + h * 3600000).toISOString(), value: Math.round(values[variable] * 100) / 100 }; }) });
 const aggregateDemoSeries = (series: Series, frequency: DisplayFrequency): Series => {
   if (frequency === 'hourly') return series;
@@ -70,6 +81,9 @@ export default function Home({ theme }: { theme: string }) {
   const pinKey = pinStorageKey(user?.id);
   const [pins, setPins] = useState<string[]>(() => readPinnedIds(pinKey));
   const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [liveIds, setLiveIds] = useState<string[]>([]);
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [mapSearch, setMapSearch] = useState('');
   const [displayFrequency, setDisplayFrequency] = useState<DisplayFrequency>('hourly');
 
 
@@ -90,19 +104,31 @@ export default function Home({ theme }: { theme: string }) {
 
   const [loading, setLoading] = useState(false);
   useEffect(() => {
-    setEntries(null); setSelected(''); setSeries(null); setError('');
+    setEntries(null); setSelected(''); setSeries(null); setError(''); setLiveIds([]);
     if (!user) return;
     let active = true;
-    const p = new URLSearchParams({ limit: '100' });
-    pins.slice(0, MAX_HOME_PINS).forEach(id => p.append('pinned_ids', id));
-    api<{ collections: Entry[] }>(`/api/v1/collections?${p}`, { passive: true }).then(result => {
-      if (!active) return;
-      const available = result.collections.filter(e => ['complete', 'completed'].includes(e.status)).slice(0, MAX_HOME_PINS);
-      setEntries(available); setSelected(available[0]?.id || '');
-    }).catch(e => { if (active) { setError(e instanceof Error ? e.message : String(e)); setEntries([]); } });
+    api<{ schedules: { collection_id: string; enabled: boolean }[] }>('/api/v1/collections/live', { passive: true })
+      .then(res => (res.schedules || []).filter(s => s.enabled).map(s => String(s.collection_id)))
+      .catch(() => [] as string[])
+      .then(activeLive => {
+        if (!active) return;
+        setLiveIds(activeLive);
+        const prioritized = prioritizeCollectionIds(pins, activeLive);
+        const p = new URLSearchParams({ limit: '500' });
+        prioritized.slice(0, MAX_HOME_PINS).forEach(id => p.append('pinned_ids', id));
+        return api<{ collections: Entry[] }>(`/api/v1/collections?${p}`, { passive: true }).then(result => {
+          if (!active) return;
+          const completed = result.collections.filter(e => ['complete', 'completed'].includes(e.status));
+          const ordered = sortCollectionsByPriority(completed, pins, activeLive);
+          setEntries(ordered);
+          setSelected(ordered[0]?.id || '');
+        });
+      })
+      .catch(e => { if (active) { setError(e instanceof Error ? e.message : String(e)); setEntries([]); } });
     return () => { active = false; };
   }, [user, pins]);
   const list = user ? entries || [] : [demo];
+  const quickList = list.slice(0, MAX_HOME_PINS);
   const entry = list.find(e => e.id === (user ? selected : 'demo'));
   const candidates = entry ? uniqueVariables(entry) : [];
   const end = entry ? Date.parse(entry.metadata.requested_end) : NaN;
@@ -164,6 +190,24 @@ export default function Home({ theme }: { theme: string }) {
   );
   const heroOverlay = posterOverlayGradient(heroMode);
   const previewLoading = Boolean((user && !entries) || loading || availabilityLoading);
+  const pinSet = new Set(pins);
+  const liveSet = new Set(liveIds);
+  const mapMarkers = list
+    .filter(e => e.grids?.[0])
+    .map(e => ({
+      id: e.id,
+      label: formatCollectionTitle(e),
+      subtitle: `${format(e.metadata.requested_start)} – ${format(e.metadata.requested_end)}`,
+      latitude: e.grids[0].latitude,
+      longitude: e.grids[0].longitude,
+      pinned: pinSet.has(e.id) || liveSet.has(e.id),
+    }));
+  const normalizedMapSearch = mapSearch.trim().toLocaleLowerCase();
+  const filteredModalStations = normalizedMapSearch
+    ? list.filter(e => formatCollectionTitle(e).toLocaleLowerCase().includes(normalizedMapSearch))
+    : list;
+  const viewingOutsideQuick = Boolean(entry && !quickList.some(e => e.id === entry.id));
+  const showForecast = Boolean(user && entry && grid);
   return <div className="home-page">
       <section
         className={`home-hero ${heroMode === 'dark' ? 'home-hero-dark' : 'home-hero-light'}${posterPaused ? ' poster-paused' : ''}`}
@@ -176,16 +220,235 @@ export default function Home({ theme }: { theme: string }) {
         </div>
         <div className="home-hero-content"><div key={posterCards[safePosterSlide]?.id || 'poster'} className="home-hero-copy poster-copy"><h1>{posterCards[safePosterSlide]?.title || ''}</h1><p>{posterCards[safePosterSlide]?.subtitle || ''}</p></div><div className="toolbar"><a className="button" href="/collect">Bắt đầu thu thập</a><a className="button home-hero-secondary" href="/library">Mở kho dữ liệu</a></div></div>
       </section>
-    <div className="home-columns"><section className="panel home-preview"><div className="home-heading"><h2>Biểu đồ xem nhanh</h2><a className="button" href={user ? `/charts?${chartQuery}` : '/login'}>Mở trong Biểu đồ</a></div>
-      {!user && <p><span className="badge">Chế độ xem thử · Dữ liệu demo giả lập</span></p>}
-      {entry && <><h3>{currentMeta.label}{currentMeta.unit ? ` (${currentMeta.unit})` : ''} · {formatCollectionTitle(entry)}</h3><p className="muted">{format(previewRange?.start)} – {format(previewRange?.end)}{entry.metadata.source === 'mock' ? ' · Giả lập' : ''}</p><p className="muted">Biến khí hậu</p><div className="home-pills home-variable-pills" aria-label="Biến khí hậu">{quickVariables.map(v => { const meta = variableMeta(v, catalog); return <button key={v} type="button" aria-pressed={v === current} title={`${meta.label}${meta.unit ? ` (${meta.unit})` : ''}`} onClick={() => setVariable(v)}>{meta.shortLabel}</button>; })}{otherVariables.length > 0 && <OtherVariablePicker options={otherVariables} current={current} catalog={catalog} onSelect={v => setVariable(v)} />}</div><p className="muted">Hiển thị dữ liệu</p><div className="home-pills home-frequency-pills" aria-label="Chu kỳ hiển thị">{([['hourly', 'Theo giờ'], ['daily', 'Theo ngày'], ['monthly', 'Theo tháng']] as const).map(([value, text]) => <button key={value} type="button" aria-pressed={displayFrequency === value} onClick={() => setDisplayFrequency(value)}>{text}</button>)}</div></>}
+    <div className={`home-columns${showForecast ? '' : ' no-forecast'}`}>
+      <section className="panel home-preview">
+        <div className="home-heading">
+          <div>
+            <h2>Biểu đồ xem nhanh</h2>
+            <p className="muted home-preview-sub">Chọn địa điểm đã lưu để xem nhanh chuỗi thời gian lịch sử và dự báo 7 ngày</p>
+          </div>
+          <a className="button" href={user ? `/charts?${chartQuery}` : '/login'}>Mở trong Biểu đồ</a>
+        </div>
 
-      <ErrorMessage error={seriesError}/>
-      {previewLoading ? <ChartSkeleton height={275} label="Đang tải biểu đồ xem nhanh…" />
-        : displaySeries?.data?.length ? <Plot className="home-plot" data={[{ x: chartPoints.map(p => formatPlotTime(p.time, displayFrequency)), y: chartPoints.map(p => p.value), type: currentMeta.chart === 'bar' ? 'bar' : 'scatter', ...(currentMeta.chart === 'bar' ? {} : { mode: 'lines' }), name: currentMeta.label, line: { color: theme === 'dark' ? '#60A5FA' : '#0F766E', width: 2 }, marker: { color: theme === 'dark' ? '#60A5FA' : '#0F766E' }, connectgaps: false, hovertemplate: `%{x}<br>%{y:.2f} ${currentMeta.unit}<extra>${currentMeta.label}</extra>` }]} layout={{ autosize: true, height: 275, margin: { t: 20, r: 18, b: 48, l: 60 }, xaxis: { type: 'category', automargin: true, title: { text: displayFrequency === 'hourly' ? 'Giờ' : displayFrequency === 'daily' ? 'Ngày' : 'Tháng' }, tickmode: 'array' as const, tickvals: axisTicks.values, ticktext: axisTicks.text, tickangle: 0, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, yaxis: { title: { text: displaySeries.unit || '' }, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, hovermode: 'x', font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)' }} useResizeHandler style={{ width: '100%' }} config={{ responsive: true, displayModeBar: false }} />
-        : entry && !seriesError ? <p className="muted">Không có quan sát phù hợp.</p> : null}
-      {user && entries && !entries.length && !error && <p className="muted">Chưa có dữ liệu để xem nhanh.</p>}
-    </section><section className="panel home-recent"><div className="home-heading"><h2>Dữ liệu gần đây</h2><a className="button" href="/library">Xem tất cả</a></div><ErrorMessage error={error}/>{user && !entries ? <CardListSkeleton count={3} label="Đang tải dữ liệu gần đây…" /> : null}{user && entries && !entries.length && !error && <p>Chưa có bộ dữ liệu đã lưu. <a href="/collect">Thu thập bộ đầu tiên</a></p>}{list.map(e => { const count = e.summary?.expected_count; const have = e.summary?.available_count; return <button type="button" key={e.id} className="home-recent-card" aria-pressed={e.id === entry?.id} onClick={() => { setSelected(e.id); setVariable(''); }}><strong>{formatCollectionTitle(e)}</strong>{!user && <span>10.7800, 106.7000 · Dữ liệu demo giả lập</span>}<span>{format(e.metadata.requested_start)} – {format(e.metadata.requested_end)}</span><span>{count ? `${Math.round(100 * have / count)}% độ phủ (${have}/${count} giờ)` : e.status}</span>{e.created_at && <span>Thu thập lúc {format(e.created_at)}</span>}{e.metadata.source === 'mock' && <span>Dữ liệu giả lập</span>}</button>; })}{!user && <a className="button secondary home-login" href="/login">Đăng nhập để thu thập &amp; lưu dữ liệu riêng</a>}</section></div>
+        {!user && <p><span className="badge">Chế độ xem thử · Dữ liệu demo giả lập</span></p>}
+
+        <div className="home-locations-bar">
+          <div className="home-locations-head">
+            <span className="home-locations-label">
+              <MapPin size={14} aria-hidden="true" />
+              <span>Địa điểm đã ghim</span>
+              {quickList.length > 0 && <span className="badge">{quickList.length}</span>}
+            </span>
+            {mapMarkers.length > 0 && (
+              <button
+                type="button"
+                className="button secondary home-map-open-btn"
+                aria-haspopup="dialog"
+                onClick={() => { setMapSearch(''); setMapModalOpen(true); }}
+              >
+                <MapIcon size={14} aria-hidden="true" />
+                <span>Bản đồ tất cả trạm ({mapMarkers.length})</span>
+              </button>
+            )}
+          </div>
+
+          <ErrorMessage error={error}/>
+          {user && !entries ? (
+            <CardListSkeleton count={3} label="Đang tải địa điểm gần đây…" />
+          ) : user && entries && !entries.length && !error ? (
+            <p className="empty">Chưa có bộ dữ liệu đã lưu. <a href="/collect">Thu thập bộ đầu tiên</a></p>
+          ) : (
+            <>
+              <div className="home-locations-grid" role="list" aria-label="Danh sách địa điểm đã ghim">
+                {quickList.map(e => {
+                  const count = e.summary?.expected_count;
+                  const have = e.summary?.available_count;
+                  const pct = count ? Math.round((100 * have) / count) : null;
+                  const isSelected = e.id === entry?.id;
+                  return (
+                    <button
+                      type="button"
+                      role="listitem"
+                      key={e.id}
+                      className="home-loc-chip"
+                      title={formatCollectionTitle(e)}
+                      aria-pressed={isSelected}
+                      onClick={() => { setSelected(e.id); setVariable(''); }}
+                    >
+                      <div className="home-loc-chip-top">
+                        <strong>{formatCollectionTitle(e)}</strong>
+                      </div>
+                      <div className="home-loc-chip-meta">
+                        <span
+                          className="home-loc-dates"
+                          title={!user ? undefined : `${format(e.metadata.requested_start).slice(6)} → ${format(e.metadata.requested_end).slice(6)}`}
+                        >
+                          {!user ? '10.78, 106.70 · Demo' : formatChipDateRange(e.metadata.requested_start, e.metadata.requested_end)}
+                        </span>
+                        <span className="home-loc-badges">
+                          {liveSet.has(e.id) && <span className="home-loc-live" title="Đang bật tự động cập nhật">Tự động</span>}
+                          {pct != null && (
+                            <span className={`home-loc-pct${pct >= 99 ? ' ok' : ''}`}>{pct}%</span>
+                          )}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {viewingOutsideQuick && entry && (
+                <div className="home-map-active-banner">
+                  <span>Đang xem trạm từ bản đồ: <strong>{formatCollectionTitle(entry)}</strong></span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => { if (quickList[0]) { setSelected(quickList[0].id); setVariable(''); } }}
+                  >
+                    Về trạm ưu tiên
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {!user && <a className="button secondary home-login" href="/login">Đăng nhập để thu thập &amp; lưu dữ liệu riêng</a>}
+        </div>
+
+        {entry && (
+          <div className="home-chart-section">
+            <div className="home-series-meta">
+              <h3>{currentMeta.label}{currentMeta.unit ? ` (${currentMeta.unit})` : ''} · {formatCollectionTitle(entry)}</h3>
+              <p className="muted">{format(previewRange?.start)} – {format(previewRange?.end)}{entry.metadata.source === 'mock' ? ' · Giả lập' : ''}</p>
+            </div>
+            <div className="home-controls-row">
+              <div className="home-control-group">
+                <span className="home-control-label">Biến khí hậu</span>
+                <div className="home-pills home-variable-pills" aria-label="Biến khí hậu">
+                  {quickVariables.map(v => {
+                    const meta = variableMeta(v, catalog);
+                    return <button key={v} type="button" aria-pressed={v === current} title={`${meta.label}${meta.unit ? ` (${meta.unit})` : ''}`} onClick={() => setVariable(v)}>{meta.shortLabel}</button>;
+                  })}
+                  {otherVariables.length > 0 && <OtherVariablePicker options={otherVariables} current={current} catalog={catalog} onSelect={v => setVariable(v)} />}
+                </div>
+              </div>
+              <div className="home-control-group">
+                <span className="home-control-label">Hiển thị</span>
+                <div className="home-pills home-frequency-pills" aria-label="Chu kỳ hiển thị">
+                  {([['hourly', 'Theo giờ'], ['daily', 'Theo ngày'], ['monthly', 'Theo tháng']] as const).map(([value, text]) => (
+                    <button key={value} type="button" aria-pressed={displayFrequency === value} onClick={() => setDisplayFrequency(value)}>{text}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <ErrorMessage error={seriesError}/>
+        <div className="home-plot-wrap">
+          {previewLoading ? <ChartSkeleton height={304} label="Đang tải biểu đồ xem nhanh…" />
+            : displaySeries?.data?.length ? <Plot className="home-plot" data={[{ x: chartPoints.map(p => formatPlotTime(p.time, displayFrequency)), y: chartPoints.map(p => p.value), type: currentMeta.chart === 'bar' ? 'bar' : 'scatter', ...(currentMeta.chart === 'bar' ? {} : { mode: 'lines' }), name: currentMeta.label, line: { color: theme === 'dark' ? '#60A5FA' : '#0F766E', width: 2 }, marker: { color: theme === 'dark' ? '#60A5FA' : '#0F766E' }, connectgaps: false, hovertemplate: `%{x}<br>%{y:.2f} ${currentMeta.unit}<extra>${currentMeta.label}</extra>` }]} layout={{ autosize: true, height: 304, margin: { t: 14, r: 16, b: 48, l: 62 }, xaxis: { type: 'category', automargin: true, ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: displayFrequency === 'hourly' ? 'Giờ' : displayFrequency === 'daily' ? 'Ngày' : 'Tháng', standoff: 8 }, tickmode: 'array' as const, tickvals: axisTicks.values, ticktext: axisTicks.text, tickangle: 0, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, yaxis: { ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: displaySeries.unit || '', standoff: 8 }, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, hovermode: 'x', font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)' }} useResizeHandler style={{ width: '100%' }} config={{ responsive: true, displayModeBar: false }} />
+            : entry && !seriesError ? <p className="muted">Không có quan sát phù hợp.</p> : null}
+          {user && entries && !entries.length && !error && <p className="muted">Chưa có dữ liệu để xem nhanh.</p>}
+        </div>
+      </section>
+
+      {showForecast && entry && (
+        <ForecastStrip
+          enabled={showForecast}
+          latitude={grid?.latitude}
+          longitude={grid?.longitude}
+          placeLabel={formatCollectionTitle(entry)}
+        />
+      )}
+    </div>
+
+    <DetailModal
+      open={mapModalOpen}
+      onClose={() => setMapModalOpen(false)}
+      size="xl"
+      ariaLabel="Bản đồ tất cả các trạm đang lưu trong kho dữ liệu"
+      closeLabel="Đóng bản đồ trạm"
+      header={(
+        <div className="admin-user-title">
+          <span className="confirm-icon tone-primary" aria-hidden="true"><MapIcon size={19} /></span>
+          <div>
+            <h2>Bản đồ tất cả trạm trong kho lưu trữ ({mapMarkers.length})</h2>
+            <p className="muted">Bấm vào điểm ghim trên bản đồ hoặc chọn trạm trong danh sách để xem nhanh biểu đồ và dự báo 7 ngày.</p>
+          </div>
+        </div>
+      )}
+    >
+      <div className="home-map-modal-grid">
+        <div className="home-map-modal-canvas">
+          <WeatherMap
+            mode="markers"
+            markers={mapMarkers}
+            activeId={entry?.id}
+            height={440}
+            ariaLabel="Bản đồ tất cả các trạm đã lưu"
+            onSelect={id => {
+              setSelected(id);
+              setVariable('');
+              setMapModalOpen(false);
+            }}
+          />
+          <div className="home-map-legend">
+            <span><i className="legend-dot dot-active" /> Đang xem</span>
+            <span><i className="legend-dot dot-pinned" /> Tự động / Đã ghim</span>
+            <span><i className="legend-dot dot-saved" /> Đã lưu trong kho</span>
+          </div>
+        </div>
+
+        <aside className="home-map-modal-list" aria-label="Danh sách tất cả trạm đã lưu">
+          <div className="home-map-search">
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              value={mapSearch}
+              placeholder="Tìm tên trạm / địa điểm…"
+              aria-label="Tìm trạm trong kho lưu trữ"
+              onChange={e => setMapSearch(e.target.value)}
+            />
+          </div>
+          <div className="home-map-station-items" role="list">
+            {filteredModalStations.length ? filteredModalStations.map(item => {
+              const count = item.summary?.expected_count;
+              const have = item.summary?.available_count;
+              const pct = count ? Math.round((100 * have) / count) : null;
+              const isSelected = item.id === entry?.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="listitem"
+                  className="home-map-station-row"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelected(item.id);
+                    setVariable('');
+                    setMapModalOpen(false);
+                  }}
+                >
+                  <div className="home-loc-chip-top">
+                    <strong>{formatCollectionTitle(item)}</strong>
+                    <span className="home-loc-badges">
+                      {liveSet.has(item.id) && <span className="home-loc-live">Tự động</span>}
+                      {!liveSet.has(item.id) && pinSet.has(item.id) && <span className="badge">Đã ghim</span>}
+                      {pct != null && <span className={`home-loc-pct${pct >= 99 ? ' ok' : ''}`}>{pct}%</span>}
+                    </span>
+                  </div>
+                  <span className="home-loc-dates">
+                    {format(item.metadata.requested_start).slice(6)} → {format(item.metadata.requested_end).slice(6)}
+                    {item.grids?.[0] ? ` · ${item.grids[0].latitude.toFixed(2)}, ${item.grids[0].longitude.toFixed(2)}` : ''}
+                  </span>
+                </button>
+              );
+            }) : (
+              <p className="empty">Không tìm thấy trạm phù hợp.</p>
+            )}
+          </div>
+        </aside>
+      </div>
+    </DetailModal>
     <footer className="home-footer">
       <div className="home-footer-directory">
         <div><h3>Nguồn dữ liệu</h3><a href="https://open-meteo.com/en/docs/historical-forecast-api">Open-Meteo Historical Forecast</a><a href="https://open-meteo.com/en/docs/geocoding-api">Địa danh Open-Meteo</a></div>
