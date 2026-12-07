@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Home, CloudDownload, FolderOpen, ChartNoAxesCombined, Users, CalendarClock, Bell, Settings, ChevronsLeft, ChevronsRight, Sun, Moon, LogOut, Shield, Image, User, LogIn } from 'lucide-react';
+import { Home, CloudDownload, FolderOpen, ChartNoAxesCombined, Users, CalendarClock, Bell, Settings, ChevronsLeft, ChevronsRight, Sun, Moon, LogOut, Shield, Image } from 'lucide-react';
 import { adminSurface, api, config } from './api';
 import { useAuth } from './auth';
 import Login from './Login';
@@ -46,8 +46,6 @@ export default function App() {
   useEffect(() => { setDrawer(false); }, [location.pathname]);
   const navigation = adminSurface ? adminNavigation : userNavigation;
   const currentNav = navigation.find(([path]) => path === location.pathname);
-  const CurrentIcon = currentNav?.[2]
-    || (location.pathname === '/profile' ? User : location.pathname === '/login' ? LogIn : Home);
   const currentTitle = currentNav?.[1]
     || (location.pathname === '/profile' ? 'Thông tin cá nhân' : location.pathname === '/login' ? 'Đăng nhập' : 'Tài khoản');
   const currentDescription = currentNav?.[3]
@@ -97,7 +95,7 @@ export default function App() {
         ) : <NavLink className="sidebar-action" aria-label="Đăng nhập" to="/login"><Users size={20} /><span>Đăng nhập</span></NavLink>}
       </footer>
     </aside>
-    <div className="main-shell"><header className="topbar"><button ref={drawerButton} className="icon-button drawer-toggle" aria-label="Mở menu" aria-expanded={drawer} aria-controls="primary-navigation" onClick={() => setDrawer(true)}>☰</button><div className="topbar-heading" key={location.pathname}><span className="topbar-page-icon" aria-hidden="true"><CurrentIcon size={18} /></span><div className="topbar-heading-text"><span className="topbar-page-title">{currentTitle}</span>{currentDescription && <span className="topbar-page-desc">{currentDescription}</span>}</div></div><span className="timezone">UTC+7</span><Notifications /></header><main id="main" tabIndex={-1}>{auth.error && auth.user && <p className="error" role="alert">{auth.error}</p>}<ErrorBoundary key={location.pathname + ':' + auth.user?.id}><Suspense fallback={<PageSkeleton />}><div className="page-transition" key={location.pathname}><Routes>
+    <div className="main-shell"><header className="topbar"><button ref={drawerButton} className="icon-button drawer-toggle" aria-label="Mở menu" aria-expanded={drawer} aria-controls="primary-navigation" onClick={() => setDrawer(true)}>☰</button><div className="topbar-heading" key={location.pathname}><div className="topbar-heading-text"><span className="topbar-page-title">{currentTitle}</span>{currentDescription && <span className="topbar-page-desc">{currentDescription}</span>}</div></div><span className="timezone">UTC+7</span><Notifications /></header><main id="main" tabIndex={-1}>{auth.error && auth.user && <p className="error" role="alert">{auth.error}</p>}<ErrorBoundary key={location.pathname + ':' + auth.user?.id}><Suspense fallback={<PageSkeleton />}><div className="page-transition" key={location.pathname}><Routes>
       <Route path="/login" element={auth.user ? <Navigate to="/" replace /> : auth.loading ? <PageSkeleton label="Đang khôi phục phiên…" /> : <Login />} />
       {adminSurface ? adminNavigation.map(([path]) => <Route key={path} path={path} element={protectedPage(path === '/' ? 'overview' : path.slice(1))} />) : <><Route path="/" element={auth.loading ? <PageSkeleton label="Đang khôi phục phiên…" /> : <UserPages page="home" theme={theme} />} /><Route path="/collect" element={protectedPage('collect')} /><Route path="/library" element={protectedPage('library')} /><Route path="/charts" element={protectedPage('charts')} /><Route path="/profile" element={protectedPage('profile')} /></>}
       <Route path="*" element={<section className="panel"><h1>Không tìm thấy trang</h1><NavLink to="/">Về trang chủ</NavLink></section>} />
