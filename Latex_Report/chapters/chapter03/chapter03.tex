@@ -1,0 +1,172 @@
+% ==============================================================================
+% chapters/chapter03/chapter03.tex - Chuong 3: Thiet ke kien truc va chi tiet
+% ==============================================================================
+\chapter{THIẾT KẾ KIẾN TRÚC VÀ CHI TIẾT HỆ THỐNG}
+\label{chap:design}
+
+Chương này trình bày chi tiết thiết kế kiến trúc 4 dịch vụ Docker, phân tầng mã nguồn theo nguyên lý SOLID, thiết kế cơ sở dữ liệu 3 vùng trên PostgreSQL~16, các thuật toán lõi (thu thập 18 biến, bộ nhớ đệm dùng chung -- Singleflight, tiến trình phân tầng -- hủy hợp tác, bộ lập lịch Live Refresh -- Adaptive Backoff) cũng như thiết kế xác thực Google OAuth2/OIDC, Hồ sơ cá nhân, Hệ thống Thông báo mục tiêu/tự động và các cơ chế bảo mật đa tầng.
+
+% ------------------------------------------------------------------------------
+\section{Kiến trúc tổng thể 4 dịch vụ Docker và phân tầng SOLID}
+\label{sec:overall_architecture}
+
+Hệ thống Weather Hub được triển khai theo mô hình 4 container tách biệt quản lý bởi \code{docker-compose.yml}, giao tiếp trên mạng nội bộ Docker và dùng chung hai volume bền vững (\code{postgres_data} và \code{artifacts}). \figref{fig:system_architecture} và \tabref{tab:architecture_components} minh họa cấu trúc kết nối và phân công trách nhiệm giữa các thành phần.
+
+\input{figures/architecture/system_architecture.tex}
+\input{tables/chapter03/tab_architecture_components.tex}
+
+Điểm then chốt trong thiết kế giao diện mới so với các giải pháp đơn khối là \textbf{cùng một mã nguồn React~19/TypeScript (\code{web/})} được biên dịch linh hoạt theo biến môi trường \code{WEB_SURFACE} (\code{user} cho cổng \code{:8501} và \code{admin} cho cổng \code{:8502}) và phục vụ bởi hai máy chủ \textbf{Nginx} độc lập. Mỗi container Nginx vừa phục vụ tệp tĩnh SPA (hỗ trợ \code{try_files} cho định tuyến React Router), vừa làm \textbf{reverse proxy đồng nguồn} chuyển tiếp \code{/api/} và \code{/health} về \code{api:8000}. Kiến trúc đồng nguồn (\textit{same-origin}) này giúp trình duyệt gửi kèm cookie \code{HttpOnly} của luồng Google OAuth2/OIDC một cách an toàn mà không cần mở lỏng chính sách CORS hay phơi bày cổng Backend ra bên ngoài khi triển khai sau tên miền HTTPS.
+
+Ở phía Backend (\code{backend/app/}), mã nguồn đã được tái cấu trúc đạt chuẩn 5/5 nguyên lý SOLID (ghi nhận trong \code{docs/SOLID_AUDIT.md}):
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tách 17 mô-đun API Router (\code{backend/app/api/}):} Thay thế các tệp điều phối lớn bằng các router chuyên trách theo miền nghiệp vụ gồm \code{auth}, \code{google_auth}, \code{profile}, \code{admin_common}, \code{admin_users}, \code{admin_system}, \code{admin_operations}, \code{poster}, \code{collections}, \code{downloads}, \code{sources}, \code{web_support}, \code{stored_climate}, \code{climate}, \code{synchronization}, \code{routes} và \code{auth_dependencies}.
+    \item \textbf{Phân tách tầng lưu trữ theo Mixin (\code{backend/app/storage/}):} \code{AuthRepository} được hợp thành từ 4 Mixin độc lập (\code{SystemSettingsRepositoryMixin}, \code{LiveScheduleRepositoryMixin}, \code{AuditRepositoryMixin}, \code{GoogleProfileRepositoryMixin}), song song với các repository riêng cho bộ sưu tập (\code{CollectionRepository}), quan trắc (\code{ClimateRepository}), tác vụ (\code{JobRepository}) và đệm dùng chung (\code{SharedOpenMeteoCache}).
+    \item \textbf{Đảo ngược phụ thuộc qua giao diện Provider:} Tầng dịch vụ chỉ phụ thuộc vào lớp trừu tượng \code{ClimateDataProvider}, cho phép thay thế linh hoạt giữa \code{OpenMeteoProvider}, \code{MockClimateProvider} (kiểm thử ngoại tuyến) và các provider đọc bộ lưu trữ cũ mà không sửa mã nghiệp vụ.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\section{Thiết kế cơ sở dữ liệu PostgreSQL 16 và mô hình 3 vùng}
+\label{sec:database_design}
+
+Toàn bộ dữ liệu của Weather Hub nằm tập trung trong lược đồ \code{weatherhub} trên PostgreSQL~16, khởi tạo tự động từ ba tệp DDL có tính lũy đẳng (\textit{idempotent}): \code{postgres_schema.sql}, \code{google_auth_schema.sql} và \code{notifications_schema.sql}. Cấu trúc được phân thành 3 vùng trách nhiệm như trình bày ở \figref{fig:database_erd}, \tabref{tab:db_layers} và \tabref{tab:db_schema}.
+
+\input{figures/architecture/database_erd.tex}
+\input{tables/chapter03/tab_db_layers.tex}
+\input{tables/chapter03/tab_db_schema.tex}
+
+Trong Vùng 3, mọi bảng thuộc kho cá nhân đều bật \code{ENABLE ROW LEVEL SECURITY} cùng chính sách kiểm tra \code{user_id = NULLIF(current_setting('app.current_user_id', true), '')::BIGINT}. Trước mỗi phiên truy vấn của người dùng, hàm \code{postgres.session()} thiết lập ngữ cảnh \code{SET LOCAL app.current_user_id} trong phạm vi giao dịch hiện hành; chỉ các tác vụ quản trị hợp lệ mới chuyển sang vai trò/ngữ cảnh giám sát tương ứng.
+
+% ------------------------------------------------------------------------------
+\section{Thiết kế luồng thu thập 18 biến, Staging--Merge và tiến trình phân tầng}
+\label{sec:collection_pipeline}
+
+Quy trình thu thập dữ liệu khí tượng tại \code{DownloadJobService} (\code{backend/app/services/download_job_service.py}) kết hợp ba cơ chế đảm bảo độ tin cậy và trải nghiệm mượt mà:
+
+\subsection{Hợp nhất giao dịch Staging \texorpdfstring{$\to$}{->} Atomic Merge}
+Thay vì ghi trực tiếp từng bản ghi vào bộ dữ liệu chính trong lúc đang tải mạng, hệ thống lưu kết quả tải mới vào tập tạm gắn mã \code{job_id}. Chỉ sau khi toàn bộ 18 biến đã qua bước chuẩn hóa đơn vị -- múi giờ và kiểm tra chất lượng (\code{QualityCollector}), giao dịch cơ sở dữ liệu mới thực hiện hợp nhất nguyên tử (\code{UPSERT}) vào \code{collection_observations}, cập nhật danh sách khoảng thời gian đã thu thập (\code{collected_intervals}) trong trường JSON \code{metadata} của \code{collections} và chuyển trạng thái công việc sang \code{completed}. Nếu xảy ra lỗi mạng hoặc bị hủy giữa chừng, dữ liệu cũ của người dùng vẫn hoàn toàn nguyên vẹn.
+
+\subsection{Tiến trình phân tầng đơn điệu và giao diện tải trực tiếp}
+Để người dùng theo dõi chính xác tiến độ thực thay vì chờ trên một thẻ tĩnh đứng yên ở 0\%, \code{JobRepository.update_progress()} cập nhật cột \code{progress} theo quy tắc \textbf{tăng đơn điệu} (\code{CASE WHEN ? > progress THEN ? ELSE progress END}, tương thích cả PostgreSQL và SQLite kiểm thử) qua 5 mốc thực tế:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{0\% $\to$ 15\%:} Tác vụ rời hàng đợi (\code{queued}) sang đang chạy (\code{running}) và hoàn tất kiểm tra cấu hình nguồn.
+    \item \textbf{25\% $\to$ 70\%:} Tải và chuẩn hóa 18 biến từ bộ nhớ đệm dùng chung hoặc Open-Meteo API theo tiến độ nạp từng đoạn ngày.
+    \item \textbf{85\%:} Hoàn tất tải mạng, bước vào giai đoạn ghi tạm, kiểm tra chất lượng và hợp nhất nguyên tử vào PostgreSQL.
+    \item \textbf{100\%:} Công bố bộ dữ liệu hoàn tất kèm liên kết mở ngay sang trang Biểu đồ.
+\end{itemize}
+Trên giao diện \code{CollectPage.tsx}, trình duyệt thăm dò trạng thái mỗi \textbf{750~ms} khi có tác vụ đang chạy, hiển thị thanh tiến trình có hiệu ứng trượt mượt (\textit{shimmer}), đồng hồ đếm thời gian đã trôi qua, sơ đồ 3 bước trực quan và nút \textit{Hủy tác vụ} bất cứ lúc nào.
+
+\subsection{Hủy tác vụ hợp tác an toàn}
+Khi người dùng hoặc Quản trị viên gọi \code{POST /api/v1/jobs/{job_id}/cancel}, hệ thống ghi nhận tín hiệu hủy trong kho tác vụ. Ở các điểm kiểm tra định kỳ (\code{check_cancelled()}) trước khi gọi HTTP, sau khi giải mã JSON và trước khi ghi PostgreSQL, luồng nền ném ngoại lệ \code{DownloadCancelledError}, thu hồi bộ nhớ tạm và đảm bảo trạng thái cuối cùng luôn là \code{cancelled} mà không sinh bản ghi mồ côi.
+
+% ------------------------------------------------------------------------------
+\section{Thiết kế bộ nhớ đệm dùng chung, Gap-Filling và Singleflight}
+\label{sec:cache_singleflight_design}
+
+\figref{fig:cache_singleflight_sequence} trình bày biểu đồ tuần tự đầy đủ khi hai người dùng A và B đồng thời yêu cầu thu thập cùng một địa điểm và khung ngày.
+
+\input{figures/diagrams/cache_singleflight_sequence.tex}
+
+Mỗi khóa gộp luồng của \code{Singleflight} bao gồm bộ thông số \code{(dataset, req_lat, req_lon, start_date, end_date, live_interval, refresh_archive, model)}. Đoạn mã thực tế của lớp \code{Singleflight} trong \code{backend/app/storage/shared_open_meteo_cache.py} được trích dẫn tại Listing~\ref{lst:singleflight}.
+
+\begin{lstlisting}[language=Python, caption={Hiện thực cơ chế gộp luồng \code{Singleflight.do()} trong \code{backend/app/storage/shared_open_meteo_cache.py}.}, label={lst:singleflight}]
+class Singleflight:
+    def __init__(self):
+        self._lock = Lock()
+        self._flights: dict[Hashable, _Flight] = {}
+
+    def do(self, key, fn, on_deduped=None):
+        with self._lock:
+            flight = self._flights.get(key)
+            leader = flight is None
+            if leader:
+                flight = self._flights[key] = _Flight()
+        if not leader:
+            if on_deduped is not None:
+                on_deduped()
+            flight.done.wait()
+            if flight.error is not None:
+                raise flight.error
+            return flight.result
+        try:
+            flight.result = fn()
+            return flight.result
+        except BaseException as exc:
+            flight.error = exc
+            raise
+        finally:
+            with self._lock:
+                flight.done.set()
+                del self._flights[key]
+\end{lstlisting}
+
+Nhờ khối \code{finally} luôn mở khóa \code{flight.done.set()} và xóa khóa khỏi từ điển ngay cả khi luồng \textit{leader} gặp ngoại lệ mạng, các luồng \textit{follower} không bao giờ rơi vào trạng thái treo vĩnh viễn (\textit{deadlock}) và nhận lại chính xác ngoại lệ để xử lý theo đúng nghiệp vụ. Song song đó, bộ đếm hiệu năng (\code{cache_hits}, \code{gap_fills}, \code{cache_misses}, \code{http_calls}, \code{singleflight_deduped}) được bảo vệ bằng khóa riêng để hiển thị trực tiếp trên trang \textit{Hệ thống} của Cổng Quản trị.
+
+% ------------------------------------------------------------------------------
+\section{Thiết kế bộ lập lịch Live Refresh, Adaptive Backoff và cảnh báo tự động}
+\label{sec:live_scheduler_design}
+
+Bộ lập lịch nền \code{LiveRefreshService} chạy trên \code{APScheduler} với chu kỳ quét mỗi 60 giây, chỉ phục vụ các bộ dữ liệu nguồn Open-Meteo đã bật lịch (tối đa 5 lịch hoạt động/người dùng với chu kỳ gốc $\Delta_{\text{req}} \in \{1, 3, 6, 24\}$ giờ). \figref{fig:live_backoff_workflow} mô tả trọn vẹn quy trình ra quyết định, giãn chu kỳ và phát cảnh báo tự động.
+
+\input{figures/diagrams/live_backoff_workflow.tex}
+
+Hàm tính chính sách \code{adaptive_backoff()} trong \code{backend/app/domain/live_refresh.py} (Listing~\ref{lst:adaptive_backoff}) quy định chặt chẽ 3 bậc phản ứng theo thời gian nhàn rỗi \code{idle_seconds} kể từ mốc tương tác thực gần nhất (\code{last_active_at}):
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Nhàn rỗi $< 6$ giờ:} Chạy đúng chu kỳ gốc $\Delta_{\text{req}}$ người dùng yêu cầu.
+    \item \textbf{Nhàn rỗi từ 6 đến $< 24$ giờ:} Chu kỳ hiệu dụng giãn tối thiểu lên $\max(\Delta_{\text{req}}, 6)$ giờ.
+    \item \textbf{Nhàn rỗi từ 24 giờ đến $< 7$ ngày:} Chu kỳ hiệu dụng giãn tối thiểu lên 24 giờ.
+    \item \textbf{Nhàn rỗi $\ge 7$ ngày:} Truy vấn SQL có mệnh đề \code{RETURNING} tự động tắt lịch với lý do \code{inactive_7_days} và gửi thông báo tự động loại \code{live_inactive_7d} tới hộp thư riêng của chủ tài khoản (đảm bảo mỗi sự kiện tự tắt chỉ phát đúng 1 thông báo, không trùng lặp).
+\end{itemize}
+
+\begin{lstlisting}[language=Python, caption={Hàm tính toán giãn chu kỳ \code{adaptive_backoff()} và căn mốc giờ chẵn trong \code{backend/app/domain/live_refresh.py}.}, label={lst:adaptive_backoff}]
+INACTIVE_AFTER_SECONDS = 7 * 86400
+
+def adaptive_backoff(requested_interval_hours, idle_seconds, enabled, disabled_reason=None):
+    if requested_interval_hours not in (1, 3, 6, 24):
+        raise ValueError("Unsupported live refresh interval.")
+    if not enabled:
+        return LiveRefreshPolicy(False, None, False, disabled_reason)
+    if idle_seconds >= INACTIVE_AFTER_SECONDS:
+        return LiveRefreshPolicy(False, None, False, "inactive_7_days")
+    minimum = 24 if idle_seconds >= 86400 else 6 if idle_seconds >= 6 * 3600 else 1
+    interval = max(requested_interval_hours, minimum)
+    return LiveRefreshPolicy(True, interval, interval > requested_interval_hours, None)
+\end{lstlisting}
+
+Đặc biệt, các yêu cầu thăm dò thụ động từ trình duyệt (\textit{passive polling}) và lượt cập nhật nền của chính Scheduler đều \textbf{không làm mới} \code{last_active_at}, tránh hiện tượng tự duy trì lịch ảo vô thời hạn. Nếu lượt tải bổ sung gặp lỗi kết nối Open-Meteo, hệ thống phát thông báo tự động loại \code{live_refresh_error} kèm cơ chế chống lặp (\textit{cooldown}) 6 giờ cho cùng một bộ dữ liệu.
+
+% ------------------------------------------------------------------------------
+\section{Thiết kế Xác thực Google OAuth2/OIDC, Hồ sơ cá nhân và Thông báo mục tiêu}
+\label{sec:oauth_profile_notifications_design}
+
+\subsection{Xác thực Google OAuth2/OIDC và liên kết/chuyển đổi nguyên tử}
+Nhằm đơn giản hóa đăng nhập cho người dùng cuối mà vẫn giữ chặt yêu cầu bảo mật, mô-đun \code{backend/app/api/google_auth.py} cùng \code{GoogleProfileRepositoryMixin} hiện thực trọn vẹn ba nghiệp vụ: đăng nhập/đăng ký mới 1 chạm, liên kết Google cho tài khoản mật khẩu sẵn có và chuyển đổi sang tài khoản Gmail khác ngay tại trang Hồ sơ (\code{/profile}). \figref{fig:google_oauth_sequence} minh họa trình tự trao đổi giữa SPA, Nginx, FastAPI, Google Identity và PostgreSQL.
+
+\input{figures/diagrams/google_oauth_sequence.tex}
+
+Các nguyên tắc an toàn cốt lõi của thiết kế này bao gồm:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Bảo toàn 100\% dữ liệu khi đổi tài khoản Google:} Bảng \code{google_identities} dùng khóa chính \code{subject} (Google \code{sub} bất biến) và ràng buộc \code{UNIQUE(user_id)}. Khi người dùng chọn \textit{Đổi tài khoản Google}, giao dịch khóa \code{pg_advisory_xact_lock} cập nhật bản ghi ánh xạ sang \code{sub}/\code{email} mới trong khi giữ nguyên tuyệt đối \code{users.id}; toàn bộ kho dữ liệu, lịch Live, địa điểm ghim và lịch sử thông báo được bảo toàn nguyên vẹn.
+    \item \textbf{Chống khóa trái tài khoản (\textit{Lockout Prevention}):} Trước khi cho phép gỡ liên kết Google, hệ thống kiểm tra bắt buộc tài khoản đã thiết lập mật khẩu cục bộ hay chưa; nếu tài khoản đăng ký hoàn toàn bằng Google và chưa đặt mật khẩu, hệ thống từ chối gỡ liên kết và hướng dẫn đặt mật khẩu ngay trên cùng trang \code{/profile}.
+    \item \textbf{Cô lập hoàn toàn tài khoản Quản trị viên:} Mọi yêu cầu liên kết hoặc đăng nhập Google đối với tài khoản có \code{is_admin = TRUE} đều bị chặn ở tầng nghiệp vụ nhằm hạn chế rủi ro chiếm quyền từ nhà cung cấp ngoài.
+    \item \textbf{Cấu hình một bước \code{PUBLIC_APP_URL}:} Khi chuyển môi trường triển khai từ \code{http://localhost:8501} sang tên miền HTTPS thực tế (hoặc tunnel), quản trị viên chỉ cần chạy kịch bản \code{scripts/switch_env.ps1} (Windows) hoặc \code{scripts/switch_env.sh} (Linux) với một tham số duy nhất; Backend tự động suy diễn \code{GOOGLE_REDIRECT_URI} tương ứng và bật cờ \code{Secure} trên cookie khi nhận diện giao thức \code{https://}.
+\end{enumerate}
+
+\subsection{Hệ thống Thông báo mục tiêu và Thông báo tự động}
+Bảng \code{system_notifications} được mở rộng thêm ba cột \code{recipient_user_id} (NULL nghĩa là toàn hệ thống, khác NULL là riêng cho đúng một người dùng), \code{source} (\code{manual} hoặc \code{system}) và \code{event_type}, kết hợp chỉ mục phức hợp \code{ix_system_notifications_recipient_order}. Nhờ đó, hệ thống vận hành trơn tru hai kênh thông báo:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Thông báo thủ công từ Quản trị viên:} Trên trang \textit{Thông báo} của Cổng Quản trị, Admin có thể phát thông báo toàn hệ thống hoặc tìm chọn đồng thời nhiều người dùng cụ thể; danh sách đã đăng hỗ trợ 4 bộ lọc (\textit{Tất cả / Toàn hệ thống / Gửi riêng / Tự động}).
+    \item \textbf{Thông báo tự động theo sự kiện hệ thống:} Gồm 3 nhóm sự kiện phát tự động vào hộp thư riêng của người dùng bị tác động: (i) thao tác quản trị (Admin đổi vai trò, đặt lại mật khẩu, tạm dừng lịch Live của người dùng), (ii) sự kiện bảo mật tài khoản (đổi mật khẩu, liên kết/đổi/gỡ Google, thu hồi toàn bộ phiên thiết bị khác), và (iii) sự kiện vận hành bộ lập lịch (\code{live_inactive_7d} khi tự tắt lịch sau 7 ngày và \code{live_refresh_error} kèm cooldown 6 giờ khi lỗi tải).
+\end{itemize}
+Ở phía người dùng, biểu tượng chuông trên thanh tiêu đề mở bảng thông báo gồm 3 tab rõ ràng (\textit{Tất cả}, \textit{Riêng tôi}, \textit{Hệ thống}) kèm số đếm chưa đọc độc lập cho từng tab, đánh dấu đã đọc từng mục hoặc toàn bộ.
+
+% ------------------------------------------------------------------------------
+\section{Kiểm soát bảo mật đa tầng và phòng chống tấn công}
+\label{sec:security_design}
+
+Weather Hub áp dụng nguyên lý phòng thủ theo chiều sâu từ lớp giao diện đến tầng lưu trữ:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Bảo mật tài khoản và phân quyền RBAC:} Băm mật khẩu bằng Argon2id, lưu phiên bằng băm SHA-256, tách biệt hoàn toàn cổng User (\code{:8501}) và Admin (\code{:8502}), vé bàn giao quản trị \code{admin_handoffs} chỉ dùng một lần và hết hạn sau 300 giây, hỗ trợ người dùng tự thu hồi mọi phiên trên thiết bị khác ngay tại \code{/profile}.
+    \item \textbf{Cô lập dữ liệu hai tầng:} Tầng nghiệp vụ luôn kiểm tra quyền sở hữu tài nguyên theo \code{user_id} và \code{recipient_user_id}; tầng PostgreSQL~16 cưỡng chế thêm chính sách Row-Level Security theo biến phiên giao dịch \code{app.current_user_id}.
+    \item \textbf{Chống tấn công chèn công thức bảng tính (\textit{Formula Injection}):} Khi xuất tệp CSV và Excel (\code{.xlsx}) tại \code{web_export_service.py}, mọi chuỗi văn bản không tin cậy (như tên địa danh hoặc ghi chú) bắt đầu bằng ký tự kích hoạt công thức (\code{=}, \code{+}, \code{-}, \code{@}, ký tự tab/xuống dòng) đều được vô hiệu hóa để giữ nguyên dạng văn bản thuần khi mở trên Microsoft Excel hoặc LibreOffice Calc.
+    \item \textbf{Xác thực tệp ảnh Poster tải lên:} Đầu cuối \code{POST /api/v1/auth/admin/poster/image} không chỉ kiểm tra đuôi tệp và MIME type mà còn đọc kiểm tra \textbf{chữ ký nhị phân đầu tệp (\textit{magic bytes})} của PNG, JPEG và WebP kèm giới hạn dung lượng 5~MB và đường dẫn tệp an toàn chống \textit{path traversal}.
+\end{itemize}

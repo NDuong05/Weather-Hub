@@ -1,0 +1,44 @@
+% ==============================================================================
+% tables/chapter04/tab_test_matrix.tex - Ma tran kiem thu tu dong thuc te
+% ==============================================================================
+{\footnotesize\renewcommand{\arraystretch}{1.12}
+\begin{longtable}{|L{2.5cm}|L{5.1cm}|L{4.8cm}|C{1.3cm}|}
+\caption{Ma trận các ca kiểm thử tự động đại diện trích từ bộ kiểm thử thực tế (85 ca Backend \code{pytest} và 26 ca Frontend Node test, tỷ lệ đạt 100\%).}
+\label{tab:test_matrix} \\
+\hline
+\textbf{Nhóm kiểm chứng} & \textbf{Tệp \& Định danh ca kiểm thử thực tế} & \textbf{Nội dung xác minh chính} & \textbf{Kết quả} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Nhóm kiểm chứng} & \textbf{Tệp \& Định danh ca kiểm thử thực tế} & \textbf{Nội dung xác minh chính} & \textbf{Kết quả} \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Xác thực \& Handoff & \code{tests/test_auth_service.py::test_admin_provision_and_single_use_handoff_ticket} & Vòng đời Argon2id, tạo tài khoản, vé bàn giao Admin chỉ dùng 1 lần và hết hạn sau 300 giây. & Đạt \\
+\hline
+Google OAuth2/OIDC & \code{tests/test_live_refresh_and_google_auth.py::test_google_callback_state_mismatch_and_success} & Chặn sai lệch \code{state}/\code{nonce}, xác thực ID Token và đổi vé 1 lần sang Bearer session. & Đạt \\
+\hline
+Hồ sơ \& Đổi Google & \code{tests/test_profile_and_google_linking.py::test_password_user_links_changes_and_unlinks_google_preserving_user_id} & Liên kết, đổi sang Gmail mới và gỡ liên kết Google mà vẫn giữ nguyên \code{user_id} và 100\% dữ liệu; chặn Admin liên kết Google. & Đạt \\
+\hline
+Thông báo riêng \& tự động & \code{tests/test_notifications.py::test_global_and_personal_notification_privacy_and_counts} & Cô lập thông báo riêng theo \code{recipient_user_id}, đếm chưa đọc tách 3 tab và phát cảnh báo tự động (kèm cooldown 6 giờ). & Đạt \\
+\hline
+Quản lý Poster & \code{tests/test_poster_api.py::test_upload_checks_mime_and_image_signature} & Lưu cấu hình ảnh Sáng/Tối độc lập và kiểm tra chữ ký nhị phân (\textit{magic bytes}) chống tải tệp giả mạo. & Đạt \\
+\hline
+Danh mục 18 biến & \code{tests/test_open_meteo_catalog.py::test_auto_aggregation_respects_variable_semantics} & Đủ 18 biến Open-Meteo, quy tắc gộp tự động (\code{sum} cho mưa/bức xạ, \code{circular_mean} cho gió, \code{mean}). & Đạt \\
+\hline
+Chuẩn hóa khí tượng & \code{tests/test_climate_and_collection_service.py::test_climate_service_converts_kelvin_to_celsius_and_vietnam_time} & Quy đổi Kelvin $\to$ \textdegree C, chuyển múi giờ UTC $\to$ UTC+7 và tính vận tốc/hướng gió vector từ $(u, v)$. & Đạt \\
+\hline
+Xuất Excel \& Bảo mật & \code{tests/test_export_aggregation_regressions.py::test_excel_unions_timestamps_and_keeps_untrusted_text_literal} & Hợp nhất mốc thời gian đa biến và vô hiệu hóa chuỗi công thức (\code{=}, \code{+}, \code{-}, \code{@}) chống Formula Injection. & Đạt \\
+\hline
+Live Refresh \& Backoff & \code{tests/test_live_refresh_and_google_auth.py::test_refresh_collection_not_due_running_up_to_date_and_updated} & Kiểm tra căn mốc giờ chẵn, khóa chống chạy chồng, giãn chu kỳ \textit{Adaptive Backoff} và tự tắt sau 7 ngày. & Đạt \\
+\hline
+Phân tích thống kê & \code{tests/test_stored_climate_and_analysis.py::test_climate_analysis_statistics_trend_anomaly_and_compare} & Kiểm định thống kê mô tả, xu hướng tuyến tính OLS, phát hiện bất thường z-score và so sánh hai bộ dữ liệu. & Đạt \\
+\hline
+Cô lập phiên \& Bảo mật & \code{tests/test_security_regressions.py::test_request_identity_and_passive_activity_are_isolated} & Cách ly danh tính người dùng giữa các yêu cầu đồng thời và bảo đảm bề mặt API tối giản đúng phạm vi triển khai. & Đạt \\
+\hline
+Frontend Lọc trùng ngày & \code{web/tests/variableCatalog.test.mjs} (cùng \code{api.test.mjs}, \code{pins.test.mjs}, \code{toast.test.mjs}) & Kiểm thử 26 ca Frontend: giao khoảng ngày so sánh (\code{intersectTimeRanges}, \code{filterComparableCollections}), chuẩn hóa biến, ghim và Toast. & Đạt \\
+\end{longtable}
+}

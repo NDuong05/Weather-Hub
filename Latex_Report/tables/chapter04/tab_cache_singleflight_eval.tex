@@ -1,0 +1,22 @@
+% ==============================================================================
+% tables/chapter04/tab_cache_singleflight_eval.tex - Ket qua do thuc nghiem 18 bien
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Kết quả thực nghiệm cơ chế \code{SharedOpenMeteoCache}, \textit{Gap-Filling} và \textit{Singleflight} (30 ngày, đầy đủ 18 biến, độ trễ mạng giả lập 100~ms/lượt, 5 lần lặp).}
+\label{tab:cache_singleflight_eval}
+\small
+\begin{tabularx}{\textwidth}{|L{4.0cm}|C{2.0cm}|C{2.0cm}|C{2.3cm}|Y|}
+\hline
+\textbf{Kịch bản kiểm chứng} & \textbf{Số lượt HTTP} & \textbf{Số ngày tải mới} & \textbf{Độ trễ trung vị} & \textbf{Nhận xét hiệu quả thực tế} \\
+\hline
+1. Bộ đệm rỗng (\textit{Cold Cache}, 30 ngày $\times$ 18 biến = 12.960 điểm) & 1 & 30 ngày & \textbf{198,12~ms} & Gọi Open-Meteo 1 lần, chuẩn hóa 18 biến và nạp toàn bộ vào bộ đệm dùng chung (dao động 181,87--212,42~ms). \\
+\hline
+2. Trúng đệm toàn phần (\textit{Full Cache Hit}, 24 ngày đã có sẵn) & \textbf{0} & \textbf{0 ngày} & \textbf{34,02~ms} & Phục vụ hoàn toàn từ bộ đệm SQL, cắt 100\% lượt gọi HTTP ngoài và giảm \textbf{82,8\%} độ trễ so với Cold Cache. \\
+\hline
+3. Bù khoảng trống (\textit{Gap-Filling}, sẵn 24/30 ngày trong đệm) & 1 & \textbf{6 ngày} & \textbf{172,42~ms} & Chỉ tải bổ sung đúng 6 ngày UTC thiếu (giảm \textbf{80\%} dung lượng ngày cần tải từ Open-Meteo) rồi hợp nhất liền mạch với 24 ngày đệm. \\
+\hline
+4. Gộp luồng đồng thời (\textit{Singleflight}, 5 yêu cầu qua \code{Barrier(5)}) & \textbf{1} (thay vì 5) & 30 ngày & \textbf{199,35~ms} & Giảm \textbf{80\%} số lượt gọi API đồng thời (5 luồng dùng chung 1 chuyến bay \textit{leader}), tránh chạm giới hạn tần suất (\textit{rate limit}). \\
+\hline
+\end{tabularx}
+\end{table}

@@ -1,0 +1,18 @@
+% ==============================================================================
+% frontmatter/abstract.tex - Tom tat Seminar chuyen de
+% ==============================================================================
+\chapter*{TÓM TẮT}
+\phantomsection
+\addcontentsline{toc}{chapter}{Tóm tắt}
+
+Dữ liệu khí tượng dạng lưới theo giờ đóng vai trò cốt lõi trong nghiên cứu khí hậu, nông nghiệp, năng lượng tái tạo và đánh giá rủi ro thiên tai. Tuy nhiên, quá trình khai thác dữ liệu từ các dịch vụ khí tượng trực tuyến thường gặp nhiều rào cản kỹ thuật như sự chênh lệch đơn vị vật lý, lệch múi giờ UTC so với giờ địa phương (UTC+7), độ trễ đồng bộ khi truy vấn lặp lại, thiếu cơ chế cập nhật tự động tiết kiệm tài nguyên và thiếu không gian trực quan hóa đa chiều gắn liền với quản trị đa người dùng.
+
+Trong Seminar chuyên đề này, nhóm nghiên cứu thiết kế và hiện thực nền tảng \textbf{Weather Hub} -- hệ thống hỗ trợ thu thập, lưu trữ, kiểm soát chất lượng, phân tích trực quan và vận hành dữ liệu khí tượng theo giờ. Hệ thống được đóng gói thành 4 dịch vụ Docker tách biệt gồm: \textbf{Backend API} xây dựng bằng FastAPI theo kiến trúc phân tầng chuẩn SOLID (tổng cộng 17 mô-đun router và hệ thống repository phân tách rõ trách nhiệm); cơ sở dữ liệu \textbf{PostgreSQL 16} áp dụng cơ chế cô lập dữ liệu cấp dòng \textit{Row-Level Security} (RLS) theo từng người dùng; \textbf{Giao diện Người dùng} (\code{:8501}) và \textbf{Cổng Quản trị Hệ thống} (\code{:8502}) xây dựng độc lập bằng React 19, TypeScript, Vite và phục vụ qua máy chủ Nginx đóng vai trò reverse proxy đồng nguồn (\textit{same-origin}).
+
+Ở tầng xử lý dữ liệu khí tượng, hệ thống tích hợp trọn bộ \textbf{18 biến khí tượng theo giờ} từ Open-Meteo (6 biến cốt lõi và 12 biến mở rộng về độ ẩm, áp suất, mây đa tầng, tầm nhìn và gió tầng cao), tự động chuẩn hóa đơn vị vật lý và múi giờ Việt Nam (UTC+7). Để tối ưu hiệu năng và tuân thủ giới hạn gọi API ngoài, nhóm thiết kế bộ nhớ đệm dùng chung \code{SharedOpenMeteoCache} kết hợp chiến lược bù khoảng trống theo ngày (\textit{Gap-Filling}) và cơ chế gộp luồng truy vấn trùng lặp (\textit{Singleflight}). Kết quả thực nghiệm trên bộ dữ liệu 30 ngày với toàn bộ 18 biến (12.960 điểm quan trắc) cho thấy chế độ trúng đệm toàn phần rút thời gian phản hồi trung vị từ 198,12~ms xuống 34,02~ms (giảm 82,8\%) với 0 lượt gọi HTTP ngoài, trong khi \textit{Singleflight} gộp 5 yêu cầu đồng thời về duy nhất 1 lượt gọi Open-Meteo.
+
+Bên cạnh đó, Weather Hub cung cấp tiến trình tải dữ liệu phân tầng (0--100\%) với hủy tác vụ an toàn, 6 loại biểu đồ phân tích dẫn xuất (gồm so sánh hai bộ dữ liệu tự động lọc khoảng ngày trùng khớp), bộ lập lịch cập nhật tự động \textit{Live Refresh} tích hợp \textit{Adaptive Backoff} (tự giãn chu kỳ theo mức độ nhàn rỗi 6 giờ / 24 giờ và tự tắt sau 7 ngày không hoạt động), xác thực \textbf{Google OAuth2/OIDC} kèm liên kết/chuyển đổi tài khoản nguyên tử bảo toàn 100\% dữ liệu, hệ thống \textbf{Thông báo riêng theo người dùng và thông báo tự động từ sự kiện hệ thống}, cùng \textbf{Cổng Quản trị 7 trang} (bao gồm Quản lý Poster cho giao diện Sáng/Tối). Hệ thống được kiểm chứng bằng bộ kiểm thử tự động ngoại tuyến hoàn toàn gồm 85 ca kiểm thử Backend (\code{pytest}) và 26 ca kiểm thử Frontend (Node test runner), tất cả đều đạt 100\%.
+
+\vspace{0.5cm}
+\noindent\textbf{Từ khóa:} Dữ liệu khí tượng theo giờ; Open-Meteo; FastAPI; React 19; PostgreSQL Row-Level Security; Shared Cache; Gap-Filling; Singleflight; Adaptive Backoff; Google OAuth2/OIDC.
+\cleardoublepage

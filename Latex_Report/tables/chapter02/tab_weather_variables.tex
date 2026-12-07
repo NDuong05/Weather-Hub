@@ -1,0 +1,60 @@
+% ==============================================================================
+% tables/chapter02/tab_weather_variables.tex - Danh muc day du 18 bien Open-Meteo
+% ==============================================================================
+{\footnotesize\renewcommand{\arraystretch}{1.12}
+\begin{longtable}{|L{3.0cm}|L{2.5cm}|C{1.2cm}|C{1.2cm}|C{1.65cm}|L{3.2cm}|}
+\caption{Danh mục đầy đủ 18 biến khí tượng theo giờ thu thập từ Open-Meteo (6 biến cốt lõi và 12 biến mở rộng) cùng đơn vị lưu trữ, hiển thị và quy tắc tổng hợp tự động.}
+\label{tab:weather_variables} \\
+\hline
+\textbf{Mã biến chuẩn hóa} & \textbf{Trường Open-Meteo} & \textbf{Lưu DB} & \textbf{Hiển thị} & \textbf{Gộp tự động} & \textbf{Quy đổi \& Ý nghĩa} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Mã biến chuẩn hóa} & \textbf{Trường Open-Meteo} & \textbf{Lưu DB} & \textbf{Hiển thị} & \textbf{Gộp tự động} & \textbf{Quy đổi \& Ý nghĩa} \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\multicolumn{6}{|l|}{\textbf{Nhóm 1: 6 biến khí tượng cốt lõi}} \\
+\hline
+\code{2m_temperature} & \code{temperature_2m} & K & \textdegree C & \code{mean} & $+273{,}15$ khi lưu; $-273{,}15$ khi hiển thị. \\
+\hline
+\code{2m_dewpoint_temperature} & \code{dew_point_2m} & K & \textdegree C & \code{mean} & Nhiệt độ điểm sương 2~m (đổi K $\leftrightarrow$ \textdegree C). \\
+\hline
+\code{total_precipitation} & \code{precipitation} & mm & mm & \code{sum} & Tổng lượng mưa tích lũy theo giờ. \\
+\hline
+\code{surface_solar_radiation_downwards} & \code{shortwave_radiation} & MJ/m\textsuperscript{2} & MJ/m\textsuperscript{2} & \code{sum} & Nhân $0{,}0036$ từ W/m\textsuperscript{2} sang MJ/m\textsuperscript{2}. \\
+\hline
+\code{wind_speed} & \code{wind_speed_10m} & m/s & m/s & \code{mean} & Tốc độ gió ở độ cao 10~m (khớp dẫn xuất $u,v$). \\
+\hline
+\code{wind_direction} & \code{wind_direction_10m} & \textdegree & \textdegree & \code{circular_mean} & Hướng gió 10~m theo quy ước khí tượng (0--360\textdegree). \\
+\hline
+\multicolumn{6}{|l|}{\textbf{Nhóm 2: 12 biến khí tượng mở rộng}} \\
+\hline
+\code{relative_humidity_2m} & \code{relative_humidity_2m} & \% & \% & \code{mean} & Độ ẩm tương đối không khí ở độ cao 2~m. \\
+\hline
+\code{pressure_msl} & \code{pressure_msl} & hPa & hPa & \code{mean} & Áp suất khí quyển quy về mực nước biển chuẩn. \\
+\hline
+\code{cloud_cover} & \code{cloud_cover} & \% & \% & \code{mean} & Tỷ lệ che phủ mây toàn phần bầu trời. \\
+\hline
+\code{cloud_cover_low} & \code{cloud_cover_low} & \% & \% & \code{mean} & Độ che phủ mây tầng thấp ($<3$~km). \\
+\hline
+\code{cloud_cover_mid} & \code{cloud_cover_mid} & \% & \% & \code{mean} & Độ che phủ mây tầng trung (3--8~km). \\
+\hline
+\code{cloud_cover_high} & \code{cloud_cover_high} & \% & \% & \code{mean} & Độ che phủ mây tầng cao ($>8$~km). \\
+\hline
+\code{showers} & \code{showers} & mm & mm & \code{sum} & Lượng mưa rào đối lưu tích lũy theo giờ. \\
+\hline
+\code{snow_depth} & \code{snow_depth} & m & m & \code{mean} & Độ dày lớp tuyết phủ bề mặt. \\
+\hline
+\code{visibility} & \code{visibility} & m & m & \code{mean} & Tầm nhìn ngang khí tượng. \\
+\hline
+\code{wind_speed_80m} & \code{wind_speed_80m} & m/s & m/s & \code{mean} & Tốc độ gió tầng cao 80~m (đánh giá điện gió). \\
+\hline
+\code{wind_direction_80m} & \code{wind_direction_80m} & \textdegree & \textdegree & \code{circular_mean} & Hướng gió tầng cao 80~m (trung bình vòng tròn). \\
+\hline
+\code{wind_gusts_10m} & \code{wind_gusts_10m} & m/s & m/s & \code{mean} & Tốc độ gió giật cực đại ở độ cao 10~m. \\
+\end{longtable}
+}

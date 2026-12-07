@@ -1,0 +1,123 @@
+% ==============================================================================
+% figures/architecture/system_architecture.tex - Kien truc tong the he thong
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    box/.style={draw=NavyPrimary, fill=SoftTint, rounded corners=4pt, thick, align=center, inner sep=6pt},
+    subbox/.style={draw=SlateSecondary, fill=SoftTint, rounded corners=3pt, align=center, inner sep=5pt, minimum height=1.42cm},
+    widebox/.style={draw=NavyPrimary, fill=white, rounded corners=3pt, align=center, inner sep=5pt, minimum height=1.35cm},
+    db/.style={draw=TealAccent, fill=SoftTint, cylinder, shape border rotate=90, aspect=0.22, text width=3.7cm, minimum height=1.6cm, align=center, inner sep=4pt, thick},
+    vol/.style={draw=SlateSecondary, fill=SoftTint!60, rounded corners=4pt, thick, text width=3.3cm, minimum height=1.5cm, align=center, inner sep=5pt},
+    ext/.style={draw=AmberNote, fill=AmberBg, rounded corners=4pt, dashed, thick, text width=4.3cm, minimum height=1.85cm, align=center, inner sep=6pt},
+    arr/.style={-{Stealth[length=5pt]}, draw=NavyPrimary, line width=0.8pt},
+    darr/.style={{Stealth[length=5pt]}-{Stealth[length=5pt]}, draw=SlateSecondary, line width=0.8pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt}
+]
+    % Presentation Layer (Top - 2 React 19 + Nginx containers)
+    \node[box, text width=6.1cm] (uapp) at (-4.8, 5.95) {
+        \textbf{User App (React 19 + Nginx :8501)}\\
+        \scriptsize Trang chủ Poster -- Thu thập -- Kho -- Biểu đồ -- Hồ sơ\\
+        \scriptsize Reverse Proxy đồng nguồn \texttt{/api/} $\to$ \texttt{api:8000}
+    };
+    \node[box, text width=6.1cm] (aapp) at (4.8, 5.95) {
+        \textbf{Admin Portal (React 19 + Nginx :8502)}\\
+        \scriptsize 7 trang: Tổng quan -- Tài khoản -- Thu thập -- Live\\
+        \scriptsize Thông báo -- Quản lý Poster -- Hệ thống Cache
+    };
+
+    % Backend Container (SOLID layered FastAPI)
+    \draw[draw=NavyPrimary, line width=1.15pt, rounded corners=6pt, fill=white] (-8.4, -1.95) rectangle (8.4, 3.65);
+    \node[font=\sffamily\bfseries\small, text=NavyPrimary] at (0, 3.18) {FastAPI Backend (:8000) -- Kiến trúc phân tầng SOLID (\texttt{backend/app/})};
+
+    \node[subbox, text width=3.45cm] (api) at (-6.0, 1.65) {
+        \textbf{API Routers (17 tệp)}\\
+        \scriptsize auth, google\_auth, profile,\\
+        \scriptsize admin\_*, poster, collections
+    };
+    \node[subbox, text width=3.45cm] (svc) at (-2.0, 1.65) {
+        \textbf{Services \& Domain}\\
+        \scriptsize DownloadJob, LiveRefresh,\\
+        \scriptsize 18 biến, Analysis, Export
+    };
+    \node[subbox, text width=3.45cm] (prov) at (2.0, 1.65) {
+        \textbf{Providers \& Cache}\\
+        \scriptsize OpenMeteoProvider,\\
+        \scriptsize Singleflight, SharedCache
+    };
+    \node[subbox, text width=3.45cm] (repo) at (6.0, 1.65) {
+        \textbf{Storage Repositories}\\
+        \scriptsize AuthRepo (4 Mixins),\\
+        \scriptsize Collection, Climate, Job
+    };
+
+    \node[widebox, draw=TealAccent, text width=7.4cm] (bg) at (-4.0, -0.68) {
+        \textbf{Tác vụ nền \& Bộ lập lịch tự động}\\
+        \scriptsize FastAPI BackgroundTasks (tiến trình phân tầng 0--100\%, hủy hợp tác)\\
+        \scriptsize APScheduler (nhịp 60s, Adaptive Backoff, thông báo tự động)
+    };
+    \node[widebox, draw=NavyPrimary, text width=7.4cm] (sec) at (4.0, -0.68) {
+        \textbf{Xác thực, Bảo mật \& Kiểm soát chất lượng}\\
+        \scriptsize Argon2id -- SHA-256 Session -- Google OAuth2/OIDC -- Handoff 300s\\
+        \scriptsize QualityCollector -- Phòng chống Formula Injection
+    };
+
+    % Storage Layer (Bottom - PostgreSQL 16 + Volume artifacts)
+    \node[db] (db1) at (-6.2, -4.25) {
+        \textbf{Vùng 1: Quản trị}\\
+        \scriptsize users, OAuth, live,\\
+        \scriptsize thông báo, settings
+    };
+    \node[db] (db2) at (-1.8, -4.25) {
+        \textbf{Vùng 2: Cache chung}\\
+        \scriptsize shared grids \& 18 biến\\
+        \scriptsize (TTL Live 1800s)
+    };
+    \node[db] (db3) at (2.6, -4.25) {
+        \textbf{Vùng 3: Kho User}\\
+        \scriptsize collections + jobs\\
+        \scriptsize (PostgreSQL RLS)
+    };
+    \node[vol] (vol) at (6.7, -4.25) {
+        \textbf{Volume \texttt{artifacts}}\\
+        \scriptsize Ảnh Poster Sáng/Tối\\
+        \scriptsize \& Tệp lưu trữ cục bộ
+    };
+
+    % External APIs (Right)
+    \node[ext] (ext_om) at (13.3, 2.15) {
+        \textbf{Open-Meteo API}\\
+        \scriptsize Historical Forecast (GFS Global)\\
+        \scriptsize Forecast API \& Geocoding
+    };
+    \node[ext] (ext_gg) at (13.3, -0.65) {
+        \textbf{Google Identity}\\
+        \scriptsize OAuth 2.0 Authorization\\
+        \scriptsize OpenID Connect ID Token
+    };
+
+    % Arrows
+    \draw[darr] (uapp.south) -- node[lbl, left=2pt] {Nginx Proxy + Bearer/Cookie} (-4.8, 3.65);
+    \draw[darr] (aapp.south) -- node[lbl, right=2pt] {Nginx Proxy + Handoff} (4.8, 3.65);
+    \draw[arr, dashed] (uapp.east) -- node[lbl, above=2pt] {?handoff=<ticket>} (aapp.west);
+
+    \draw[arr] (api.east) -- (svc.west);
+    \draw[arr] (svc.east) -- (prov.west);
+    \draw[arr] (prov.east) -- (repo.west);
+    \draw[arr] (api.south) -- (api.south |- bg.north);
+    \draw[arr] (repo.south) -- (repo.south |- sec.north);
+
+    \draw[darr] (-6.2, -1.95) -- (db1.north);
+    \draw[darr] (-1.8, -1.95) -- (db2.north);
+    \draw[darr] (2.6, -1.95) -- (db3.north);
+    \draw[darr] (6.7, -1.95) -- (vol.north);
+
+    \draw[darr] (8.4, 2.15) -- node[lbl, above=1pt] {HTTPS JSON} (ext_om.west);
+    \draw[darr] (8.4, -0.65) -- node[lbl, above=1pt] {OIDC / Token} (ext_gg.west);
+\end{tikzpicture}%
+}
+\caption{Kiến trúc tổng thể 4 dịch vụ Docker, phân tầng SOLID và lưu trữ PostgreSQL~16 của Weather Hub.}
+\label{fig:system_architecture}
+\end{figure}

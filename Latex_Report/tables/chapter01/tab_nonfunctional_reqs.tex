@@ -1,0 +1,26 @@
+% ==============================================================================
+% tables/chapter01/tab_nonfunctional_reqs.tex - Bang yeu cau phi chuc nang
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Đặc tả yêu cầu phi chức năng của hệ thống Weather Hub.}
+\label{tab:nonfunctional_reqs}
+\small
+\begin{tabularx}{\textwidth}{|C{1.4cm}|L{3.1cm}|Y|}
+\hline
+\textbf{Mã YC} & \textbf{Thuộc tính chất lượng} & \textbf{Tiêu chí thiết kế và kiểm chứng} \\
+\hline
+NFR-01 & Cô lập đa người dùng & Tách biệt dữ liệu kho cá nhân bằng PostgreSQL Row-Level Security (RLS) theo \code{user_id}; thông báo riêng kiểm soát chặt quyền xem theo \code{recipient_user_id} tránh rò rỉ chéo. \\
+\hline
+NFR-02 & Hiệu năng \& Tiết kiệm API & Kết hợp \code{SharedOpenMeteoCache} (TTL 1800 giây cho dữ liệu trực tiếp), \textit{Gap-Filling} theo ngày UTC và \textit{Singleflight} để giảm thiểu gọi HTTP lặp lại; phản hồi API không bị treo nhờ \code{BackgroundTasks}. \\
+\hline
+NFR-03 & Tính nguyên tử \& Khôi phục lỗi & Giai đoạn lưu bộ dữ liệu dùng giao dịch Staging $\to$ Merge nguyên tử; liên kết/chuyển đổi Google dùng khóa giao dịch \code{pg_advisory_xact_lock}; hủy tác vụ dọn sạch trạng thái dở dang. \\
+\hline
+NFR-04 & Bảo mật xác thực \& Dữ liệu & Mật khẩu băm bằng Argon2id (RFC~9106); phiên lưu băm SHA-256; OAuth2/OIDC kiểm tra \code{state}, \code{nonce}, cookie \code{HttpOnly} và vé 1 lần SHA-256 \code{challenge/verifier}; chặn Admin dùng Google OAuth; vô hiệu hóa Formula Injection khi xuất CSV/Excel. \\
+\hline
+NFR-05 & Kiến trúc SOLID \& Khả năng bảo trì & Phân tầng rõ ràng \code{api} $\to$ \code{services} $\to$ \code{domain} / \code{providers} / \code{storage}; tách 17 mô-đun router và 4 Mixin lưu trữ; độ phủ kiểm thử tự động 100\% ngoại tuyến (85 test Backend + 26 test Frontend). \\
+\hline
+NFR-06 & Trải nghiệm người dùng \& Triển khai & Giao diện React~19 mượt với chế độ Sáng/Tối đồng bộ, thanh tiến trình trực tiếp 750~ms, thông báo nổi Toast đơn kênh, hộp thoại Portal căn giữa và chuyển đổi môi trường Local/Domain chỉ bằng một biến \code{PUBLIC_APP_URL}. \\
+\hline
+\end{tabularx}
+\end{table}

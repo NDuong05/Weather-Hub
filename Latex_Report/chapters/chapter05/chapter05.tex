@@ -1,0 +1,43 @@
+% ==============================================================================
+% chapters/chapter05/chapter05.tex - Chuong 5: Ket luan va huong phat trien
+% ==============================================================================
+\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+\label{chap:conclusion}
+
+% ------------------------------------------------------------------------------
+\section{Tổng kết các kết quả đạt được}
+\label{sec:summary_results}
+
+Qua quá trình phân tích bài toán, thiết kế kiến trúc và hiện thực mã nguồn, Nhóm 21 đã hoàn thành đầy đủ các mục tiêu đề ra cho nền tảng \textbf{Weather Hub}, mang lại một hệ thống web khai thác và phân tích dữ liệu khí tượng theo giờ hoàn chỉnh, sẵn sàng triển khai thực tế:
+
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Kiến trúc 4 dịch vụ Docker hiện đại và chuẩn SOLID:} Chuyển đổi hoàn toàn sang hai ứng dụng React~19/TypeScript phục vụ qua Nginx đồng nguồn (\code{:8501} cho Người dùng và \code{:8502} cho Quản trị viên), tách Backend FastAPI thành 17 mô-đun router và 4 Mixin lưu trữ theo 5 nguyên lý SOLID, kết hợp PostgreSQL~16 Row-Level Security cô lập dữ liệu cứng theo từng tài khoản.
+    \item \textbf{Hệ sinh thái thu thập và phân tích trọn bộ 18 biến khí tượng:} Tự động chuẩn hóa đơn vị vật lý và múi giờ UTC+7 cho 6 biến cốt lõi và 12 biến mở rộng từ Open-Meteo; cung cấp thanh tiến trình tải phân tầng (0--100\%) với hủy tác vụ hợp tác an toàn, xuất tệp CSV/Excel chống tấn công công thức, thống kê hướng gió vòng tròn, hồi quy xu hướng OLS, phát hiện bất thường z-score và chế độ so sánh hai bộ dữ liệu tự động lọc khoảng ngày trùng khớp.
+    \item \textbf{Tối ưu hiệu năng và tự động hóa có kiểm soát tải:} Hiện thực và đo kiểm định lượng bộ nhớ đệm dùng chung \code{SharedOpenMeteoCache}, \textit{Gap-Filling} theo ngày và \textit{Singleflight} (giảm 82,8\% độ trễ khi trúng đệm, giảm 80\% số ngày tải bổ sung và gộp 5 lượt gọi đồng thời về 1 lượt HTTP); xây dựng bộ lập lịch \textit{Live Refresh} tích hợp \textit{Adaptive Backoff} và cảnh báo tự động khi lịch tự tắt sau 7 ngày hoặc gặp lỗi.
+    \item \textbf{Hoàn thiện trải nghiệm xác thực, thông báo và Cổng Quản trị 7 trang:} Tích hợp Google OAuth2/OIDC cho phép đăng nhập 1 chạm và liên kết/chuyển đổi Gmail bảo toàn 100\% dữ liệu tại \code{/profile}; mở rộng hệ thống Thông báo hỗ trợ gửi riêng nhiều tài khoản và tự động phát theo sự kiện; xây dựng đầy đủ 7 trang quản trị bao gồm Quản lý Poster Sáng/Tối căn góc 1:1 và kịch bản chuyển đổi môi trường 1 lệnh \code{switch_env}.
+    \item \textbf{Kiểm chứng minh bạch bằng kiểm thử tự động:} Đạt 100\% tỷ lệ vượt qua trên toàn bộ 85 ca kiểm thử Backend (\code{pytest}) và 26 ca kiểm thử Frontend (Node test), kèm kiểm tra kiểu tĩnh TypeScript và biên dịch sản xuất Vite không lỗi.
+\end{enumerate}
+
+% ------------------------------------------------------------------------------
+\section{Hạn chế hiện tại của hệ thống}
+\label{sec:limitations}
+
+Trên tinh thần đánh giá khoa học khách quan, nhóm thẳng thắn ghi nhận bốn hạn chế kỹ thuật còn tồn tại trong phiên bản hiện tại:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Phạm vi gộp luồng \code{Singleflight} trong một tiến trình:} Cơ chế \code{Singleflight} hiện dùng \code{threading.Lock} và \code{threading.Event} trong bộ nhớ của một worker Uvicorn. Nếu mở rộng triển khai theo chiều ngang nhiều worker hoặc nhiều container API độc lập, các yêu cầu trùng lặp rơi vào các tiến trình khác nhau sẽ chưa gộp chung được chuyến bay HTTP.
+    \item \textbf{Nhân bản điểm quan trắc giữa các kho cá nhân:} Mặc dù \code{SharedOpenMeteoCache} đã tái sử dụng dữ liệu giữa mọi tài khoản để tiết kiệm gọi API, mỗi bộ sưu tập hoàn tất vẫn sao chép bản ghi vào \code{collection_observations} để đảm bảo tính bất biến và cô lập RLS tuyệt đối; điều này làm tăng dung lượng đĩa khi số lượng người dùng cùng thu thập một thành phố tăng cao.
+    \item \textbf{Hành vi thử lại khi lịch Live chưa từng chạy thành công:} Với lịch Live mới bật có \code{last_refreshed_at IS NULL}, nếu Open-Meteo tạm thời gián đoạn kéo dài, bộ lập lịch sẽ thử lại ở mỗi nhịp 60 giây (dù thông báo lỗi đã được giới hạn cooldown 6 giờ) thay vì áp dụng độ trễ tăng theo hàm mũ (\textit{exponential retry backoff}).
+    \item \textbf{Sai số đại diện của dữ liệu lưới GFS so với trạm đo mặt đất:} Open-Meteo cung cấp dữ liệu mô hình dạng lưới toàn cầu nên vẫn có sai lệch nhất định so với trạm quan trắc khí tượng bề mặt tại các khu vực địa hình phức tạp hoặc vi khí hậu đô thị.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\section{Hướng phát triển trong tương lai}
+\label{sec:future_work}
+
+Từ những hạn chế trên, nhóm đề xuất bốn định hướng nâng cấp thiết thực cho các phiên bản kế tiếp:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Phân tán hóa bộ nhớ đệm và hàng đợi tác vụ:} Kết hợp Redis để triển khai khóa gộp luồng \textit{Distributed Singleflight} và hàng đợi tác vụ chuyên dụng (Celery/ARQ), sẵn sàng mở rộng ngang nhiều container API chịu tải cao.
+    \item \textbf{Tối ưu hóa lưu trữ theo cơ chế tham chiếu chia sẻ:} Nghiên cứu tách phần quan trắc lịch sử bất biến sang kho tham chiếu dùng chung chỉ đọc kết hợp bảng ánh xạ phạm vi cho từng người dùng, giảm trùng lặp dung lượng ổ cứng mà vẫn bảo toàn tính cô lập RLS.
+    \item \textbf{Bổ sung Exponential Backoff cho lỗi mạng Live Refresh và kiểm định số liệu thực địa:} Áp dụng giãn nhịp thử lại theo cấp số nhân khi API ngoài gián đoạn và mở rộng mô-đun đối chiếu sai số (MAE, RMSE, Bias) giữa chuỗi lưới Open-Meteo với dữ liệu trạm quan trắc thực tế tại Việt Nam.
+    \item \textbf{Mở rộng phân tích không gian và cảnh báo ngưỡng khí tượng cá nhân hóa:} Cho phép người dùng cấu hình ngưỡng cảnh báo thời tiết tùy chỉnh (ví dụ nhiệt độ $> 38$\textdegree C hoặc mưa $> 30$~mm/giờ) gắn trực tiếp với kênh thông báo tự động hiện có và trực quan hóa bản đồ nhiệt không gian nhiều điểm lưới.
+\end{enumerate}

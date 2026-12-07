@@ -1,0 +1,126 @@
+% ==============================================================================
+% chapters/chapter04/chapter04.tex - Chuong 4: Hien thuc, trien khai va danh gia
+% ==============================================================================
+\chapter{HIỆN THỰC, TRIỂN KHAI VÀ ĐÁNH GIÁ HỆ THỐNG}
+\label{chap:implementation}
+
+Chương này trình bày cấu hình môi trường triển khai Docker 4 dịch vụ, minh họa thực tế giao diện OpenAPI, toàn bộ ứng dụng Người dùng React~19 và 7 trang Cổng Quản trị bằng ảnh chụp thực tế trên hệ thống đang vận hành, báo cáo kết quả thực nghiệm định lượng bộ nhớ đệm trên 18 biến khí tượng và tổng hợp kết quả bộ kiểm thử tự động (85 ca Backend và 26 ca Frontend).
+
+% ------------------------------------------------------------------------------
+\section{Môi trường hiện thực và triển khai Docker Compose}
+\label{sec:deployment_env}
+
+Hệ thống Weather Hub được đóng gói đồng nhất qua tệp \code{docker-compose.yml} gồm 4 dịch vụ chạy trên mạng nội bộ và hai volume dữ liệu bền vững (\code{postgres_data} và \code{artifacts}):
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{\code{postgres} (\code{postgres:16-alpine}):} Lưu trữ tập trung 3 vùng dữ liệu trong lược đồ \code{weatherhub} có kiểm tra sức khỏe \code{pg_isready}.
+    \item \textbf{\code{api} (Python~3.12 + FastAPI + Uvicorn, cổng \code{:8000}):} Chạy 17 mô-đun API Router, \code{BackgroundTasks}, \code{SharedOpenMeteoCache}, \code{Singleflight} và bộ lập lịch \code{APScheduler}, cung cấp điểm kiểm tra sức khỏe \code{GET /health}.
+    \item \textbf{\code{app} (React~19 + TypeScript + Vite + Nginx, cổng \code{:8501}):} Biên dịch với \code{WEB_SURFACE=user}, cấu hình Nginx làm reverse proxy đồng nguồn \code{/api/} $\to$ \code{api:8000}.
+    \item \textbf{\code{admin} (React~19 + TypeScript + Vite + Nginx, cổng \code{:8502}):} Biên dịch với \code{WEB_SURFACE=admin}, cách ly hoàn toàn cổng truy cập quản trị.
+\end{itemize}
+
+Ngoài ra, nhóm xây dựng kịch bản chuyển đổi môi trường một lệnh \code{scripts/switch_env.ps1} (Windows) và \code{scripts/switch_env.sh} (Linux/macOS): chỉ cần truyền một địa chỉ đích (ví dụ \code{http://localhost:8501} hoặc tên miền HTTPS triển khai thực tế), kịch bản tự động cập nhật \code{PUBLIC_APP_URL}, khởi tạo lại container \code{api} và in sẵn đúng địa chỉ \textit{Authorized Redirect URI} để khai báo trên Google Cloud Console.
+
+% ------------------------------------------------------------------------------
+\section{Giao diện lập trình Backend REST API (Swagger OpenAPI 3.1)}
+\label{sec:swagger_ui}
+
+FastAPI tự động sinh tài liệu tương tác Swagger UI tại \code{http://localhost:8000/docs} theo chuẩn OpenAPI~3.1, phân nhóm rõ ràng các đầu cuối xác thực (\code{auth}, Google OAuth, hồ sơ cá nhân), quản trị Poster, tra cứu địa danh, xuất Excel, quản lý kho dữ liệu, tác vụ thu thập và phân tích chuỗi thời gian (\figref{fig:react_swagger}).
+
+\screenshotpair{react_swagger_1.png}{Các nhóm đầu cuối Poster, Admin Poster, Health Check và System.}{react_swagger_2.png}{Các nhóm đầu cuối Web Support (địa danh, xuất Excel), Collections và Downloads.}{Tài liệu tương tác Backend REST API chuẩn OpenAPI~3.1 tại \code{/docs}.}{fig:react_swagger}
+
+% ------------------------------------------------------------------------------
+\section{Hiện thực Giao diện Người dùng (React 19 -- Cổng 8501)}
+\label{sec:user_app_ui}
+
+Ứng dụng Người dùng được thiết kế theo ngôn ngữ giao diện tối giản, hỗ trợ chuyển đổi mượt hai chế độ Sáng/Tối, thanh tiêu đề hiển thị biểu tượng từng trang kèm mô tả ngắn, múi giờ \code{UTC+7}, chuông thông báo 3 tab và phản hồi nổi (\textit{Toast}) đơn kênh.
+
+\subsection{Trang chủ Poster động và Hộp thư thông báo 3 tab}
+\figref{fig:react_user_home} minh họa Trang chủ sau khi đăng nhập gồm ảnh bìa Poster thích ứng giao diện Sáng/Tối (cấu hình trực tiếp từ Cổng Quản trị), thẻ thông điệp luân phiên, biểu đồ xem nhanh 24 giờ gần nhất cho địa điểm được chọn và danh sách các bộ dữ liệu vừa thu thập. Khi nhấn biểu tượng chuông ở góc phải trên cùng (\figref{fig:react_user_notifications}), hộp thư thông báo phân tách rõ 3 tab (\textit{Tất cả}, \textit{Riêng tôi}, \textit{Hệ thống}) kèm số đếm chưa đọc độc lập.
+
+\screenshotfigure{react_user_home.png}{Giao diện Trang chủ Người dùng với Poster động, biểu đồ xem nhanh và dữ liệu gần đây.}{fig:react_user_home}{Chụp trang chủ User App trên cổng 8501.}
+
+\screenshotfigure{react_user_notifications.png}{Bảng chuông thông báo người dùng phân tách 3 tab (Tất cả, Riêng tôi, Hệ thống).}{fig:react_user_notifications}{Chụp chuông thông báo trên thanh tiêu đề User App.}
+
+\subsection{Đăng nhập Google OAuth2/OIDC và Trang Hồ sơ cá nhân}
+\figref{fig:react_user_auth_profile} trình bày màn hình Đăng nhập (hỗ trợ cả mật khẩu Argon2id và nút \textit{Tiếp tục với Google}) cùng trang \textit{Thông tin cá nhân} (\code{/profile}) cho phép chỉnh sửa tên hiển thị, đổi tên đăng nhập, liên kết/đổi/gỡ tài khoản Google mà vẫn bảo toàn 100\% dữ liệu cá nhân, đặt/đổi mật khẩu và thu hồi toàn bộ phiên đăng nhập trên các thiết bị khác.
+
+\screenshotpair{react_user_login.png}{Màn hình Đăng nhập bằng mật khẩu hoặc Google OAuth2/OIDC (1 chạm).}{react_user_profile.png}{Trang Hồ sơ cá nhân (\code{/profile}): quản lý định danh, đổi/gỡ Google, mật khẩu và phiên đang mở (đã che mờ phần tên email cá nhân).}{Giao diện xác thực và quản lý hồ sơ tài khoản cá nhân trên User App.}{fig:react_user_auth_profile}
+
+\subsection{Thu thập 18 biến Open-Meteo và Kho dữ liệu cá nhân}
+Tại trang \textit{Thu thập} (\figref{fig:react_user_collect}), người dùng chọn địa điểm theo tên (Open-Meteo Geocoding) hoặc nhập trực tiếp kinh--vĩ độ, chọn mốc thời gian nhanh (\textit{Hôm nay}, \textit{7 ngày gần nhất}, \textit{30 ngày gần nhất}, \textit{Tùy chọn}) và theo dõi tiến trình tải phân tầng trực tiếp (0--100\%, thăm dò mỗi 750~ms, hỗ trợ hủy tác vụ an toàn). Toàn bộ kết quả hoàn tất hiển thị trong \textit{Kho dữ liệu} (\figref{fig:react_user_library_pair}) với bộ lọc tìm kiếm, phân tách mục \textit{Đã ghim}, công tắc \textit{Cập nhật tự động} (giới hạn 5 lịch/tài khoản), bảng quan trắc gốc đầy đủ 18 biến, chỉ số độ phủ (706/706 -- 100\%) và hai nút tải trực tiếp \textit{Tải CSV} và \textit{Tải Excel} (\code{.xlsx}).
+
+\screenshotfigure{react_user_collect.png}{Trang Thu thập 18 biến khí tượng Open-Meteo kèm thẻ trạng thái tác vụ mới nhất và lịch sử thu thập.}{fig:react_user_collect}{Chụp trang Thu thập trên User App.}
+
+\screenshotpair{react_user_library.png}{Danh sách Kho dữ liệu cá nhân với bộ lọc, bộ dữ liệu đã ghim và trạng thái lịch tự động (3/5).}{react_user_library_detail.png}{Chi tiết bộ dữ liệu: thông số độ phủ 100\%, điểm lưới GFS, bảng dữ liệu gốc 18 biến và nút Tải CSV / Tải Excel.}{Giao diện quản lý Kho dữ liệu và tra cứu chi tiết bộ sưu tập.}{fig:react_user_library_pair}
+
+\subsection{Biểu đồ chuỗi thời gian và So sánh hai bộ dữ liệu theo khoảng trùng ngày}
+Trang \textit{Biểu đồ} (\figref{fig:react_user_charts_pair}) cung cấp bộ lọc đa biến, chọn chu kỳ gộp (theo giờ, ngày, tháng) và phương pháp tổng hợp phù hợp ngữ nghĩa vật lý. Đặc biệt, khi chuyển sang chế độ phân tích \textit{So sánh hai bộ dữ liệu}, hệ thống tự động lọc danh sách bộ dữ liệu thứ hai chỉ giữ các bộ có cùng biến và giao nhau về thời gian (\code{filterComparableCollections}), hiển thị rõ nhãn \textit{Khoảng ngày trùng hiển thị} (ví dụ 08/11--07/12/2026 giữa Vũng Tàu và Hà Giang) và vẽ hai chuỗi đồng bộ hoàn toàn trên cùng trục thời gian.
+
+\screenshotpair{react_user_charts.png}{Biểu đồ chuỗi thời gian tương tác Plotly theo giờ kèm bảng dữ liệu hiển thị và nút Tải CSV.}{react_user_compare.png}{Chế độ So sánh hai bộ dữ liệu: tự động lọc ứng viên trùng ngày và vẽ chính xác trên khoảng giao 08/11--07/12/2026.}{Giao diện trực quan hóa chuỗi thời gian và so sánh hai bộ dữ liệu theo khoảng ngày trùng.}{fig:react_user_charts_pair}
+
+% ------------------------------------------------------------------------------
+\section{Hiện thực Cổng Quản trị 7 phân hệ (React 19 -- Cổng 8502)}
+\label{sec:admin_portal_ui}
+
+Cổng Quản trị tách biệt hoàn toàn trên cổng \code{:8502}, tổ chức thành 7 trang chức năng nhất quán trong thanh điều hướng bên trái.
+
+\subsection{Trang Tổng quan và Quản lý Tài khoản}
+\figref{fig:react_admin_overview_users} minh họa trang \textit{Tổng quan} (hiển thị trạng thái Backend API, nhịp quét Live Scheduler, 6 chỉ số vận hành, biểu đồ xu hướng thu thập 7 ngày, phân bố trạng thái lịch Live và nhật ký quản trị) và trang \textit{Tài khoản} (tìm kiếm, lọc theo trạng thái/vai trò, theo dõi số phiên mở, kho dữ liệu, số lịch Live và dung lượng từng tài khoản).
+
+\screenshotpair{react_admin_overview.png}{Trang Tổng quan: giám sát sức khỏe dịch vụ, chỉ số vận hành, xu hướng thu thập và phân bố lịch Live.}{react_admin_users.png}{Trang Tài khoản: quản lý 44 tài khoản, phân quyền, trạng thái hoạt động và tạo tài khoản mới.}{Giao diện trang Tổng quan và Quản lý Tài khoản trên Cổng Quản trị.}{fig:react_admin_overview_users}
+
+\subsection{Trang Giám sát Thu thập và Điều phối Lịch trực tiếp}
+\figref{fig:react_admin_collections_live} trình bày trang \textit{Thu thập} (thống kê tổng/hoàn tất/đang chạy/thất bại/đã hủy, lọc theo người dùng/trạng thái và xuất CSV lịch sử toàn hệ thống) cùng trang \textit{Lịch trực tiếp} (theo dõi số lịch chạy chuẩn, số lịch tự giãn, tải Open-Meteo ước tính/ngày, danh sách lịch \textit{Tự tắt 7 ngày} và khối thao tác tạm dừng/bật lại hàng loạt).
+
+\screenshotpair{react_admin_collections.png}{Trang Thu thập: giám sát tác vụ tải dữ liệu toàn hệ thống, độ phủ 100\% và nút Xuất CSV.}{react_admin_live.png}{Trang Lịch trực tiếp: giám sát chu kỳ gốc $\to$ thực tế, tải ước tính 56 lượt/ngày và trạng thái Tự tắt (7 ngày).}{Giao diện giám sát Thu thập và Điều phối Lịch trực tiếp trên Cổng Quản trị.}{fig:react_admin_collections_live}
+
+\subsection{Trang Quản lý Poster Sáng/Tối}
+\figref{fig:react_admin_poster} minh họa trang \textit{Quản lý Poster} cho phép Quản trị viên xem trước đúng tỷ lệ 1:1 với Trang chủ, chuyển đổi nhanh giữa chế độ \textit{Giao diện sáng} và \textit{Giao diện tối}, kéo ảnh trực tiếp hoặc điều chỉnh thanh thu phóng và tọa độ ngang--dọc $(X, Y)$, tải ảnh nền riêng bằng vùng kéo--thả hiện đại và biên tập tối đa 12 thẻ thông điệp luân phiên.
+
+\screenshotfigure{react_admin_poster.png}{Trang Quản lý Poster: xem trước trực tiếp 1:1, căn góc Sáng/Tối, vùng kéo--thả tải ảnh và thẻ nội dung luân phiên.}{fig:react_admin_poster}{Chụp trang Quản lý Poster trên Cổng Quản trị.}
+
+\subsection{Trang Thông báo mục tiêu và Trang Hệ thống (Bảo trì Cache)}
+\figref{fig:react_admin_notif_sys} minh họa trang \textit{Thông báo} (chuyển đổi giữa \textit{Toàn hệ thống} và \textit{Người dùng cụ thể} có ô tìm kiếm chọn nhiều tài khoản, kèm 4 thẻ lọc \textit{Tất cả / Toàn hệ thống / Gửi riêng / Tự động}) và trang \textit{Hệ thống} (hiển thị số điểm lưới đệm, số bản ghi 55.251 dòng, dung lượng 27,9~MB, chỉ số Cache Hit/Miss, Bù khoảng trống, Gộp luồng trùng và hai nút bảo trì \textit{Dọn bản ghi hết hạn} / \textit{Xóa sạch bộ nhớ đệm}).
+
+\screenshotpair{react_admin_notifications.png}{Trang Thông báo: soạn thông báo toàn hệ thống hoặc gửi riêng nhiều tài khoản kèm 4 tab lọc danh sách đã đăng.}{react_admin_system.png}{Trang Hệ thống: giám sát hiệu năng và bảo trì Bộ nhớ đệm dùng chung Open-Meteo (55.251 bản ghi, 27,9~MB).}{Giao diện quản lý Thông báo mục tiêu và Bảo trì Bộ nhớ đệm trên Cổng Quản trị.}{fig:react_admin_notif_sys}
+
+% ------------------------------------------------------------------------------
+\section{Đánh giá thực nghiệm Shared Cache, Gap-Filling và Singleflight trên 18 biến}
+\label{sec:cache_eval}
+
+Để kiểm chứng định lượng hiệu quả của bộ nhớ đệm dùng chung trên đúng danh mục \textbf{18 biến khí tượng} phiên bản hiện hành, nhóm thực thi kịch bản đo thực nghiệm gọi trực tiếp \code{OpenMeteoProvider._fetch()} kết hợp \code{SharedOpenMeteoCache} và \code{Singleflight}. Thiết lập thực nghiệm:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Dữ liệu thử nghiệm:} Chuỗi 30 ngày liên tiếp tại tọa độ Hà Nội (720 giờ $\times$ 18 biến = \textbf{12.960 điểm quan trắc}).
+    \item \textbf{Mô phỏng mạng chuẩn hóa:} Tầng HTTP ngoài được mô phỏng độ trễ cố định 100~ms mỗi lượt gọi để cô lập nhiễu mạng Internet và đánh giá chính xác chi phí xử lý nội bộ + truy vấn SQL.
+    \item \textbf{Phương pháp đo:} Chạy 5 lần độc lập cho mỗi kịch bản (dùng \code{threading.Barrier(5)} đồng bộ thời điểm xuất phát cho kịch bản 5 luồng đồng thời) và ghi nhận độ trễ trung vị (\textit{median}).
+\end{itemize}
+
+Kết quả đo thực tế được tổng hợp trong \tabref{tab:cache_singleflight_eval}.
+
+\input{tables/chapter04/tab_cache_singleflight_eval.tex}
+
+Số liệu thực nghiệm khẳng định rõ ba lợi ích kỹ thuật: (1) ở chế độ trúng đệm toàn phần, hệ thống loại bỏ hoàn toàn 100\% lượt gọi HTTP ra Open-Meteo và cắt giảm \textbf{82,8\%} thời gian phản hồi trung vị (từ 198,12~ms còn 34,02~ms); (2) ở chế độ bù khoảng trống khi đã có sẵn 24/30 ngày, \textit{Gap-Filling} chỉ tải đúng 6 ngày thiếu (giảm \textbf{80\%} số ngày cần yêu cầu từ API ngoài); và (3) khi 5 người dùng yêu cầu đồng thời cùng một bộ dữ liệu, \textit{Singleflight} gộp 5 yêu cầu thành duy nhất \textbf{1 lượt gọi HTTP} (giảm 80\% tải đồng thời) với độ trễ trung vị 199,35~ms gần tương đương 1 yêu cầu đơn lẻ.
+
+% ------------------------------------------------------------------------------
+\section{Đánh giá vận hành Live Scheduler, Xác thực OAuth và Kiến trúc SOLID}
+\label{sec:ops_solid_eval}
+
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Hiệu quả bộ lập lịch Live Refresh và Adaptive Backoff:} Trên dữ liệu vận hành ghi nhận tại \figref{fig:react_admin_collections_live}, các tài khoản không hoạt động quá 7 ngày (như bộ dữ liệu Đà Nẵng và Cần Thơ) đã được bộ lập lịch tự động chuyển sang trạng thái \textit{Tự tắt (7 ngày)} và phát thông báo riêng cho chủ sở hữu, giữ tải ước tính thực tế ổn định ở mức 56 lượt/ngày cho 3 lịch đang hoạt động chuẩn.
+    \item \textbf{Độ an toàn luồng Google OAuth2/OIDC và Thông báo riêng:} Toàn bộ các ràng buộc chống giả mạo \code{state}/\code{nonce}, đổi vé 1 lần kèm \code{verifier}, khóa nguyên tử \code{pg_advisory_xact_lock} khi đổi Gmail giữ nguyên \code{user_id}, chặn tài khoản Admin liên kết Google và cô lập thông báo riêng theo \code{recipient_user_id} đều được kiểm chứng tự động ở cả lớp dịch vụ và lớp HTTP API.
+    \item \textbf{Kiểm định kiến trúc SOLID:} Sau quá trình tái cấu trúc ghi nhận tại \code{docs/SOLID_AUDIT.md}, toàn bộ 17 tệp router và 4 Mixin lưu trữ đều tuân thủ nguyên tắc đơn trách nhiệm và đảo ngược phụ thuộc, giúp mở rộng các tính năng mới (Google OAuth, Hồ sơ, Thông báo mục tiêu, Poster Sáng/Tối) mà không phải phá vỡ cấu trúc lõi hay các hợp đồng API hiện có.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\section{Kết quả kiểm thử tự động toàn hệ thống}
+\label{sec:automated_testing}
+
+Toàn bộ bộ kiểm thử của Weather Hub vận hành \textbf{100\% ngoại tuyến} (không phụ thuộc Internet hay tài khoản Google thật) thông qua các đối tượng giả lập có kiểm soát, đạt tổng cộng \textbf{111 ca kiểm thử vượt qua 100\%}:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Kiểm thử Backend (\code{pytest -q}):} \textbf{85/85 ca kiểm thử đạt} trên 14 tệp kiểm thử trong thư mục \code{tests/} (0 lỗi, 0 bỏ qua), bao phủ xác thực, vé Handoff, Google OAuth, hồ sơ/đổi Gmail, thông báo riêng/tự động, Poster, 18 biến Open-Meteo, chuẩn hóa khí tượng, xuất Excel chống Formula Injection, Live Refresh, phân tích thống kê và hồi quy bảo mật.
+    \item \textbf{Kiểm thử Frontend (\code{npm test} trong \code{web/}):} \textbf{26/26 ca kiểm thử đạt} trên 4 tệp (\code{api.test.mjs}, \code{pins.test.mjs}, \code{toast.test.mjs}, \code{variableCatalog.test.mjs}), đồng thời kiểm tra kiểu tĩnh \code{npm run typecheck} (\code{tsc --noEmit}) và đóng gói sản xuất \code{npm run build} (Vite) đều hoàn tất không có lỗi.
+\end{itemize}
+
+\tabref{tab:test_matrix} trình bày 12 ca kiểm thử đại diện trích nguyên văn định danh từ kho mã nguồn.
+
+\input{tables/chapter04/tab_test_matrix.tex}

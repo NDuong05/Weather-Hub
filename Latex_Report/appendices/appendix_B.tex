@@ -1,0 +1,90 @@
+% ==============================================================================
+% appendices/appendix_B.tex - Phu luc B: Huong dan trien khai & kiem thu
+% ==============================================================================
+\chapter{HƯỚNG DẪN CÀI ĐẶT, TRIỂN KHAI VÀ KIỂM THỬ HỆ THỐNG}
+\label{app:deployment_guide}
+
+Phụ lục này hướng dẫn các bước dựng toàn bộ hệ thống Weather Hub bằng Docker Compose, cấu hình biến môi trường an toàn (không chứa thông tin bí mật mẫu), chuyển đổi tên miền triển khai bằng một lệnh duy nhất và chạy trọn bộ kiểm thử tự động Backend lẫn Frontend.
+
+% ------------------------------------------------------------------------------
+\section{Khởi chạy hệ thống bằng Docker Compose}
+\label{sec:app_docker_run}
+
+Yêu cầu môi trường: Docker Desktop (hoặc Docker Engine + Compose v2), tối thiểu 4~GB RAM và các cổng \code{8000}, \code{8501}, \code{8502} chưa bị chiếm dụng.
+
+\begin{lstlisting}[language=bash, caption={Tạo tệp cấu hình môi trường và khởi chạy 4 dịch vụ Docker.}]
+# 1. Sao chep tep cau hinh mau (khong dua .env len Git)
+cp .env.example .env
+
+# 2. Dien mat khau PostgreSQL, tai khoan Admin va thong tin Google OAuth (neu dung)
+# 3. Bien dich va khoi chay 4 container: postgres, api, app (:8501), admin (:8502)
+docker compose up -d --build
+
+# 4. Kiem tra trang thai suc khoe cac container
+docker compose ps
+\end{lstlisting}
+
+Sau khi các container đạt trạng thái \code{healthy}/\code{running}, truy cập:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Giao diện Người dùng:} \url{http://localhost:8501}
+    \item \textbf{Cổng Quản trị Hệ thống:} \url{http://localhost:8502}
+    \item \textbf{Tài liệu Swagger OpenAPI:} \url{http://localhost:8000/docs}
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\section{Cấu trúc tệp biến môi trường mẫu và chuyển đổi môi trường 1 lệnh}
+\label{sec:app_env_config}
+
+Listing~\ref{lst:env_example} trình bày các biến môi trường cốt lõi trong \code{.env.example} (toàn bộ khóa bí mật để trống hoặc giá trị giữ chỗ an toàn; tuyệt đối không lưu khóa thật vào mã nguồn):
+
+\begin{lstlisting}[caption={Các biến môi trường tiêu chuẩn trong tệp \code{.env.example}.}, label={lst:env_example}]
+# --- Co so du lieu PostgreSQL 16 ---
+POSTGRES_DB=weatherhub
+POSTGRES_USER=weatherhub_owner
+POSTGRES_PASSWORD=change_me_owner_password
+POSTGRES_RUNTIME_USER=weatherhub_runtime
+POSTGRES_RUNTIME_PASSWORD=change_me_runtime_password
+
+# --- Cau hinh Backend & Quan tri vien khoi tao ---
+DATA_SOURCE=open_meteo
+AUTH_ENABLED=true
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=change_me_admin_password
+
+# --- Dia chi cong khai 1 bien duy nhat (Local hoac HTTPS Domain) ---
+PUBLIC_APP_URL=http://localhost:8501
+ADMIN_PUBLIC_URL=http://localhost:8502
+
+# --- Google OAuth 2.0 / OpenID Connect (tuy chon, de trong neu tat) ---
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# GOOGLE_REDIRECT_URI tu dong suy dien: ${PUBLIC_APP_URL}/api/v1/auth/google/callback
+\end{lstlisting}
+
+Khi chuyển hệ thống từ máy cục bộ sang tên miền HTTPS (hoặc tunnel thử nghiệm) hay chuyển ngược lại, chỉ cần chạy kịch bản một lệnh tại thư mục gốc dự án:
+
+\begin{lstlisting}[language=bash, caption={Chuyển đổi môi trường Local $\leftrightarrow$ Domain bằng một lệnh duy nhất.}]
+# Tren Windows PowerShell:
+.\scripts\switch_env.ps1 https://weatherhub.example.com
+.\scripts\switch_env.ps1 local
+
+# Tren Linux / macOS:
+./scripts/switch_env.sh https://weatherhub.example.com
+./scripts/switch_env.sh local
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lệnh chạy bộ kiểm thử tự động và kiểm tra biên dịch}
+\label{sec:app_test_commands}
+
+Toàn bộ bộ kiểm thử đều chạy ngoại tuyến không cần kết nối Internet hay cơ sở dữ liệu sản xuất:
+
+\begin{lstlisting}[language=bash, caption={Chạy kiểm thử Backend (85 ca pytest) và Frontend (26 ca Node test + build).}]
+# 1. Kiem thu Backend (14 tep trong tests/, 85 ca kiem thu)
+pytest -q
+
+# 2. Kiem tra kieu tinh TypeScript, build Vite va 26 ca kiem thu Frontend
+npm --prefix web run typecheck
+npm --prefix web run build
+npm --prefix web test
+\end{lstlisting}

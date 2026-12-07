@@ -1,0 +1,148 @@
+% ==============================================================================
+% appendices/appendix_A.tex - Phu luc A: Danh muc chi tiet REST API (17 mo-dun)
+% ==============================================================================
+\chapter{DANH MỤC ĐẦY ĐỦ CÁC ĐẦU CUỐI REST API}
+\label{app:api_catalog}
+
+Phụ lục này tổng hợp các đầu cuối REST API chính thức do FastAPI Backend (\code{backend/app/api/}, 17 tệp mô-đun) cung cấp trên cổng \code{:8000} và được Nginx chuyển tiếp đồng nguồn qua tiền tố \code{/api/} từ hai cổng giao diện \code{:8501} (Người dùng) và \code{:8502} (Quản trị viên). Tài liệu tương tác chuẩn OpenAPI~3.1 được phục vụ trực tiếp tại \code{GET /docs}.
+
+{\footnotesize\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|L{1.8cm}|L{4.8cm}|L{1.8cm}|L{4.6cm}|}
+\caption{Danh mục các đầu cuối REST API của hệ thống Weather Hub.}
+\label{tab:appendix_api} \\
+\hline
+\textbf{Phương thức} & \textbf{Đường dẫn API} & \textbf{Quyền hạn} & \textbf{Chức năng chính} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Phương thức} & \textbf{Đường dẫn API} & \textbf{Quyền hạn} & \textbf{Chức năng chính} \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+
+\multicolumn{4}{|l|}{\textbf{1. Sức khỏe hệ thống \& Thông báo người dùng (\code{routes.py})}} \\
+\hline
+GET & \code{/health} & Công khai & Kiểm tra trạng thái hoạt động của Backend API. \\
+\hline
+GET & \code{/api/v1/system/notifications} & User & Lấy hộp thư thông báo (chung + riêng + tự động) kèm số chưa đọc từng nhóm. \\
+\hline
+POST & \code{/api/v1/system/notifications/read} & User & Đánh dấu đã đọc 1 thông báo hoặc toàn bộ hộp thư. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{2. Xác thực mật khẩu \& Bàn giao quản trị (\code{auth.py})}} \\
+\hline
+POST & \code{/api/v1/auth/register} & Công khai & Đăng ký tài khoản mới (băm mật khẩu Argon2id). \\
+\hline
+POST & \code{/api/v1/auth/login} & Công khai & Đăng nhập mật khẩu và cấp phiên Bearer (lưu SHA-256). \\
+\hline
+POST & \code{/api/v1/auth/logout} & User / Admin & Thu hồi phiên đăng nhập hiện tại. \\
+\hline
+GET & \code{/api/v1/auth/me} & User / Admin & Lấy thông tin phiên và vai trò tài khoản đang đăng nhập. \\
+\hline
+POST & \code{/api/v1/auth/admin/handoff} & Admin & Tạo vé bàn giao 1 lần (hết hạn sau 300 giây). \\
+\hline
+POST & \code{/api/v1/auth/admin/handoff/redeem} & Công khai & Đổi vé bàn giao lấy phiên Bearer trên Cổng Quản trị. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{3. Xác thực Google OAuth2/OIDC (\code{google_auth.py})}} \\
+\hline
+GET & \code{/api/v1/auth/google/status} & Công khai & Kiểm tra trạng thái bật/tắt cấu hình Google OAuth. \\
+\hline
+GET & \code{/api/v1/auth/google/start} & Công khai & Khởi tạo luồng đăng nhập Google kèm SHA-256 \code{challenge} và cookie \code{HttpOnly}. \\
+\hline
+POST & \code{/api/v1/auth/google/link/prepare} & User & Khởi tạo ý định liên kết (\code{link}) hoặc đổi Gmail (\code{change}); chặn Admin. \\
+\hline
+GET & \code{/api/v1/auth/google/link/start} & Công khai & Chuyển hướng sang Google cho luồng liên kết/đổi đã chuẩn bị. \\
+\hline
+GET & \code{/api/v1/auth/google/callback} & Công khai & Xác thực \code{state}, đổi \code{code}, kiểm tra chữ ký ID Token OIDC và xử lý nguyên tử. \\
+\hline
+POST & \code{/api/v1/auth/google/redeem} & Công khai & Đổi vé đăng nhập 1 lần + \code{verifier} lấy phiên Bearer. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{4. Hồ sơ cá nhân \& Bảo mật tài khoản (\code{profile.py})}} \\
+\hline
+GET / PATCH & \code{/api/v1/auth/profile} & User & Xem hoặc cập nhật tên hiển thị (\code{display_name}) và \code{username}. \\
+\hline
+POST & \code{/api/v1/auth/profile/password} & User & Tạo mới mật khẩu (với tài khoản Google) hoặc đổi mật khẩu hiện tại. \\
+\hline
+POST & \code{/api/v1/auth/profile/sessions/revoke-others} & User & Thu hồi toàn bộ phiên đăng nhập trên các thiết bị khác. \\
+\hline
+POST & \code{/api/v1/auth/profile/google/unlink} & User & Gỡ liên kết Google (chặn nếu tài khoản chưa có mật khẩu). \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{5. Nguồn dữ liệu \& Tác vụ thu thập (\code{sources.py}, \code{downloads.py}, \code{web_support.py})}} \\
+\hline
+GET & \code{/api/v1/sources/open_meteo/variables} & Công khai & Trả danh mục đầy đủ 18 biến Open-Meteo theo giờ. \\
+\hline
+GET & \code{/api/v1/places} & User & Tìm kiếm địa danh (Open-Meteo Geocoding) trả tọa độ kinh--vĩ độ. \\
+\hline
+POST & \code{/api/v1/downloads} & User & Tạo tác vụ nền thu thập 18 biến Open-Meteo (trả HTTP~202). \\
+\hline
+GET & \code{/api/v1/jobs}, \code{/api/v1/jobs/{id}} & User & Liệt kê và thăm dò trạng thái/tiến độ (0--100\%) của tác vụ. \\
+\hline
+GET & \code{/api/v1/jobs/{id}/quality} & User & Xem báo cáo độ phủ và cảnh báo chất lượng của tác vụ. \\
+\hline
+POST & \code{/api/v1/jobs/{id}/cancel} & User & Hủy tác vụ hợp tác an toàn, dọn sạch dữ liệu dở dang. \\
+\hline
+GET & \code{/api/v1/collections/{id}/export.xlsx} & User & Xuất bảng tính Excel (\code{.xlsx}) đa biến sạch chống Formula Injection. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{6. Kho dữ liệu cá nhân, Phân tích \& Lịch Live (\code{collections.py})}} \\
+\hline
+GET & \code{/api/v1/collections} & User & Liệt kê toàn bộ bộ dữ liệu trong kho cá nhân (cô lập RLS). \\
+\hline
+GET / DELETE & \code{/api/v1/collections/{id}} & User & Xem chi tiết siêu dữ liệu hoặc xóa vĩnh viễn bộ sưu tập. \\
+\hline
+GET & \code{/api/v1/collections/{id}/quality} & User & Kiểm tra độ phủ từng biến, số giờ đạt/thiếu và lỗi chất lượng. \\
+\hline
+GET & \code{/api/v1/collections/{id}/{operation}} & User & Truy vấn chuỗi thời gian, tổng hợp, thống kê, xu hướng OLS, heatmap, bản đồ và xuất CSV (\code{timeseries}, \code{aggregate}, \code{statistics}, \code{trend}, \code{heatmap}, \code{map}, \code{timeseries.csv}). \\
+\hline
+GET / PUT & \code{/api/v1/collections/{id}/live} & User & Xem hoặc bật/tắt lịch cập nhật tự động (1/3/6/24 giờ, tối đa 5 lịch). \\
+\hline
+POST & \code{/api/v1/collections/{id}/refresh} & User & Kích hoạt tải bổ sung thủ công ngay lập tức cho bộ dữ liệu. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{7. Quản lý Poster Trang chủ (\code{poster.py})}} \\
+\hline
+GET & \code{/api/v1/poster} & Công khai & Đọc cấu hình ảnh Sáng/Tối, tọa độ căn góc và thẻ xoay Poster. \\
+\hline
+GET & \code{/api/v1/poster/image/{filename}} & Công khai & Phục vụ tệp ảnh Poster an toàn từ volume \code{artifacts}. \\
+\hline
+GET / PUT & \code{/api/v1/auth/admin/poster} & Admin & Đọc hoặc lưu cấu hình Poster Trang chủ Sáng/Tối. \\
+\hline
+POST & \code{/api/v1/auth/admin/poster/image} & Admin & Tải ảnh PNG/JPG/WebP ($\le 5$~MB), xác thực chữ ký nhị phân tệp ảnh. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{8. Quản trị 7 phân hệ (\code{admin_users.py}, \code{admin_system.py}, \code{admin_operations.py})}} \\
+\hline
+GET / POST & \code{/api/v1/auth/users} & Admin & Liệt kê, lọc và tạo mới tài khoản người dùng. \\
+\hline
+PATCH / DELETE & \code{/api/v1/auth/users/{id}} & Admin & Khóa/mở khóa, phân quyền hoặc xóa tài khoản người dùng. \\
+\hline
+POST & \code{/api/v1/auth/users/{id}/reset-password} & Admin & Đặt lại mật khẩu người dùng (kèm thông báo tự động). \\
+\hline
+POST & \code{/api/v1/auth/users/{id}/revoke-sessions} & Admin & Thu hồi toàn bộ phiên đăng nhập của người dùng chỉ định. \\
+\hline
+GET & \code{/api/v1/auth/admin/overview} & Admin & Thống kê tổng quan vận hành, xu hướng 7 ngày và phân bố lịch Live. \\
+\hline
+GET & \code{/api/v1/auth/admin/collection-history} & Admin & Giám sát toàn bộ lịch sử tác vụ thu thập và hỗ trợ xuất CSV. \\
+\hline
+POST & \code{/api/v1/auth/admin/jobs/{uid}/{jid}/cancel} & Admin & Hủy tác vụ đang chạy của một người dùng bất kỳ. \\
+\hline
+GET / POST & \code{/api/v1/auth/admin/live-schedules*} & Admin & Liệt kê, kích hoạt ngay, bật/tắt hoặc tạm dừng hàng loạt lịch Live. \\
+\hline
+GET / POST / PATCH / DELETE & \code{/api/v1/auth/admin/notifications*} & Admin & Soạn thông báo chung hoặc gửi riêng nhiều tài khoản, ghim/ẩn/xóa và lọc 4 nhóm. \\
+\hline
+GET / POST / DELETE & \code{/api/v1/auth/admin/shared-cache*} & Admin & Theo dõi hiệu năng, dọn bản ghi hết hạn hoặc xóa sạch Shared Cache. \\
+\hline
+GET / POST & \code{/api/v1/auth/admin/audit-logs}, \code{health/ping} & Admin & Tra cứu nhật ký thao tác quản trị và kiểm tra kết nối Open-Meteo. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{9. Nhóm truy vấn kế thừa (\code{stored_climate.py}, \code{climate.py}, \code{synchronization.py})}} \\
+\hline
+GET / POST & \code{/api/v1/stored/climate/*}, \code{/api/v1/climate/*}, \code{/api/v1/synchronization/*} & User & Duy trì tương thích đọc lại bộ dữ liệu lưu trữ cũ (nếu có); \code{POST /synchronization/run} trả mã HTTP~409 khi nguồn hiện hành là \code{open_meteo}. \\
+\end{longtable}
+}

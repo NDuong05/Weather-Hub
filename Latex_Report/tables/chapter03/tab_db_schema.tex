@@ -1,0 +1,38 @@
+% ==============================================================================
+% tables/chapter03/tab_db_schema.tex - Bang chi tiet cac bang CSDL chinh
+% ==============================================================================
+{\footnotesize\renewcommand{\arraystretch}{1.12}
+\begin{longtable}{|L{3.4cm}|L{2.7cm}|L{7.5cm}|}
+\caption{Tóm tắt cấu trúc các bảng chính trong lược đồ \code{weatherhub} (PostgreSQL~16).}
+\label{tab:db_schema} \\
+\hline
+\textbf{Tên bảng} & \textbf{Khóa chính / Chính sách} & \textbf{Các cột trọng yếu và vai trò nghiệp vụ} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Tên bảng} & \textbf{Khóa chính / Chính sách} & \textbf{Các cột trọng yếu và vai trò nghiệp vụ} \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\code{users} & \code{id} (PK) & \code{username} (\code{citext UNIQUE}), \code{password_hash} (Argon2id, có thể null khi đăng ký qua Google), \code{display_name}, \code{avatar_url}, \code{is_admin}, \code{is_active}, \code{last_active_at}. \\
+\hline
+\code{auth_sessions}, \code{admin_handoffs} & \code{token_hash} / \code{ticket_hash} & Lưu phiên Bearer băm SHA-256 kèm \code{expires_at}; vé bàn giao Admin dùng 1 lần có thời hạn 300 giây (\code{consumed_at}). \\
+\hline
+\code{google_identities}, \code{google_login_tickets}, \code{google_link_intents} & \code{subject} / \code{ticket_hash} / \code{intent_hash} & Ánh xạ 1--1 định danh Google (\code{subject}, \code{email}, \code{linked_at}) với \code{user_id}; vé đổi phiên kèm \code{browser_challenge} và ý định liên kết/đổi Google (\code{mode IN ('link','change')}). \\
+\hline
+\code{collection_live_schedules} & (\code{user_id}, \code{collection_id}) & Trạng thái bật/tắt lịch Live, \code{requested_interval_hours} (1/3/6/24), \code{last_refreshed_at}, \code{disabled_reason} (\code{inactive_7_days}, \code{admin_disabled}, \code{user_disabled}). \\
+\hline
+\code{system_notifications}, \code{notification_reads} & \code{id} / (\code{notification_id}, \code{user_id}) & Thông báo toàn hệ thống (\code{recipient_user_id IS NULL}) hoặc riêng từng tài khoản; phân loại \code{source} (\code{manual}/\code{system}), \code{event_type}, \code{pinned}, \code{is_active} và trạng thái đã đọc theo từng user. \\
+\hline
+\code{admin_audit_logs}, \code{system_settings} & \code{id} / \code{key} & Ghi vết thao tác quản trị (ai thực hiện, mục tiêu, thời điểm, chi tiết JSON); lưu cài đặt JSON hệ thống (riêng cấu hình và ảnh Poster lưu trong volume \code{artifacts} tại \code{data/poster/}). \\
+\hline
+\code{shared_location_grids}, \code{shared_hourly_observations} & (\code{dataset}, lưới, \code{time_utc}, \code{variable}) & Bộ nhớ đệm dùng chung cho 18 biến Open-Meteo kèm cờ \code{is_historical} và \code{fetched_at} phục vụ đối chiếu TTL 1800 giây và bù khoảng trống theo ngày. \\
+\hline
+\code{collections}, \code{collection_observations} & \code{id} (RLS theo \code{user_id}) & Kho dữ liệu cá nhân theo từng lần thu thập: metadata gồm \code{collected_intervals}, đơn vị chuẩn hóa, quan trắc giờ và các bảng con \code{collection_variables}, \code{collection_grids}, \code{collection_quality_issues}. \\
+\hline
+\code{download_jobs} & \code{job_id} (RLS theo \code{user_id}) & Theo dõi trạng thái tác vụ nền (\code{queued}/\code{running}/\code{completed}/\code{failed}/\code{cancelled}), tiến độ đơn điệu \code{progress} (\code{0..100}), cờ \code{merged} và khóa chống trùng \code{request_key}. \\
+\end{longtable}
+}

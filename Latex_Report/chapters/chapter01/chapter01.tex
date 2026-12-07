@@ -1,0 +1,99 @@
+% ==============================================================================
+% chapters/chapter01/chapter01.tex - Chuong 1: Phan tich bai toan va yeu cau
+% ==============================================================================
+\chapter{PHÂN TÍCH BÀI TOÁN VÀ ĐẶC TẢ YÊU CẦU}
+\label{chap:requirements}
+
+Chương này phân tích hiện trạng khai thác dữ liệu khí tượng theo giờ, xác định mục tiêu, phạm vi và các tác nhân của hệ thống Weather Hub, đồng thời đặc tả chi tiết yêu cầu chức năng, yêu cầu phi chức năng cùng 5 ca sử dụng cốt lõi làm nền tảng cho giai đoạn thiết kế kiến trúc ở \chapref{chap:design}.
+
+% ------------------------------------------------------------------------------
+\section{Phát biểu bài toán và hiện trạng}
+\label{sec:problem_statement}
+
+Trong các bài toán nghiên cứu khí hậu địa phương, nông nghiệp thông minh và đánh giá năng lượng tái tạo, chuỗi dữ liệu khí tượng theo giờ theo tọa độ địa lý (nhiệt độ, điểm sương, độ ẩm tương đối, lượng mưa, bức xạ mặt trời, áp suất, mây đa tầng, tầm nhìn và trường gió ở độ cao 10~m và 80~m) là đầu vào trực tiếp cho bước thống kê, trực quan hóa và mô hình hóa \cite{hersbach2020era5, openmeteo_live}.
+
+Tuy nhiên, quy trình khai thác thủ công từ các API khí tượng hiện có phát sinh bốn rào cản kỹ thuật rõ rệt:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Phân mảnh nguồn dữ liệu và sai lệch chuẩn hóa:} Dữ liệu lịch sử và dữ liệu dự báo gần thời điểm hiện tại thường nằm trên hai điểm cuối API khác nhau; người dùng phải tự xử lý đổi đơn vị (ví dụ bức xạ W/m\textsuperscript{2} sang MJ/m\textsuperscript{2}, nhiệt độ Kelvin sang \textdegree C), quy đổi múi giờ UTC sang giờ Việt Nam (UTC+7) và gộp đúng bản chất vật lý (cộng tổng lượng mưa/bức xạ, trung bình góc tròn cho hướng gió).
+    \item \textbf{Dư thừa truy vấn và chạm giới hạn gọi API:} Khi nhiều người dùng cùng tra cứu một thành phố trong cùng khung ngày hoặc tải lại khoảng thời gian chồng lấn, các yêu cầu HTTP độc lập gửi liên tục ra ngoài gây tăng độ trễ, lãng phí băng thông và dễ bị nhà cung cấp giới hạn tần suất (\textit{rate limit}).
+    \item \textbf{Thiếu tự động hóa có kiểm soát tải:} Người dùng muốn theo dõi diễn biến thời tiết hằng giờ cho nhiều địa điểm, nhưng nếu mọi lịch cập nhật đều chạy vô thời hạn bất kể người dùng có còn truy cập hay không thì hệ thống sẽ lãng phí đáng kể tài nguyên mạng và lưu trữ.
+    \item \textbf{Thiếu không gian làm việc hợp nhất, an toàn đa người dùng:} Các công cụ dòng lệnh thiếu giao diện trực quan để kiểm tra độ phủ từng biến, đối chiếu hai địa điểm trên đúng khoảng ngày trùng nhau, quản lý hồ sơ đăng nhập Google bảo toàn dữ liệu hay cung cấp Cổng Quản trị tách biệt để vận hành hệ thống.
+\end{enumerate}
+
+% ------------------------------------------------------------------------------
+\section{Mục tiêu và phạm vi của hệ thống Weather Hub}
+\label{sec:objectives_scope}
+
+Từ phân tích trên, hệ thống \textbf{Weather Hub} được xây dựng hướng tới năm mục tiêu cụ thể:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tự động hóa trọn gói 18 biến khí tượng Open-Meteo:} Cho phép tìm địa danh hoặc nhập tọa độ, thu thập toàn bộ 18 biến theo giờ bằng tác vụ nền có tiến trình phân tầng trực tiếp (0--100\%) và cho phép hủy hợp tác an toàn không để lại dữ liệu hỏng.
+    \item \textbf{Tối ưu hiệu năng bằng bộ nhớ đệm dùng chung:} Kết hợp \code{SharedOpenMeteoCache}, chiến lược bù khoảng trống theo ngày (\textit{Gap-Filling}) và gộp luồng trùng lặp (\textit{Singleflight}) nhằm giảm tối đa lượt gọi HTTP ngoài.
+    \item \textbf{Phân tích đa chiều và so sánh chính xác:} Hỗ trợ kho dữ liệu cá nhân xuất CSV/Excel chống tấn công công thức, biểu đồ chuỗi thời gian theo giờ/ngày/tháng và 6 chế độ biểu đồ phân tích dẫn xuất (đặc biệt là so sánh hai bộ dữ liệu tự động lọc danh sách có chung khoảng ngày và vẽ đúng miền thời gian giao nhau).
+    \item \textbf{Vận hành chủ động và xác thực hiện đại:} Tích hợp lịch cập nhật trực tiếp (\textit{Live Refresh}) kèm cơ chế giãn chu kỳ \textit{Adaptive Backoff}, xác thực mật khẩu Argon2id kết hợp \textbf{Google OAuth2/OIDC} (đăng nhập 1 chạm, liên kết/chuyển đổi Gmail bảo toàn 100\% dữ liệu) và hệ thống \textbf{Thông báo riêng/tự động}.
+    \item \textbf{Tách biệt hai cổng giao diện và cô lập dữ liệu cứng:} Triển khai độc lập ứng dụng Người dùng (\code{:8501}) và Cổng Quản trị 7 trang (\code{:8502}) trên React~19/Nginx, kết hợp PostgreSQL~16 Row-Level Security (RLS) bảo đảm mỗi người dùng chỉ truy cập được kho dữ liệu của riêng mình.
+\end{itemize}
+
+Về phạm vi nguồn dữ liệu, mọi tác vụ thu thập mới sử dụng nguồn Open-Meteo (tự động điều phối giữa Historical Forecast API và Forecast API trong phạm vi 5 năm gần nhất đến giờ hiện tại), đồng thời hệ thống vẫn bảo toàn khả năng đọc và phân tích lại các bộ dữ liệu lưu trữ cũ (như ERA5/ERA5-Land đã lưu từ trước) nếu có trong cơ sở dữ liệu.
+
+% ------------------------------------------------------------------------------
+\section{Các tác nhân hệ thống}
+\label{sec:actors}
+
+Hệ thống xác định hai tác nhân con người chính và hai hệ thống ngoài tương tác trực tiếp:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Người dùng (User):} Sinh viên, giảng viên hoặc nhà phân tích truy cập User App (\code{:8501}). Ở chế độ khách (\textit{Guest}), người dùng có thể xem Trang chủ Poster và biểu đồ xem thử 24 giờ cho các thành phố mặc định; sau khi đăng nhập (bằng mật khẩu hoặc Google OAuth2), người dùng sở hữu không gian làm việc riêng gồm Thu thập, Kho dữ liệu, Biểu đồ phân tích, Lịch Live, Hồ sơ cá nhân (\code{/profile}) và Hộp thư thông báo 3 tab.
+    \item \textbf{Quản trị viên (Admin):} Người vận hành truy cập Cổng Quản trị (\code{:8502}) qua mật khẩu hoặc vé bàn giao một lần (\textit{Handoff Ticket}). Quản trị viên bị chặn đăng nhập/liên kết Google OAuth ở tầng API để giảm bề mặt tấn công, có quyền giám sát toàn hệ thống, quản lý tài khoản, theo dõi thu thập/lịch Live, soạn thông báo chung hoặc gửi riêng, biên tập Poster Sáng/Tối và bảo trì bộ nhớ đệm dùng chung.
+    \item \textbf{Open-Meteo API (Hệ thống ngoài):} Cung cấp dịch vụ tìm kiếm địa danh (Geocoding) và chuỗi quan trắc khí tượng 18 biến theo giờ từ mô hình GFS toàn cầu \cite{openmeteo_hist, openmeteo_live}.
+    \item \textbf{Google Identity Platform (Hệ thống ngoài):} Cung cấp dịch vụ ủy quyền OAuth~2.0 và cấp ID Token chuẩn OpenID Connect để đăng nhập, liên kết và chuyển đổi tài khoản Google \cite{rfc6749_oauth2, oidc_core}.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\section{Đặc tả yêu cầu chức năng và phi chức năng}
+\label{sec:functional_nonfunctional}
+
+\tabref{tab:functional_reqs} tổng hợp 9 nhóm yêu cầu chức năng phân bổ cho hai vai trò Người dùng và Quản trị viên; \tabref{tab:nonfunctional_reqs} xác định 6 nhóm yêu cầu phi chức năng về bảo mật, hiệu năng, tính nguyên tử, kiến trúc SOLID và trải nghiệm vận hành.
+
+\input{tables/chapter01/tab_functional_reqs.tex}
+\input{tables/chapter01/tab_nonfunctional_reqs.tex}
+
+% ------------------------------------------------------------------------------
+\section{Sơ đồ Use Case và đặc tả ca sử dụng trọng tâm}
+\label{sec:use_cases}
+
+\figref{fig:use_case_diagram} biểu diễn toàn bộ ranh giới hệ thống, mối quan hệ giữa hai tác nhân Người dùng -- Quản trị viên, các ca sử dụng nội bộ (\textit{include}) và hai dịch vụ ngoài là Open-Meteo API cùng Google Identity.
+
+\input{figures/diagrams/use_case_diagram.tex}
+
+Dưới đây là đặc tả chi tiết 5 ca sử dụng có độ phức tạp kỹ thuật cao nhất trong hệ thống:
+
+\subsection{UC-01: Thu thập 18 biến khí tượng Open-Meteo theo tác vụ nền}
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tác nhân:} Người dùng đã đăng nhập.
+    \item \textbf{Tiền điều kiện:} Khoảng thời gian nằm trong 5 năm gần nhất đến giờ hiện tại; tọa độ hợp lệ (chọn từ Geocoding hoặc nhập kinh--vĩ độ).
+    \item \textbf{Luồng chính:} (1) Người dùng gửi yêu cầu \code{POST /api/v1/downloads}; (2) Backend tạo bản ghi \code{download_jobs} ở trạng thái \code{queued} (0\%) và đưa vào \code{BackgroundTasks}; (3) Tiến trình nền chuyển sang \code{running} (15\%), gọi \code{OpenMeteoProvider} qua \code{Singleflight} và \code{SharedOpenMeteoCache} (cập nhật tiến độ tăng dần 25\%--70\%); (4) Ghi vùng tạm (85\%), hợp nhất nguyên tử vào kho cá nhân (\code{collections}, \code{collection_observations}) và công bố \code{completed} (100\%); (5) Giao diện React thăm dò mỗi 750~ms, hiển thị thanh tiến độ mượt, bộ đếm giây và nút chuyển ngay sang trang Biểu đồ.
+    \item \textbf{Luồng thay thế:} Nếu người dùng bấm hủy (\code{POST /api/v1/jobs/{job_id}/cancel}), cờ hủy hợp tác kích hoạt \code{DownloadCancelledError}, dọn sạch dữ liệu tạm và đánh dấu \code{cancelled}.
+\end{itemize}
+
+\subsection{UC-02: Phân tích biểu đồ và so sánh hai bộ dữ liệu theo khoảng ngày trùng}
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tác nhân:} Người dùng đã đăng nhập có ít nhất 1 bộ dữ liệu hoàn tất (tối thiểu 2 bộ có ngày giao nhau cho chế độ So sánh).
+    \item \textbf{Luồng chính:} (1) Tại trang Biểu đồ, người dùng chọn bộ dữ liệu gốc, biến khí tượng, chu kỳ tổng hợp (giờ/ngày/tháng) và phương pháp (tự động/trung bình/tổng/min/max); (2) Hệ thống vẽ chuỗi thời gian tương tác Plotly kèm thẻ thống kê mô tả và xu hướng OLS; (3) Khi chọn biểu đồ dẫn xuất \textit{So sánh hai bộ dữ liệu}, hàm \code{filterComparableCollections} tự động tính miền giao thời gian theo UTC+7 (\code{intersectTimeRanges}) và chỉ liệt kê các bộ dữ liệu có cùng biến và trùng ít nhất 1 giờ quan trắc; (4) Hệ thống hiển thị rõ nhãn khoảng ngày trùng khớp và truy vấn đồng bộ hai chuỗi trên đúng đoạn giao nhau.
+\end{itemize}
+
+\subsection{UC-03: Lập lịch cập nhật trực tiếp (Live Refresh) và Adaptive Backoff}
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tác nhân:} Người dùng (cấu hình) và \code{APScheduler} (thực thi tự động mỗi 60 giây).
+    \item \textbf{Luồng chính:} (1) Người dùng bật lịch Live cho bộ dữ liệu (tối đa 5 lịch/tài khoản, chu kỳ 1, 3, 6 hoặc 24 giờ); (2) Ở mỗi chu kỳ quét 60 giây, bộ lập lịch tính thời gian nhàn rỗi từ \code{last_active_at}; (3) Nếu nhàn rỗi $\ge 7$ ngày, hệ thống tự động tắt lịch (\code{inactive_7_days}) bằng truy vấn nguyên tử \code{RETURNING} và gửi thông báo tự động cho chủ sở hữu; (4) Ngược lại, hàm \code{adaptive_backoff} tự giãn chu kỳ hiệu dụng lên 6 giờ (khi nhàn rỗi $\ge 6$ giờ) hoặc 24 giờ (khi nhàn rỗi $\ge 24$ giờ), chỉ tải bổ sung các giờ còn thiếu kể từ mốc giờ chẵn gần nhất và giữ nguyên \code{last_active_at}.
+\end{itemize}
+
+\subsection{UC-04: Xác thực Google OAuth2/OIDC và liên kết/chuyển đổi tài khoản}
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tác nhân:} Người dùng (không áp dụng cho Quản trị viên).
+    \item \textbf{Luồng chính:} (1) Trình duyệt sinh khóa bí mật \code{verifier} và mã băm SHA-256 \code{challenge}, gọi \code{GET /api/v1/auth/google/start} (hoặc chuẩn bị ý định liên kết/đổi qua \code{POST /api/v1/auth/google/link/prepare}); (2) Backend gắn cookie \code{HttpOnly} chứa \code{state} và chuyển hướng sang Google kèm \code{nonce}; (3) Tại callback, Backend đối chiếu \code{state}, đổi mã ủy quyền lấy ID Token và xác thực chữ ký OIDC; (4) Trong giao dịch khóa \code{pg_advisory_xact_lock}, hệ thống tạo tài khoản mới, đăng nhập tài khoản đã liên kết hoặc cập nhật \code{google_identities} sang Gmail mới mà vẫn giữ nguyên 100\% \code{user_id}, kho dữ liệu và lịch Live; (5) Cấp vé một lần đổi phiên và phát thông báo bảo mật tự động.
+\end{itemize}
+
+\subsection{UC-05: Gửi thông báo mục tiêu và quản trị 7 phân hệ hệ thống}
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tác nhân:} Quản trị viên truy cập Cổng Quản trị (\code{:8502}).
+    \item \textbf{Luồng chính:} (1) Quản trị viên đăng nhập trực tiếp hoặc chuyển sang từ vé \textit{Handoff} 300 giây; (2) Thực hiện giám sát tại 7 trang: Tổng quan, Tài khoản, Thu thập, Lịch trực tiếp, Thông báo, Quản lý Poster và Hệ thống Cache; (3) Tại trang Thông báo, Quản trị viên chọn phát toàn hệ thống hoặc chọn nhiều người dùng cụ thể qua bộ lọc tìm kiếm, gắn mức độ ưu tiên/ghim và kiểm tra danh sách thông báo tự động do hệ thống phát sinh; (4) Tại trang Quản lý Poster, Quản trị viên tải ảnh riêng cho chế độ Sáng/Tối (kiểm tra chữ ký nhị phân tệp ảnh), kéo--thu phóng căn góc nhìn 1:1 và lưu cấu hình áp dụng ngay cho Trang chủ người dùng.
+\end{itemize}

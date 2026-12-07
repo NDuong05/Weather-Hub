@@ -1,0 +1,20 @@
+% ==============================================================================
+% tables/chapter03/tab_db_layers.tex - Bang 3 vung luu tru PostgreSQL 16
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Phân tầng 3 vùng dữ liệu trong lược đồ \code{weatherhub} trên PostgreSQL~16.}
+\label{tab:db_layers}
+\small
+\begin{tabularx}{\textwidth}{|L{3.1cm}|L{3.3cm}|Y|}
+\hline
+\textbf{Vùng dữ liệu} & \textbf{Cơ chế cô lập \& Quyền} & \textbf{Phạm vi bảng và mục đích lưu trữ} \\
+\hline
+Vùng 1: Quản trị, Xác thực \& Thông báo & Quyền vai trò \code{weatherhub_runtime}; kiểm soát \code{user_id} và RBAC ở dịch vụ & Lưu tài khoản (\code{users}), phiên Bearer (\code{auth_sessions}), vé bàn giao (\code{admin_handoffs}), định danh/vé/ý định Google OAuth, lịch Live (\code{collection_live_schedules}), thông báo chung--riêng--tự động, nhật ký quản trị và cấu hình hệ thống (Poster JSON). \\
+\hline
+Vùng 2: Bộ nhớ đệm dùng chung & Dùng chung toàn hệ thống (không gắn \code{user_id}); dữ liệu trực tiếp có TTL 1800 giây & Lưu ánh xạ tọa độ yêu cầu $\to$ điểm lưới GFS (\code{shared_location_grids}) và quan trắc 18 biến theo giờ (\code{shared_hourly_observations}) phục vụ \textit{Gap-Filling} và tái sử dụng giữa mọi tài khoản. \\
+\hline
+Vùng 3: Kho dữ liệu riêng theo User & PostgreSQL Row-Level Security (RLS) lọc cứng theo biến phiên \code{app.current_user_id} & Lưu siêu dữ liệu bộ sưu tập (\code{collections}), quan trắc cá nhân (\code{collection_observations}), danh sách biến/lưới/chất lượng, tiến độ tác vụ nền (\code{download_jobs}) và các bảng cache điểm/vùng kế thừa. \\
+\hline
+\end{tabularx}
+\end{table}

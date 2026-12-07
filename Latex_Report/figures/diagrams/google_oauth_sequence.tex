@@ -1,0 +1,40 @@
+% ==============================================================================
+% figures/diagrams/google_oauth_sequence.tex - Luong Google OAuth2/OIDC & Lien ket
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    part/.style={draw=NavyPrimary, fill=SoftTint, rounded corners=3pt, thick, text width=3.1cm, minimum height=0.95cm, align=center, inner sep=4pt},
+    msg/.style={-{Stealth[length=5pt]}, draw=NavyPrimary, line width=0.8pt},
+    ret/.style={-{Stealth[length=5pt]}, dashed, draw=TealAccent, line width=0.8pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt}
+]
+    % Lifelines (4.3cm spacing)
+    \node[part] (ui)   at (0.0,0)  {\textbf{React User App}\\(Nginx :8501)};
+    \node[part] (api)  at (4.3,0)  {\textbf{Google Auth API}\\(google\_auth.py)};
+    \node[part] (gg)   at (8.6,0)  {\textbf{Google Identity}\\(OAuth2 / OIDC)};
+    \node[part] (svc)  at (12.9,0) {\textbf{AuthService}\\(AuthRepository)};
+    \node[part] (db)   at (17.2,0) {\textbf{PostgreSQL 16}\\(weatherhub)};
+
+    \foreach \x in {0.0, 4.3, 8.6, 12.9, 17.2} {
+        \draw[draw=BorderGray, line width=0.8pt] (\x,-0.55) -- (\x,-10.5);
+    }
+
+    \draw[msg] (0.0,-1.15) -- node[lbl, above=1.5pt] {1. Tạo verifier + SHA-256 challenge $\to$ GET /google/start} (4.3,-1.15);
+    \draw[ret] (4.3,-2.05) -- node[lbl, above=1.5pt] {2. Set cookie HttpOnly (state + challenge) \& Redirect 303} (0.0,-2.05);
+    \draw[msg] (0.0,-2.95) -- node[lbl, above=1.5pt] {3. Ủy quyền tài khoản Google (state, nonce, select\_account)} (8.6,-2.95);
+    \draw[ret] (8.6,-3.85) -- node[lbl, above=1.5pt] {4. Callback GET /api/v1/auth/google/callback?code\&state} (4.3,-3.85);
+    \draw[msg] (4.3,-4.75) -- node[lbl, above=1.5pt] {5. Kiểm tra state cookie $\to$ Đổi code lấy ID Token} (8.6,-4.75);
+    \draw[ret] (8.6,-5.65) -- node[lbl, above=1.5pt] {6. Xác thực chữ ký OIDC (aud, nonce, email\_verified)} (4.3,-5.65);
+    \draw[msg] (4.3,-6.55) -- node[lbl, above=1.5pt] {7. Đăng nhập / Liên kết / Đổi Google (chặn tài khoản Admin)} (12.9,-6.55);
+    \draw[msg] (12.9,-7.45) -- node[lbl, above=1.5pt] {8. Khóa pg\_advisory\_xact\_lock $\to$ Cập nhật google\_identities} (17.2,-7.45);
+    \draw[ret] (17.2,-8.35) -- node[lbl, above=1.5pt] {9. Giữ nguyên 100\% user\_id + Cấp vé 1 lần + Gửi thông báo bảo mật} (4.3,-8.35);
+    \draw[ret] (4.3,-9.25) -- node[lbl, above=1.5pt] {10. Redirect về SPA kèm ticket $\to$ POST /google/redeem (+verifier)} (0.0,-9.25);
+    \draw[msg] (0.0,-10.15) -- node[lbl, above=1.5pt] {11. Nhận Bearer Token phiên mới (hoặc chuyển về /profile)} (4.3,-10.15);
+\end{tikzpicture}%
+}
+\caption{Biểu đồ tuần tự luồng xác thực Google OAuth2/OIDC và liên kết/chuyển đổi tài khoản nguyên tử.}
+\label{fig:google_oauth_sequence}
+\end{figure}

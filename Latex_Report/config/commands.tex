@@ -1,0 +1,81 @@
+% ==============================================================================
+% config/commands.tex - Cac lenh tien ich dung chung
+% ==============================================================================
+
+% Hien thi ten file, bang CSDL, ham, API endpoint cung font va chieu cao ky tu voi van ban chinh, ho tro ngat dong tai _, /, ::
+\ExplSyntaxOn
+\tl_new:N \l__wh_code_tl
+\tl_const:Nx \c__wh_us_tl { \c_underscore_str }
+\tl_const:Nx \c__wh_colons_tl { \c_colon_str \c_colon_str }
+\DeclareRobustCommand{\code}[1]{%
+    \begingroup
+    \tl_set:Nx \l__wh_code_tl { \tl_to_str:n {#1} }
+    \exp_args:NNV \tl_replace_all:Nnn \l__wh_code_tl \c__wh_us_tl { \c_underscore_str \penalty200\hskip0pt\relax }
+    \tl_replace_all:Nnn \l__wh_code_tl { / } { / \penalty200\hskip0pt\relax }
+    \tl_replace_all:Nnn \l__wh_code_tl { -- } { -\kern0pt - }
+    \exp_args:NNV \tl_replace_all:Nnn \l__wh_code_tl \c__wh_colons_tl { \c_colon_str \c_colon_str \penalty200\hskip0pt\relax }
+    \tl_use:N \l__wh_code_tl
+    \endgroup
+}
+\ExplSyntaxOff
+\pdfstringdefDisableCommands{%
+    \def\code#1{\detokenize{#1}}%
+}
+
+% Danh dau thong tin can nguoi dung bo sung
+\newcommand{\placeholder}[1]{\textcolor{AmberNote}{\textbf{[#1]}}}
+
+% Dan chieu hinh, bang, cong thuc, muc
+\newcommand{\figref}[1]{Hình~\ref{#1}}
+\newcommand{\tabref}[1]{Bảng~\ref{#1}}
+\newcommand{\secref}[1]{Mục~\ref{#1}}
+\newcommand{\chapref}[1]{Chương~\ref{#1}}
+\newcommand{\appref}[1]{Phụ lục~\ref{#1}}
+
+% Xuong dong trong o bang
+\newcommand{\tcell}[2][l]{\begin{tabular}[t]{@{}#1@{}}#2\end{tabular}}
+
+% Viền mỏng quanh ảnh giao diện nền sáng để tách bạch với trang giấy trắng
+\newcommand{\framedimg}[2][0.95\textwidth]{%
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{BorderGray}{white}{\includegraphics[width=#1]{#2}}}%
+}
+
+% Tu dong chen 1 anh screenshot trong screenshots/ (hoac khung cho neu chua chup)
+\newcommand{\screenshotfigure}[4]{%
+\begin{figure}[H]
+\centering
+\IfFileExists{screenshots/#1}{%
+    \framedimg[0.95\textwidth]{screenshots/#1}%
+}{%
+    \begin{tcolorbox}[colback=SoftTint, colframe=BorderGray, boxrule=0.7pt, arc=2pt, width=0.94\textwidth, halign=center, top=8pt, bottom=8pt]
+        {\bfseries\small\color{NavyPrimary} [Chờ bổ sung ảnh chụp thực tế phiên bản hiện hành]}\\[3pt]
+        {\footnotesize Đường dẫn tệp cần lưu: {\urlstyle{tt}\nolinkurl{screenshots/#1}}}\\[2pt]
+        {\footnotesize\itshape\color{TextMuted} Thao tác chụp: #4}
+    \end{tcolorbox}%
+}%
+\caption{#2}
+\label{#3}
+\end{figure}%
+}
+
+% Chen cap 2 anh bo tro nhau (.1 va .2) xep doc ro net tren trang A4
+\newcommand{\screenshotpair}[6]{%
+\begin{figure}[H]
+\centering
+\begin{subfigure}{\textwidth}
+    \centering
+    \framedimg[0.95\textwidth]{screenshots/#1}
+    \subcaption{#2}
+\end{subfigure}
+
+\vspace{6pt}
+
+\begin{subfigure}{\textwidth}
+    \centering
+    \framedimg[0.95\textwidth]{screenshots/#3}
+    \subcaption{#4}
+\end{subfigure}
+\caption{#5}
+\label{#6}
+\end{figure}%
+}

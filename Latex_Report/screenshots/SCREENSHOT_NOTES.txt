@@ -1,0 +1,23 @@
+# Danh mục ảnh chụp giao diện thực tế (React 19 + Swagger OpenAPI)
+# Độ phân giải chuẩn: 1440 x 900 px, giao diện Sáng (Light Theme)
+
+- react_swagger_1.png          : Swagger OpenAPI 3.1 (/docs) — nhóm Poster, Admin Poster, Health, System
+- react_swagger_2.png          : Swagger OpenAPI 3.1 (/docs) — nhóm Web Support, Collections, Downloads
+- react_user_home.png          : User App (:8501) — Trang chủ Poster động + Biểu đồ xem nhanh + Dữ liệu gần đây
+- react_user_home_guest.png    : User App (:8501) — Trang chủ chế độ Khách (Guest)
+- react_user_notifications.png : User App (:8501) — Chuông thông báo 3 tab (Tất cả / Riêng tôi / Hệ thống)
+- react_user_login.png         : User App (:8501) — Đăng nhập mật khẩu & Tiếp tục với Google
+- react_user_profile.png       : User App (:8501) — Hồ sơ cá nhân (/profile, đã che mờ email cá nhân)
+- react_user_collect.png       : User App (:8501) — Thu thập 18 biến Open-Meteo + Tác vụ mới nhất
+- react_user_library.png       : User App (:8501) — Kho dữ liệu cá nhân (lọc, đã ghim, lịch tự động 3/5)
+- react_user_library_detail.png: User App (:8501) — Chi tiết bộ dữ liệu (100% độ phủ, 18 biến, Tải CSV/Excel)
+- react_user_charts.png        : User App (:8501) — Biểu đồ chuỗi thời gian tương tác Plotly
+- react_user_compare.png       : User App (:8501) — So sánh hai bộ dữ liệu tự động lọc khoảng ngày trùng
+- react_admin_overview.png     : Admin Portal (:8502) — Trang 1: Tổng quan & chỉ số vận hành
+- react_admin_users.png        : Admin Portal (:8502) — Trang 2: Quản lý Tài khoản & phân quyền
+- react_admin_collections.png  : Admin Portal (:8502) — Trang 3: Giám sát Thu thập & xuất CSV
+- react_admin_live.png         : Admin Portal (:8502) — Trang 4: Điều phối Lịch trực tiếp & Tự tắt 7 ngày
+- react_admin_notifications.png: Admin Portal (:8502) — Trang 5: Soạn thông báo chung/riêng & 4 tab lọc
+- react_admin_poster.png       : Admin Portal (:8502) — Trang 6: Quản lý Poster Sáng/Tối xem trước 1:1
+- react_admin_poster_uploads.png: Admin Portal (:8502) — Vùng kéo-thả tải ảnh Poster Sáng/Tối
+- react_admin_system.png       : Admin Portal (:8502) — Trang 7: Hệ thống & bảo trì Shared Open-Meteo Cache

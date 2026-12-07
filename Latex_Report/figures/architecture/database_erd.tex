@@ -1,0 +1,115 @@
+% ==============================================================================
+% figures/architecture/database_erd.tex - So do ERD 3 vung PostgreSQL 16
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    tbl/.style={draw=NavyPrimary, fill=white, rounded corners=3pt, align=left, inner sep=4.5pt, thick},
+    zone/.style={draw=SlateSecondary, rounded corners=5pt, thick, fill=SoftTint!45},
+    fk/.style={-{Stealth[length=4.5pt]}, draw=NavyPrimary, line width=0.75pt},
+    cfk/.style={-{Stealth[length=4.5pt]}, dashed, draw=TealAccent, line width=0.85pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.5pt, text=TealAccent}
+]
+    % Zone 1: Quan tri, Xac thuc & Thong bao (Left column)
+    \draw[zone] (-10.2, -4.4) rectangle (-1.3, 8.6);
+    \node[font=\sffamily\bfseries\footnotesize, text=NavyPrimary] at (-5.75, 8.12) {Vùng 1: Quản trị, Xác thực \& Thông báo};
+
+    \node[tbl, text width=7.5cm] (users) at (-5.75, 6.70) {
+        \textbf{users} (PK: id)\\
+        username (citext UNIQUE), password\_hash, display\_name, avatar\_url\\
+        is\_admin, is\_active, last\_active\_at
+    };
+    \node[tbl, text width=3.5cm] (sess) at (-7.75, 4.35) {
+        \textbf{auth\_sessions}\\
+        PK: token\_hash\\
+        FK: user\_id, expires\_at
+    };
+    \node[tbl, text width=3.5cm] (hand) at (-3.75, 4.35) {
+        \textbf{admin\_handoffs}\\
+        PK: ticket\_hash\\
+        FK: user\_id, consumed\_at
+    };
+    \node[tbl, draw=TealAccent, text width=7.5cm] (gg) at (-5.75, 2.05) {
+        \textbf{google\_identities} (PK: subject, UNIQUE user\_id, email, linked\_at)\\
+        \textbf{google\_login\_tickets} (ticket\_hash, user\_id, browser\_challenge)\\
+        \textbf{google\_link\_intents} (intent\_hash, user\_id, mode, state\_hash)
+    };
+    \node[tbl, text width=7.5cm] (live) at (-5.75, -0.35) {
+        \textbf{collection\_live\_schedules} (PK: user\_id, collection\_id)\\
+        enabled, requested\_interval\_hours, last\_refreshed\_at, disabled\_reason
+    };
+    \node[tbl, text width=7.5cm] (notif) at (-5.75, -2.80) {
+        \textbf{system\_notifications} (recipient\_user\_id, source, event\_type, pinned)\\
+        \textbf{notification\_reads} (PK: notification\_id, user\_id)\\
+        \textbf{admin\_audit\_logs} \& \textbf{system\_settings} (JSON cấu hình hệ thống)
+    };
+
+    \draw[fk] (sess.north) -- (users.south -| sess.north);
+    \draw[fk] (hand.north) -- (users.south -| hand.north);
+    \draw[fk] (gg.west) -- (-9.85, 2.05) -- (-9.85, 6.70) -- (users.west);
+    \draw[fk] (live.west) -- (-9.85, -0.35) -- (-9.85, 2.05);
+    \draw[fk] (notif.west) -- (-9.85, -2.80) -- (-9.85, -0.35);
+
+    % Zone 2: Cache dung chung (Top right)
+    \draw[zone] (1.4, 5.0) rectangle (11.5, 8.6);
+    \node[font=\sffamily\bfseries\footnotesize, text=TealAccent] at (6.45, 8.12) {Vùng 2: Bộ nhớ đệm dùng chung (Shared Open-Meteo Cache)};
+
+    \node[tbl, draw=TealAccent, text width=4.2cm] (sgrid) at (4.0, 6.45) {
+        \textbf{shared\_location\_grids}\\
+        PK: (dataset, req\_lat, req\_lon)\\
+        grid\_lat, grid\_lon, updated\_at
+    };
+    \node[tbl, draw=TealAccent, text width=4.4cm] (sobs) at (8.85, 6.45) {
+        \textbf{shared\_hourly\_observations}\\
+        PK: (dataset, grid\_lat/lon,\\
+        time\_utc, variable [18 biến])\\
+        unit, value, fetched\_at, is\_historical
+    };
+
+    % Zone 3: Kho rieng theo user (Bottom right)
+    \draw[zone] (1.4, -4.4) rectangle (11.5, 3.4);
+    \node[font=\sffamily\bfseries\footnotesize, text=NavyPrimary] at (6.45, 2.92) {Vùng 3: Kho dữ liệu riêng theo User (PostgreSQL RLS)};
+
+    \node[tbl, text width=4.2cm] (col) at (4.0, 1.45) {
+        \textbf{collections} (PK: id)\\
+        user\_id, job\_id (UNIQUE), status\\
+        metadata (collected\_intervals)
+    };
+    \node[tbl, text width=4.4cm] (cobs) at (8.85, 1.45) {
+        \textbf{collection\_observations}\\
+        PK: (collection\_id, dataset,\\
+        variable, grid\_lat/lon, time\_utc)\\
+        unit, value
+    };
+    \node[tbl, text width=4.2cm] (cmeta) at (4.0, -1.05) {
+        \textbf{collection\_variables}, \textbf{grids},\\
+        \textbf{artifacts}, \textbf{quality\_issues}\\
+        (Khóa ngoại: collection\_id)
+    };
+    \node[tbl, text width=4.4cm] (jobs) at (8.85, -1.05) {
+        \textbf{download\_jobs}\\
+        PK: job\_id, collection\_id,\\
+        progress (0--100), merged, status
+    };
+    \node[tbl, text width=9.05cm] (legacy) at (6.45, -3.20) {
+        \textbf{climate\_points}, \textbf{climate\_locations}, \textbf{climate\_areas} (cache điểm/vùng kế thừa)\\
+        \& \textbf{download\_quality\_issues}, \textbf{synchronization\_states}
+    };
+
+    \draw[fk] (cobs.west) -- (col.east);
+    \draw[fk] (cmeta.north) -- (col.south);
+    \draw[cfk] (jobs.west) -- (6.35, -1.05) |- ([yshift=-10pt]col.east);
+
+    % Cross-zone logical dashed links
+    \draw[cfk] (live.east) -- (0.15, -0.35) |- ([yshift=-6pt]col.west);
+    \node[lbl] at (0.15, 0.55) {collection\_id};
+    \draw[cfk] (users.east) -- (0.65, 6.70) |- ([yshift=10pt]col.west);
+    \node[lbl] at (0.65, 4.35) {user\_id (RLS)};
+    \draw[cfk] (sobs.south) -- node[lbl] {nạp qua Singleflight} (8.85, 3.4);
+\end{tikzpicture}%
+}
+\caption{Sơ đồ thực thể -- kết hợp (ERD) ba vùng lưu trữ PostgreSQL~16 (nét đứt biểu diễn liên kết nghiệp vụ xuyên vùng).}
+\label{fig:database_erd}
+\end{figure}

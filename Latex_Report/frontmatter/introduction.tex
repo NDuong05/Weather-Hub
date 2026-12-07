@@ -1,0 +1,87 @@
+% ==============================================================================
+% frontmatter/introduction.tex - Phan mo dau (danh so trang A Rap tu trang 1)
+% ==============================================================================
+\cleardoublepage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\chapter*{MỞ ĐẦU}
+\phantomsection
+\addcontentsline{toc}{chapter}{MỞ ĐẦU}
+
+\section*{1. Lý do chọn đề tài}
+\addcontentsline{toc}{section}{1. Lý do chọn đề tài}
+
+Dữ liệu khí tượng dạng lưới theo giờ là nguồn đầu vào quan trọng trong nhiều lĩnh vực ứng dụng như phân tích biến đổi khí hậu địa phương, lập kế hoạch tưới tiêu nông nghiệp, đánh giá tiềm năng điện mặt trời -- điện gió và hỗ trợ nghiên cứu khoa học tại các trường đại học. Các nguồn dữ liệu mở hiện đại như Open-Meteo (dựa trên mô hình GFS toàn cầu) và kho tái phân tích ERA5/ERA5-Land của ECMWF cho phép tiếp cận chuỗi quan trắc chi tiết đến từng giờ với phạm vi phủ toàn cầu \cite{hersbach2020era5, munoz2021era5land, openmeteo_live}.
+
+Tuy nhiên, người dùng cuối và sinh viên nghiên cứu khi tự khai thác dữ liệu khí tượng vẫn đối mặt với bốn nhóm khó khăn phổ biến: (i) thao tác thủ công với API, xử lý phân mảnh nhiều nguồn lịch sử và hiện tại, chuyển đổi đơn vị vật lý và múi giờ từ UTC sang UTC+7 dễ phát sinh sai lệch; (ii) hiện tượng gọi lặp lại dữ liệu giống nhau giữa nhiều người dùng hoặc nhiều yêu cầu đồng thời gây chậm trễ và dễ chạm giới hạn tần suất (\textit{rate limit}) của nhà cung cấp; (iii) thiếu cơ chế cập nhật tự động các địa điểm đang theo dõi mà vẫn kiểm soát được tải hệ thống khi người dùng tạm ngưng hoạt động; và (iv) thiếu một nền tảng web thống nhất vừa đảm bảo cô lập dữ liệu cá nhân, vừa cung cấp công cụ phân tích trực quan, so sánh đối chiếu đa địa điểm và bảng điều khiển quản trị tập trung.
+
+Xuất phát từ nhu cầu thực tế đó, Nhóm 21 thực hiện Seminar chuyên đề xây dựng nền tảng \textbf{Weather Hub} -- hệ thống web hoàn chỉnh hỗ trợ thu thập, lưu trữ, kiểm soát chất lượng, trực quan hóa dữ liệu khí tượng 18 biến theo giờ và quản trị vận hành đa người dùng.
+
+\section*{2. Tổng quan tình hình nghiên cứu và thực trạng}
+\addcontentsline{toc}{section}{2. Tổng quan tình hình nghiên cứu và thực trạng}
+
+Các hệ thống khai thác dữ liệu khí tượng hiện nay thường phân thành hai thái cực. Nhóm thứ nhất là các cổng cung cấp dữ liệu thô chuyên sâu như Copernicus Climate Data Store (CDS) hay API Open-Meteo \cite{openmeteo_hist, nguyen_cds_api}: độ phủ khoa học cao nhưng đòi hỏi người dùng tự viết mã lập trình tải tệp, giải mã, lọc khoảng thời gian và vẽ biểu đồ. Nhóm thứ hai là các ứng dụng dự báo thời tiết phổ thông: giao diện trực quan nhưng không lưu kho dữ liệu cá nhân theo giờ, không cho phép kiểm tra độ phủ từng biến, không hỗ trợ so sánh định lượng hai bộ dữ liệu trên khoảng thời gian trùng khớp hay xuất tệp CSV/Excel sạch để tiếp tục phân tích.
+
+Ở góc độ kỹ thuật hệ thống web nhiều người dùng, bài toán đồng bộ dữ liệu khí tượng theo giờ đặt ra các yêu cầu đồng thời về độ tin cậy lưu trữ (giao dịch nguyên tử, cô lập dữ liệu giữa các tài khoản bằng PostgreSQL Row-Level Security), tối ưu mạng (bộ nhớ đệm dùng chung có bù khoảng trống và gộp yêu cầu đồng thời), bảo mật xác thực hiện đại (Argon2id kết hợp Google OAuth2/OIDC) và tách biệt rõ bề mặt người dùng với bề mặt quản trị.
+
+\section*{3. Mục đích và nhiệm vụ nghiên cứu}
+\addcontentsline{toc}{section}{3. Mục đích và nhiệm vụ nghiên cứu}
+
+Mục đích của Seminar chuyên đề là xây dựng hoàn chỉnh nền tảng web \textbf{Weather Hub} đạt chuẩn kiến trúc phân tầng, sẵn sàng triển khai bằng Docker Compose và đáp ứng toàn bộ chu trình khai thác dữ liệu khí tượng từ thu thập đến phân tích và quản trị. Để đạt mục đích trên, nhóm xác định năm nhiệm vụ trọng tâm:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item Thiết kế kiến trúc 4 dịch vụ Docker tách biệt (\code{postgres}, \code{api}, \code{app}, \code{admin}) và tái cấu trúc toàn bộ mã nguồn Backend FastAPI theo 5 nguyên lý SOLID.
+    \item Xây dựng quy trình thu thập, chuẩn hóa đơn vị vật lý và múi giờ UTC+7 cho trọn bộ \textbf{18 biến khí tượng theo giờ} từ Open-Meteo, tích hợp bộ nhớ đệm dùng chung \code{SharedOpenMeteoCache}, chiến lược \textit{Gap-Filling} theo ngày, cơ chế \textit{Singleflight}, tiến trình phân tầng (0--100\%) và hủy tác vụ hợp tác an toàn.
+    \item Phát triển giao diện người dùng React 19/TypeScript cung cấp trang chủ Poster động Sáng/Tối, trang thu thập mượt với thanh tiến trình trực tiếp, kho dữ liệu cá nhân xuất CSV/Excel chống tấn công công thức, phân tích chuỗi thời gian cùng 6 biểu đồ dẫn xuất (trong đó nổi bật là so sánh hai bộ dữ liệu tự động lọc khoảng ngày giao nhau).
+    \item Hiện thực bộ lập lịch \textit{Live Refresh} có \textit{Adaptive Backoff}, xác thực mật khẩu Argon2id kết hợp \textbf{Google OAuth2/OIDC} kèm liên kết/đổi tài khoản nguyên tử, trang Hồ sơ cá nhân và hệ thống \textbf{Thông báo riêng theo người dùng / thông báo tự động từ hệ thống}.
+    \item Xây dựng Cổng Quản trị Hệ thống gồm 7 trang chuyên biệt (bao gồm Quản lý Poster và bảo trì bộ nhớ đệm) cùng bộ kiểm thử tự động và thực nghiệm đo đạc hiệu năng trên mã nguồn thực tế.
+\end{enumerate}
+
+\section*{4. Đối tượng và phạm vi nghiên cứu}
+\addcontentsline{toc}{section}{4. Đối tượng và phạm vi nghiên cứu}
+
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Đối tượng nghiên cứu:} Chuỗi thời gian khí tượng dạng lưới theo giờ (18 biến Open-Meteo thuộc 4 nhóm nhiệt--ẩm--áp, mưa--tuyết, bức xạ--mây--tầm nhìn và gió hai cao độ), kiến trúc ứng dụng web đa người dùng bảo mật và các kỹ thuật tối ưu hóa truy vấn API ngoài.
+    \item \textbf{Phạm vi triển khai:} Hệ thống hỗ trợ thu thập dữ liệu mới từ nguồn Open-Meteo (tự động ghép nhánh Historical Forecast và Forecast theo mốc thời gian), đồng thời giữ khả năng đọc lại các bộ dữ liệu lưu trữ cũ (nếu có) trong kho cá nhân. Triển khai chạy ổn định trên môi trường Docker Compose nội bộ hoặc sau máy chủ HTTPS bằng cơ chế cấu hình 1 biến \code{PUBLIC_APP_URL}.
+    \item \textbf{Phạm vi ngoài đề tài:} Hệ thống không tự huấn luyện mô hình dự báo khí hậu dài hạn, không hiệu chỉnh trực tiếp số liệu lưới với trạm đo mặt đất thực địa và không triển khai mô-đun trợ lý hội thoại tự động trong phiên bản mã nguồn hiện hành (tập trung toàn lực vào tính chính xác, ổn định và độ phủ kiểm thử của lõi dữ liệu, phân tích và vận hành).
+\end{itemize}
+
+\section*{5. Phương pháp nghiên cứu}
+\addcontentsline{toc}{section}{5. Phương pháp nghiên cứu}
+
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Nghiên cứu tài liệu và chuẩn kỹ thuật:} Tham chiếu đặc tả dữ liệu khí tượng ERA5/ERA5-Land, tài liệu Open-Meteo API, chuẩn bảo mật mật khẩu RFC~9106 (Argon2id), đặc tả OAuth~2.0 (RFC~6749), OpenID Connect Core~1.0 và tài liệu PostgreSQL~16 Row-Level Security.
+    \item \textbf{Thiết kế và phát triển phần mềm phân tầng:} Áp dụng nguyên lý SOLID chia tách rõ tầng Router HTTP (\code{api}), tầng Nghiệp vụ (\code{services}), tầng Miền dữ liệu (\code{domain}), tầng Nguồn cung cấp (\code{providers}) và tầng Lưu trữ (\code{storage}).
+    \item \textbf{Thực nghiệm định lượng và kiểm thử tự động:} Viết và chạy bộ kiểm thử tự động ngoại tuyến gồm 85 ca kiểm thử Backend (\code{pytest}) và 26 ca kiểm thử Frontend (Node test runner), kết hợp kịch bản đo thực nghiệm hiệu năng \code{SharedOpenMeteoCache}, \textit{Gap-Filling} và \textit{Singleflight} trên đầy đủ 18 biến khí tượng.
+\end{itemize}
+
+\section*{6. Giả thuyết khoa học}
+\addcontentsline{toc}{section}{6. Giả thuyết khoa học}
+
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item Kết hợp bộ nhớ đệm dùng chung theo điểm lưới--ngày với cơ chế \textit{Gap-Filling} và \textit{Singleflight} giúp giảm đáng kể số lượt gọi API Open-Meteo và rút ngắn thời gian phản hồi mà không làm sai lệch tính toàn vẹn của 18 biến khí tượng.
+    \item Áp dụng \textit{Adaptive Backoff} gắn với dấu vết hoạt động người dùng cho phép cân bằng giữa độ mới của dữ liệu khí tượng trực tiếp và chi phí tài nguyên hệ thống, đồng thời thông báo tự động kịp thời khi lịch bị tạm dừng hoặc gặp lỗi.
+    \item Phân tách giao diện Người dùng và Cổng Quản trị bằng hai ứng dụng React~19 phục vụ qua Nginx đồng nguồn, kết hợp PostgreSQL RLS ở tầng cơ sở dữ liệu, đảm bảo cách ly dữ liệu chặt chẽ và bảo vệ an toàn quy trình xác thực OAuth2/OIDC.
+\end{enumerate}
+
+\section*{7. Đóng góp của đề tài}
+\addcontentsline{toc}{section}{7. Đóng góp của đề tài}
+
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item Hoàn thiện một nền tảng web khí tượng toàn diện, sẵn sàng vận hành qua Docker Compose với giao diện React~19 hiện đại hỗ trợ hai chế độ Sáng/Tối và chuyển đổi môi trường triển khai bằng một lệnh duy nhất.
+    \item Xây dựng chuẩn hóa khép kín cho 18 biến khí tượng theo giờ, bao gồm thống kê hướng gió theo vòng tròn (\textit{circular mean}), phát hiện bất thường z-score, hồi quy xu hướng tuyến tính OLS và so sánh hai bộ dữ liệu tự động lọc khoảng thời gian trùng khớp.
+    \item Tích hợp hoàn chỉnh chuỗi cơ chế vận hành thực tế: Shared Cache + Gap-Filling + Singleflight, Live Refresh + Adaptive Backoff, Google OAuth2/OIDC liên kết/chuyển đổi tài khoản không mất dữ liệu, Thông báo mục tiêu/tự động và Cổng Quản trị 7 phân hệ.
+\end{itemize}
+
+\section*{8. Cấu trúc của báo cáo}
+\addcontentsline{toc}{section}{8. Cấu trúc của báo cáo}
+
+Ngoài phần Mở đầu, Tài liệu tham khảo và Phụ lục, nội dung chính của báo cáo được trình bày thành 5 chương:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Chương 1 -- Phân tích bài toán và đặc tả yêu cầu:} Trình bày bối cảnh, mục tiêu, tác nhân, yêu cầu chức năng -- phi chức năng, sơ đồ Use Case tổng thể và đặc tả 5 ca sử dụng cốt lõi.
+    \item \textbf{Chương 2 -- Cơ sở lý thuyết và công nghệ sử dụng:} Trình bày đặc tả 18 biến khí tượng, chuẩn hóa đơn vị -- múi giờ, thống kê vòng tròn, toán học phân tích chuỗi thời gian -- giao khoảng thời gian so sánh, lý thuyết Cache/Gap-Filling/Singleflight, xác thực OAuth2/OIDC -- Argon2id và kiến trúc SOLID/RLS.
+    \item \textbf{Chương 3 -- Thiết kế kiến trúc và chi tiết hệ thống:} Mô tả kiến trúc 4 dịch vụ Docker, cấu trúc CSDL PostgreSQL~16 và sơ đồ ERD, luồng thu thập -- kiểm soát chất lượng -- tiến trình phân tầng, bộ lập lịch Live Refresh, thiết kế Google OAuth2/OIDC -- Hồ sơ -- Thông báo riêng/tự động và cơ chế bảo mật đa tầng.
+    \item \textbf{Chương 4 -- Hiện thực, triển khai và đánh giá hệ thống:} Trình bày môi trường triển khai, minh họa chi tiết giao diện Swagger OpenAPI, giao diện Người dùng React~19 và 7 trang Cổng Quản trị bằng ảnh chụp thực tế, đánh giá định lượng bộ nhớ đệm trên 18 biến, đánh giá vận hành và kết quả kiểm thử tự động (85 test Backend + 26 test Frontend).
+    \item \textbf{Chương 5 -- Kết luận và hướng phát triển:} Tổng kết kết quả đạt được, phân tích thẳng thắn các hạn chế kỹ thuật hiện tại và đề xuất lộ trình nâng cấp trong tương lai.
+\end{itemize}
+\cleardoublepage

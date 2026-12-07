@@ -1,0 +1,29 @@
+% ==============================================================================
+% tables/chapter03/tab_architecture_components.tex - Bang thanh phan kien truc
+% ==============================================================================
+\begin{table}[H]
+\centering
+\caption{Phân công trách nhiệm các thành phần trong kiến trúc 4 dịch vụ Docker của Weather Hub.}
+\label{tab:architecture_components}
+{\footnotesize\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|L{3.2cm}|L{3.2cm}|Y|}
+\hline
+\textbf{Thành phần / Dịch vụ} & \textbf{Mã nguồn / Cổng} & \textbf{Trách nhiệm chính và ranh giới kiến trúc} \\
+\hline
+User App (React~19 + Nginx) & \code{web/} (\code{WEB_SURFACE=user}, cổng \code{:8501}) & Phục vụ SPA người dùng (Trang chủ Poster, Thu thập, Kho, Biểu đồ, Hồ sơ, Thông báo 3 tab); Nginx chuyển tiếp đồng nguồn \code{/api/} và \code{/health} về Backend để bảo toàn cookie OAuth \code{HttpOnly}. \\
+\hline
+Admin Portal (React~19 + Nginx) & \code{web/} (\code{WEB_SURFACE=admin}, cổng \code{:8502}) & Phục vụ Cổng Quản trị 7 trang (Tổng quan, Tài khoản, Thu thập, Lịch Live, Thông báo mục tiêu/tự động, Quản lý Poster, Hệ thống Cache), cách ly hoàn toàn cổng truy cập với người dùng cuối. \\
+\hline
+Tầng API Routers (FastAPI) & \code{backend/app/api/} (17 tệp, cổng \code{:8000}) & Tiếp nhận yêu cầu HTTP, kiểm chứng lược đồ Pydantic, xác thực phiên/OAuth/RBAC, phát mã trạng thái chuẩn; không chứa truy vấn SQL hay logic tính toán nghiệp vụ. \\
+\hline
+Tầng Services \& Domain & \code{backend/app/services/}, \code{backend/app/domain/} & Điều phối nghiệp vụ thu thập nền (\code{DownloadJobService}), tổng hợp -- phân tích thống kê (\code{ClimateAnalysisService}), lịch Live (\code{LiveRefreshService}), xuất CSV/Excel sạch, danh mục 18 biến và hàm \code{adaptive_backoff}. \\
+\hline
+Tầng Providers \& Cache & \code{backend/app/providers/}, \code{shared_open_meteo_cache.py} & Gọi Open-Meteo (Archive/Forecast/Geocoding) kèm cơ chế retry có độ trễ, gom yêu cầu đồng thời qua \code{Singleflight} và quản lý đệm dùng chung theo ngày có \textit{Gap-Filling}. \\
+\hline
+Tầng Storage \& PostgreSQL~16 & \code{backend/app/storage/} (cổng \code{:5432} nội bộ) & Tổ chức \code{AuthRepository} bằng 4 Mixin chuyên biệt (Cài đặt hệ thống, Lịch Live, Nhật ký kiểm toán, Hồ sơ/Google), kết hợp \code{CollectionRepository}, \code{JobRepository} và chính sách PostgreSQL RLS. \\
+\hline
+Volume \code{artifacts} & Gắn vào \code{/app/data/artifacts} & Lưu bền vững tệp ảnh Poster giao diện Sáng/Tối do Quản trị viên tải lên và dữ liệu lưu trữ cục bộ tách khỏi vòng đời container. \\
+\hline
+\end{tabularx}
+}
+\end{table}

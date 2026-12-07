@@ -1,0 +1,145 @@
+% ==============================================================================
+% chapters/chapter02/chapter02.tex - Chuong 2: Co so ly thuyet va cong nghe
+% ==============================================================================
+\chapter{CƠ SỞ LÝ THUYẾT VÀ CÔNG NGHỆ SỬ DỤNG}
+\label{chap:theory}
+
+Chương này trình bày cơ sở khoa học và kỹ thuật làm nền tảng cho Weather Hub, gồm đặc tả 18 biến khí tượng theo giờ, chuẩn hóa đơn vị -- múi giờ, thống kê vòng tròn và phân tích chuỗi thời gian, toán học giao khoảng thời gian so sánh, lý thuyết tối ưu hóa bộ nhớ đệm -- gộp luồng, giao thức bảo mật OAuth2/OIDC -- Argon2id cùng nguyên lý thiết kế SOLID và PostgreSQL Row-Level Security.
+
+% ------------------------------------------------------------------------------
+\section{Đặc tả dữ liệu khí tượng theo giờ và 18 biến Open-Meteo}
+\label{sec:weather_data_theory}
+
+Dữ liệu khí tượng dạng lưới theo giờ mô tả trạng thái khí quyển tại từng nút lưới kinh--vĩ độ $(\varphi, \lambda)$ theo chuỗi mốc thời gian đều đặn mỗi 60 phút. Các bộ tái phân tích khí hậu toàn cầu như ERA5 ($\approx 31$~km) và ERA5-Land ($\approx 9$~km) của ECMWF \cite{hersbach2020era5, munoz2021era5land} đặt nền móng chuẩn mực về danh pháp biến và đơn vị vật lý SI (nhiệt độ tính bằng Kelvin, năng lượng bức xạ tích lũy tính bằng J/m\textsuperscript{2} hoặc MJ/m\textsuperscript{2}). Tuy nhiên, bộ tái phân tích có độ trễ phát hành nhiều ngày, không phù hợp nhu cầu theo dõi thời tiết cận thời gian thực \cite{nguyen_cds_api}.
+
+Để khắc phục độ trễ này mà vẫn duy trì tính liên tục giữa quá khứ và hiện tại, Weather Hub sử dụng \textbf{Open-Meteo} (mô hình GFS Global) kết hợp hai nhánh API \cite{openmeteo_hist, openmeteo_live}:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Historical Forecast API} (\code{historical-forecast-api.open-meteo.com/v1/forecast}): cung cấp chuỗi lịch sử theo giờ từ năm 2021 trở lại đây trong phạm vi 5 năm gần nhất.
+    \item \textbf{Weather Forecast API} (\code{api.open-meteo.com/v1/forecast}): cung cấp chuỗi quan trắc/dự báo cập nhật tới giờ hiện tại phục vụ nhánh thu thập ngày hôm nay và bộ lập lịch \textit{Live Refresh}.
+\end{itemize}
+
+Toàn bộ danh mục \textbf{18 biến khí tượng theo giờ} được định nghĩa tập trung tại tệp \code{backend/app/domain/open_meteo_variables.py}, chia thành 6 biến cốt lõi và 12 biến mở rộng như trình bày trong \tabref{tab:weather_variables}.
+
+\input{tables/chapter02/tab_weather_variables.tex}
+
+% ------------------------------------------------------------------------------
+\section{Điểm lưới không gian và chuẩn hóa múi giờ UTC \texorpdfstring{$\to$}{->} UTC+7}
+\label{sec:grid_timezone}
+
+Khi người dùng chọn một địa điểm bất kỳ có tọa độ yêu cầu $(\varphi_{\text{req}}, \lambda_{\text{req}})$, dịch vụ Open-Meteo tự động ánh xạ tọa độ này về tâm ô lưới gần nhất $(\varphi_{\text{grid}}, \lambda_{\text{grid}})$ của mô hình GFS và trả về trong trường \code{latitude}, \code{longitude} của phản hồi JSON. Hệ thống lưu cặp ánh xạ này trong bảng \code{shared_location_grids} (làm tròn tọa độ yêu cầu đến 4 chữ số thập phân, tương đương sai số $\approx 11$~m) nhằm tránh phải ánh xạ lại trên các truy vấn kế tiếp.
+
+Về trục thời gian, mọi quan trắc trong cơ sở dữ liệu PostgreSQL đều được lưu chuẩn hóa theo múi giờ \textbf{UTC} (định dạng \code{YYYY-MM-DDTHH:MM:SS} không kèm độ lệch để thuận tiện lập chỉ mục và đối chiếu đệm theo ngày UTC). Khi trả dữ liệu ra API hoặc hiển thị trên biểu đồ và bảng xuất CSV/Excel, tầng xử lý thời gian (\code{backend/app/domain/time_utils.py}) tự động cộng $+7$ giờ sang múi giờ Việt Nam (\code{Asia/Ho_Chi_Minh}, UTC+7). Cách tách bạch này bảo đảm việc tổng hợp theo Ngày (\code{00:00--23:00} giờ Việt Nam) khớp đúng chu kỳ ngày--đêm thực tế tại Việt Nam mà không phá vỡ tính thống nhất của bộ nhớ đệm dùng chung toàn cầu.
+
+% ------------------------------------------------------------------------------
+\section{Chuẩn hóa đơn vị vật lý và thống kê hướng gió vòng tròn}
+\label{sec:normalization_wind}
+
+Để đồng nhất định dạng lưu trữ giữa nguồn Open-Meteo hiện tại và các bộ dữ liệu ERA5 kế thừa trong cùng lược đồ bảng \code{collection_observations}, tầng nhập liệu áp dụng các phép biến đổi tuyến tính tất định:
+\begin{equation}
+    T_{\text{K}} = T_{\text{\textdegree C}} + 273{,}15, \qquad
+    T_{\text{\textdegree C}} = T_{\text{K}} - 273{,}15
+    \label{eq:temp_convert}
+\end{equation}
+\begin{equation}
+    E_{\text{MJ/m}^2} = I_{\text{W/m}^2} \times \frac{3600\text{ s}}{10^6} = 0{,}0036 \cdot I_{\text{W/m}^2}
+    \label{eq:rad_convert}
+\end{equation}
+
+Đối với trường gió, ngoài hai biến trực tiếp từ Open-Meteo (\code{wind_speed_10m}, \code{wind_direction_10m} và tầng cao \code{80m}), hệ thống cũng duy trì phép dẫn xuất từ hai thành phần vector gió $(u, v)$ (dùng cho khả năng tương thích ngược với dữ liệu ERA5 và tính toán thành phần nội bộ):
+\begin{equation}
+    V = \sqrt{u^2 + v^2}, \qquad
+    \theta = \left(\operatorname{atan2}(-u, -v) \cdot \frac{180}{\pi} + 360\right) \bmod 360
+    \label{eq:wind_derive}
+\end{equation}
+trong đó $\theta \in [0\text{\textdegree}, 360\text{\textdegree})$ tuân theo quy ước khí tượng (hướng gió \emph{thổi từ đâu tới}: 0\textdegree/360\textdegree là gió Bắc, 90\textdegree là gió Đông, 180\textdegree là gió Nam, 270\textdegree là gió Tây).
+
+Vì góc hướng gió có tính tuần hoàn tại điểm nối 0\textdegree/360\textdegree, phép trung bình số học thông thường sẽ cho kết quả sai lệch nghiêm trọng (ví dụ trung bình của 350\textdegree và 10\textdegree theo số học là 180\textdegree -- gió Nam, ngược hoàn toàn với gió Bắc thực tế). Do đó, khi tổng hợp theo ngày/tháng hoặc tính thống kê mô tả cho \code{wind_direction} và \code{wind_direction_80m}, hàm \code{circular_statistics} (\code{backend/app/domain/wind.py}) áp dụng thống kê góc tròn (\textit{circular mean}):
+\begin{equation}
+    \bar{C} = \frac{1}{n}\sum_{i=1}^{n} \cos\left(\frac{\pi \theta_i}{180}\right), \qquad
+    \bar{S} = \frac{1}{n}\sum_{i=1}^{n} \sin\left(\frac{\pi \theta_i}{180}\right)
+    \label{eq:circular_cs}
+\end{equation}
+\begin{equation}
+    \bar{\theta} = \left(\operatorname{atan2}(\bar{S}, \bar{C}) \cdot \frac{180}{\pi} + 360\right) \bmod 360, \qquad
+    \bar{R} = \sqrt{\bar{C}^2 + \bar{S}^2} \in [0, 1]
+    \label{eq:circular_mean}
+\end{equation}
+với $\bar{R}$ là độ dài vector kết quả trung bình (thể hiện độ tập trung của hướng gió; $\bar{R} \to 1$ khi gió thổi ổn định một hướng). Đồng thời, trên biểu đồ đường hướng gió phía Frontend, hàm \code{splitDirectionJumps} chủ động ngắt đoạn nối khi $|\theta_t - \theta_{t-1}| > 180\text{\textdegree}$ để tránh vẽ đường thẳng cắt ngang biểu đồ qua điểm vòng 0\textdegree/360\textdegree.
+
+% ------------------------------------------------------------------------------
+\section{Tổng hợp chuỗi thời gian, phân tích thống kê và giao khoảng thời gian so sánh}
+\label{sec:analysis_math}
+
+\subsection{Quy tắc tổng hợp theo bản chất vật lý và độ phủ}
+Tại \code{backend/app/services/aggregation.py}, hàm \code{resolve_aggregation} áp đặt chặt chẽ ngữ nghĩa vật lý cho chế độ tổng hợp tự động (\code{auto}) và chặn các phép tính vô nghĩa:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item Các biến tích lũy (\code{total_precipitation}, \code{showers}, \code{surface_solar_radiation_downwards}) tự động sử dụng phép cộng tổng (\code{sum}).
+    \item Các biến góc hướng (\code{wind_direction}, \code{wind_direction_80m}) bắt buộc dùng \code{circular_mean} và từ chối các phép \code{min}, \code{max}, \code{sum}.
+    \item Các biến cường độ còn lại (nhiệt độ, điểm sương, độ ẩm, áp suất, mây, tốc độ gió, gió giật, tầm nhìn, độ sâu tuyết) mặc định dùng \code{mean}, đồng thời cho phép người dùng chuyển sang \code{min} hoặc \code{max} nhưng không cho phép \code{sum}.
+\end{itemize}
+
+Với mỗi khung thời gian gộp $P$ (ngày, tháng hoặc năm) có $N_{\text{exp}}(P)$ mốc giờ kỳ vọng và $N_{\text{obs}}(P)$ mốc giờ thực tế có dữ liệu hợp lệ, độ phủ của khung đó được xác định là $c(P) = N_{\text{obs}}(P) / N_{\text{exp}}(P)$ kèm cờ \code{partial = (N_obs < N_exp)} giúp người dùng nhận diện rõ các ngày/tháng chưa trọn vẹn.
+
+\subsection{Xu hướng tuyến tính OLS và phát hiện bất thường z-score}
+Trong mô-đun \code{ClimateAnalysisService} (\code{backend/app/services/climate_analysis_service.py}), với chuỗi quan trắc gồm $n$ điểm $(t_i, y_i)$ ($i = 1, \dots, n$, thời gian tính theo bước mẫu hoặc giờ từ điểm gốc), hệ số góc xu hướng tuyến tính $\hat{\beta}_1$ và hệ số xác định $R^2$ theo phương pháp bình phương tối thiểu thông thường (OLS) được tính bởi:
+\begin{equation}
+    \hat{\beta}_1 = \frac{\sum_{i=1}^{n}(t_i - \bar{t})(y_i - \bar{y})}{\sum_{i=1}^{n}(t_i - \bar{t})^2}, \qquad
+    R^2 = 1 - \frac{\sum_{i=1}^{n}(y_i - \hat{y}_i)^2}{\sum_{i=1}^{n}(y_i - \bar{y})^2}
+    \label{eq:ols}
+\end{equation}
+
+Để phát hiện các mốc khí tượng bất thường (như đợt nắng nóng cực đoan hoặc mưa dông đột biến), hệ thống tính chỉ số chuẩn hóa \textit{z-score} dựa trên trung bình $\mu$ và độ lệch chuẩn $\sigma > 0$:
+\begin{equation}
+    z_i = \frac{y_i - \mu}{\sigma}, \qquad \text{đánh dấu bất thường khi } |z_i| \ge \tau
+    \label{eq:zscore}
+\end{equation}
+với ngưỡng mặc định $\tau = 2{,}0$ (cho phép người dùng điều chỉnh trực tiếp trên giao diện Biểu đồ phân tích).
+
+\subsection{Toán học lọc và căn chỉnh khoảng ngày trùng khi so sánh hai bộ dữ liệu}
+Một điểm hạn chế thường gặp ở các hệ thống so sánh chuỗi thời gian là khi hai bộ dữ liệu $A$ và $B$ có cửa sổ thu thập lệch nhau (ví dụ bộ $A$ từ ngày 4--23, bộ $B$ từ ngày 1--18), nếu truy vấn bằng khoảng ngày của bộ $A$ sang bộ $B$ sẽ gây lỗi vượt biên hoặc tạo đoạn đồ thị trống. Weather Hub giải quyết triệt để vấn đề này tại \code{web/src/features/user/variableCatalog.ts} bằng phép giao khoảng đóng theo chuẩn giờ UTC+7.
+
+Gọi $W_A = [s_A, e_A]$ là cửa sổ hiệu lực của bộ dữ liệu gốc $A$ (sau khi thu hẹp theo bộ lọc thời gian người dùng đang áp dụng) và $W_B = [s_B, e_B]$ là cửa sổ của bộ ứng viên $B$. Khoảng thời gian giao nhau được xác định là:
+\begin{equation}
+    W_{A \cap B} = \left[\max(s_A, s_B),\; \min(e_A, e_B)\right]
+    \label{eq:overlap_range}
+\end{equation}
+Bộ $B$ chỉ được coi là \textbf{tương thích để so sánh} khi đồng thời thỏa mãn: (i) trạng thái hợp lệ (không \code{failed}/\code{cancelled}), (ii) cùng chứa biến khí tượng đang phân tích, và (iii) đoạn giao $W_{A \cap B}$ chứa ít nhất một mốc quan trắc giờ nguyên:
+\begin{equation}
+    \left\lceil \frac{\max(s_A, s_B)}{3\,600\,000} \right\rceil \cdot 3\,600\,000 \le \min(e_A, e_B)
+    \label{eq:hourly_overlap_cond}
+\end{equation}
+(với đơn vị mili-giây). Khi người dùng bấm \textit{Xem phân tích}, cả hai bộ dữ liệu đều được truy vấn trên đúng khoảng $W_{A \cap B}$ và hợp nhất trục hoành theo thứ tự thời gian (\code{categoryarray}) giúp đối chiếu chính xác từng mốc giờ/ngày/tháng.
+
+% ------------------------------------------------------------------------------
+\section{Lý thuyết bộ nhớ đệm dùng chung, Gap-Filling và Singleflight}
+\label{sec:cache_singleflight_theory}
+
+Trong bài toán truy vấn chuỗi thời gian khí tượng, dữ liệu lịch sử (các ngày trước hôm nay theo UTC) có tính \textbf{bất biến} (\textit{immutable}), trong khi dữ liệu trong ngày hiện tại có tính \textbf{biến đổi theo giờ}. Weather Hub kết hợp ba kỹ thuật hệ thống phân tán để tối ưu hóa:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Shared Cache phân biệt lịch sử và trực tiếp:} Các bản ghi lưu theo khóa $(\text{dataset}, \varphi_{\text{grid}}, \lambda_{\text{grid}}, t_{\text{utc}}, \text{variable})$ kèm cờ \code{is_historical}. Bản ghi lịch sử được tái sử dụng lâu dài; bản ghi trực tiếp (\code{is_historical = FALSE}) chỉ hợp lệ khi $\text{now} - \text{fetched\_at} \le \text{TTL}$ với $\text{TTL} = 1800$~giây (30 phút).
+    \item \textbf{Gap-Filling (Bù khoảng trống theo ngày UTC):} Trước khi gọi Open-Meteo, hệ thống kiểm tra tập các giờ hợp lệ trong bộ đệm cho đủ 18 biến; chỉ các ngày UTC còn thiếu ít nhất 1 giờ mới được gom thành các đoạn liên tục (\textit{contiguous spans}) để tải bổ sung từ API ngoài rồi hợp nhất với dữ liệu đệm sẵn có.
+    \item \textbf{Singleflight (Gộp yêu cầu đồng thời):} Khi $k$ yêu cầu đồng thời cùng nhắm tới một khóa truy vấn (cùng mô hình, tọa độ, khoảng ngày và chế độ), chỉ luồng đầu tiên (\textit{leader}) thực thi gọi mạng và ghi đệm; $k - 1$ luồng còn lại (\textit{followers}) chờ trên một đối tượng đồng bộ \code{threading.Event} và nhận chung kết quả hoặc ngoại lệ khi \textit{leader} hoàn tất, loại bỏ hiện tượng \textit{thundering herd}.
+\end{enumerate}
+
+% ------------------------------------------------------------------------------
+\section{Cơ sở lý thuyết về Xác thực OAuth2/OIDC, Argon2id và Kiến trúc SOLID / RLS}
+\label{sec:security_solid_theory}
+
+\subsection{Băm mật khẩu Argon2id và quản lý phiên SHA-256}
+Chuẩn RFC~9106 \cite{rfc9106_argon2} khuyến nghị \textbf{Argon2id} làm thuật toán băm mật khẩu hàng đầu nhờ khả năng chống đồng thời tấn công dùng phần cứng chuyên dụng GPU/ASIC (nhờ đòi hỏi bộ nhớ lớn -- \textit{memory-hard}) và tấn công kênh kề (\textit{side-channel}). Weather Hub lưu mật khẩu người dùng dưới dạng chuỗi băm Argon2id kèm muối ngẫu nhiên riêng từng tài khoản; đối với phiên đăng nhập Bearer, hệ thống không bao giờ lưu token gốc xuống cơ sở dữ liệu mà chỉ lưu giá trị băm \textbf{SHA-256} vào bảng \code{auth_sessions}.
+
+\subsection{Ủy quyền OAuth 2.0 và Định danh OpenID Connect (OIDC)}
+Theo đặc tả OAuth~2.0 (RFC~6749) \cite{rfc6749_oauth2} và tầng định danh OpenID Connect Core~1.0 \cite{oidc_core}, luồng \textit{Authorization Code Flow} bảo vệ thông tin xác thực bằng cách tách biệt kênh trình duyệt (chỉ nhận mã ủy quyền \code{code} ngắn hạn) với kênh máy chủ--máy chủ (Backend đổi \code{code} cùng \code{client_secret} lấy \code{id_token} dạng JWT). Để ngăn chặn tấn công giả mạo CSRF, tấn công phát lại (\textit{replay}) và đánh cắp vé qua lịch sử trình duyệt, Weather Hub áp dụng đầy đủ bốn lớp bảo vệ: (i) tham số \code{state} ngẫu nhiên đối chiếu với cookie \code{HttpOnly} đồng nguồn qua Nginx; (ii) tham số \code{nonce} xác minh trực tiếp trong payload của ID Token đã kiểm tra chữ ký RSA của Google; (iii) ràng buộc trình duyệt qua cặp bí mật \code{verifier} và mã băm SHA-256 \code{challenge} lưu trên \code{google_login_tickets}; và (iv) chỉ dùng vé một lần rồi xóa ngay lập tức.
+
+\subsection{Nguyên lý thiết kế SOLID và PostgreSQL Row-Level Security (RLS)}
+Bộ 5 nguyên lý \textbf{SOLID} \cite{martin2000_solid} (Đơn trách nhiệm -- SRP, Đóng/Mở -- OCP, Thay thế Liskov -- LSP, Phân tách giao diện -- ISP và Đảo ngược phụ thuộc -- DIP) định hướng việc tổ chức mã nguồn Backend của Weather Hub thành các tầng tách bạch, thay thế các mô-đun đa năng quá lớn bằng 17 router chuyên biệt và 4 Mixin lưu trữ có phạm vi rõ ràng.
+
+Ở tầng dữ liệu, \textbf{Row-Level Security (RLS)} của PostgreSQL~16 \cite{postgres16_rls} bổ sung lớp phòng thủ sâu (\textit{defense-in-depth}) trực tiếp tại bộ thực thi SQL: mỗi kết nối giao dịch gắn ngữ cảnh phiên \code{SET LOCAL app.current_user_id}, và chính sách RLS tự động lọc mọi câu lệnh \code{SELECT/INSERT/UPDATE/DELETE} trên kho dữ liệu người dùng theo đúng chủ sở hữu. Nhờ vậy, ngay cả khi lớp ứng dụng phát sinh thiếu sót trong mệnh đề \code{WHERE}, cơ sở dữ liệu vẫn ngăn chặn tuyệt đối truy cập chéo giữa các tài khoản.
+
+% ------------------------------------------------------------------------------
+\section{Tổng hợp công nghệ và thư viện sử dụng}
+\label{sec:tech_stack}
+
+\tabref{tab:tech_stack} hệ thống hóa toàn bộ ngăn xếp công nghệ hiện đang vận hành thực tế trong kho mã nguồn Weather Hub.
+
+\input{tables/chapter02/tab_tech_stack.tex}

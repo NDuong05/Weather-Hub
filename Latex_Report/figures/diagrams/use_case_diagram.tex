@@ -1,0 +1,80 @@
+% ==============================================================================
+% figures/diagrams/use_case_diagram.tex - So do Use Case he thong Weather Hub
+% ==============================================================================
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    actor/.style={draw=NavyPrimary, fill=SoftTint, rounded corners=4pt, thick, text width=2.55cm, minimum height=1.2cm, align=center, inner sep=4pt, text=NavyPrimary},
+    ext/.style={draw=SlateSecondary, fill=white, dashed, thick, rounded corners=4pt, text width=4.0cm, minimum height=1.6cm, align=center, inner sep=5pt, text=SlateSecondary},
+    uc/.style={draw=NavyPrimary, fill=white, rounded corners=13pt, thick, text width=5.15cm, minimum height=1.12cm, align=center, inner sep=4pt, text=TextDark},
+    ucint/.style={draw=TealAccent, fill=SoftTint, rounded corners=13pt, thick, text width=4.75cm, minimum height=1.12cm, align=center, inner sep=4pt, text=TealAccent},
+    rel/.style={-{Stealth[length=5pt]}, draw=SlateSecondary, line width=0.75pt},
+    inc/.style={-{Stealth[length=5pt]}, dashed, draw=TealAccent, line width=0.8pt},
+    lbl/.style={font=\sffamily\scriptsize, fill=SoftTint!35, inner sep=1.5pt, text=TealAccent}
+]
+    % System Boundary
+    \draw[draw=NavyPrimary, line width=1.15pt, rounded corners=6pt, fill=SoftTint!35] (-3.5,-8.65) rectangle (11.1,8.1);
+    \node[font=\sffamily\bfseries\small, text=NavyPrimary] at (3.8,7.55) {Hệ thống Weather Hub (React User App, React Admin Portal, FastAPI)};
+    \draw[draw=BorderGray, dashed, line width=0.7pt] (-3.1,-1.65) -- (10.7,-1.65);
+
+    % Actors (Left)
+    \node[actor] (user) at (-5.9,2.55) {\textbf{Người dùng}\\(User)};
+    \node[actor] (admin) at (-5.9,-5.05) {\textbf{Quản trị viên}\\(Admin)};
+
+    % User Use Cases (Left column inside boundary)
+    \node[uc] (u1) at (-0.2,5.80) {Đăng ký / Đăng nhập (Argon2id /\\Google OAuth2) \& Hồ sơ cá nhân};
+    \node[uc] (u2) at (-0.2,4.20) {Thu thập 18 biến Open-Meteo\\(Tiến trình nền 0--100\% \& Hủy an toàn)};
+    \node[uc] (u3) at (-0.2,2.55) {Quản lý kho, độ phủ, chất lượng\\\& Xuất tệp CSV / Excel sạch};
+    \node[uc] (u4) at (-0.2,0.95) {Vẽ 6 chế độ biểu đồ phân tích\\\& So sánh 2 bộ theo khoảng trùng ngày};
+    \node[uc] (u5) at (-0.2,-0.65) {Cấu hình lịch Live (1/3/6/24 giờ)\\\& Xem hộp thư thông báo (3 tab)};
+
+    % Right column inside boundary (System internal & shared use cases)
+    \node[ucint] (s3) at (7.8,5.80) {Xác thực OIDC \& Liên kết /\\Chuyển đổi Google nguyên tử};
+    \node[ucint] (s2) at (7.8,3.25) {Shared Cache, Gap-Filling\\\& Singleflight (18 biến)};
+    \node[ucint] (s1) at (7.8,-0.65) {Live Scheduler (APScheduler\\+ Adaptive Backoff + Tự báo lỗi)};
+
+    % Admin Use Cases (Bottom inside boundary)
+    \node[uc] (a1) at (-0.2,-2.65) {Giám sát tổng quan, sức khỏe\\dịch vụ \& Nhật ký quản trị (Audit)};
+    \node[uc] (a2) at (-0.2,-4.25) {Quản lý tài khoản, phiên đăng nhập\\\& Vé bàn giao (Handoff 300s)};
+    \node[uc] (a3) at (-0.2,-5.85) {Giám sát thu thập, Lịch Live\\\& Bảo trì Shared Open-Meteo Cache};
+    \node[uc] (a4) at (-0.2,-7.45) {Quản lý Poster Trang chủ\\(Ảnh Sáng/Tối, căn góc 1:1, thẻ xoay)};
+    \node[uc] (a5) at (7.8,-4.25) {Soạn thông báo toàn hệ thống,\\gửi riêng \& Quản lý báo tự động};
+
+    % External Systems (Right)
+    \node[ext] (google) at (14.4,5.80) {\textbf{Dịch vụ ngoài}\\Google Identity\\(OAuth 2.0 / OIDC)};
+    \node[ext] (meteo) at (14.4,0.85) {\textbf{Dịch vụ ngoài}\\Open-Meteo API\\(Archive / Forecast /\\Geocoding)};
+
+    % User links
+    \draw[draw=SlateSecondary, line width=0.75pt] (user.east) -- (-4.0,2.55);
+    \draw[rel] (-4.0,2.55) |- (u1.west);
+    \draw[rel] (-4.0,2.55) |- (u2.west);
+    \draw[rel] (-4.0,2.55) -- (u3.west);
+    \draw[rel] (-4.0,2.55) |- (u4.west);
+    \draw[rel] (-4.0,2.55) |- (u5.west);
+
+    % Admin links
+    \draw[draw=SlateSecondary, line width=0.75pt] (admin.east) -- (-4.0,-5.05);
+    \draw[rel] (-4.0,-5.05) |- (a1.west);
+    \draw[rel] (-4.0,-5.05) |- (a2.west);
+    \draw[rel] (-4.0,-5.05) |- (a3.west);
+    \draw[rel] (-4.0,-5.05) |- (a4.west);
+    \draw[rel] (admin.north) -- (-5.9,-1.95) -- (7.8,-1.95) -- (a5.north);
+
+    % Internal include links
+    \draw[inc] (u1.east) -- node[lbl, above=1.5pt] {$\ll$include$\gg$} (s3.west);
+    \draw[inc] (u2.east) -- (3.9,4.20) |- (s2.west);
+    \node[lbl] at (3.9,4.55) {$\ll$include$\gg$};
+    \draw[inc] (u5.east) -- node[lbl, above=1.5pt] {$\ll$include$\gg$} (s1.west);
+
+    % External links
+    \draw[rel] (s3.east) -- (google.west);
+    \draw[rel] (s2.east) -- (11.6,3.25) |- ([yshift=10pt]meteo.west);
+    \draw[rel] (s1.east) -- (11.6,-0.65) |- (meteo.west);
+    \draw[rel] (a3.east) -- (11.6,-5.85) |- ([yshift=-10pt]meteo.west);
+\end{tikzpicture}%
+}
+\caption{Sơ đồ Use Case tổng quát của hệ thống Weather Hub.}
+\label{fig:use_case_diagram}
+\end{figure}
