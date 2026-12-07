@@ -4,6 +4,7 @@ import { Home, CloudDownload, FolderOpen, ChartNoAxesCombined, Users, CalendarCl
 import { adminSurface, api, config } from './api';
 import { useAuth } from './auth';
 import Login from './Login';
+import ConfirmDialogHost from './ConfirmDialog';
 import Notifications from './Notifications';
 import { PageSkeleton } from './Skeleton';
 import ToastViewport, { toast } from './Toast';
@@ -65,7 +66,7 @@ export default function App() {
       url.searchParams.set('handoff', ticket); window.location.assign(url.href);
     } catch (e) { toast.error((e as Error).message); }
   }
-  const protectedPage = (page: string) => auth.loading ? <PageSkeleton label="Đang kiểm tra phiên đăng nhập…" /> : !auth.user ? <Login /> : adminSurface ? <AdminPages page={page} /> : <UserPages page={page} theme={theme} />;
+  const protectedPage = (page: string) => auth.loading ? <PageSkeleton label="Đang kiểm tra phiên đăng nhập…" /> : !auth.user ? <Login /> : adminSurface ? <AdminPages page={page} theme={theme} onThemeChange={setTheme} /> : <UserPages page={page} theme={theme} />;
   return <div className={'workspace' + (collapsed ? ' collapsed' : '') + (adminSurface ? ' admin-mode' : ' user-mode')}>
     <a className="skip-link" href="#main">Đến nội dung chính</a>
     {drawer && <button className="drawer-backdrop" aria-label="Đóng menu" onClick={closeDrawer} />}
@@ -101,5 +102,6 @@ export default function App() {
       <Route path="*" element={<section className="panel"><h1>Không tìm thấy trang</h1><NavLink to="/">Về trang chủ</NavLink></section>} />
     </Routes></div></Suspense></ErrorBoundary></main></div>
     <ToastViewport />
+    <ConfirmDialogHost />
   </div>;
 }

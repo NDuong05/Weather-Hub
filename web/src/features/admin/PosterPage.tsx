@@ -38,11 +38,23 @@ const hydrate = (data: PosterConfig): AdminPoster => ({
   cards: data.cards || [],
 });
 
-export function PosterPage() {
+type PosterPageProps = {
+  theme?: string;
+  onThemeChange?: (next: string) => void;
+};
+
+export function PosterPage({ theme, onThemeChange }: PosterPageProps = {}) {
   const [poster, setPoster] = useState<AdminPoster | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
   const [previewIndex, setPreviewIndex] = useState(0);
-  const [previewTheme, setPreviewTheme] = useState<PosterThemeMode>('light');
+  const [localTheme, setLocalTheme] = useState<PosterThemeMode>(() =>
+    (theme === 'dark' || document.documentElement.dataset.theme === 'dark') ? 'dark' : 'light',
+  );
+  const previewTheme: PosterThemeMode = theme ? (theme === 'dark' ? 'dark' : 'light') : localTheme;
+  const setPreviewTheme = (next: PosterThemeMode) => {
+    setLocalTheme(next);
+    onThemeChange?.(next);
+  };
   const [dragging, setDragging] = useState(false);
   const [dragSlot, setDragSlot] = useState<PosterThemeMode | null>(null);
   const [uploadingSlot, setUploadingSlot] = useState<PosterThemeMode | null>(null);

@@ -72,13 +72,13 @@ function Attention({ history, schedules }: { history: History; schedules: Schedu
   );
 }
 
-export default function AdminPages({ page }: { page: string }) {
+export default function AdminPages({ page, theme, onThemeChange }: { page: string; theme: string; onThemeChange: (next: string) => void }) {
   switch (page) {
     case 'accounts': case 'users': return <UsersPage />;
     case 'collections': return <CollectionsPage />;
     case 'live': case 'live-schedules': return <LiveSchedulesPage />;
     case 'notifications': return <NotificationsPage />;
-    case 'poster': return <PosterPage />;
+    case 'poster': return <PosterPage theme={theme} onThemeChange={onThemeChange} />;
     case 'system': return <SystemPage />;
     case 'overview': return <OverviewPage />;
     default: return <section className="panel"><h1>Không tìm thấy trang quản trị</h1></section>;
@@ -192,7 +192,7 @@ function OverviewPage() {
           </div>
           <div className="admin-lower-grid">
             <Attention history={history} schedules={schedules} />
-            <section className="panel">
+            <section className="panel audit-panel">
               <div className="section-heading">
                 <div>
                   <h2>Nhật ký quản trị gần đây</h2>
@@ -203,7 +203,7 @@ function OverviewPage() {
                 </button>
               </div>
               {shownLogs.length ? (
-                <div className={`audit-list${auditExpanded ? ' audit-list-scroll' : ''}`}>
+                <div className="audit-list audit-list-scroll">
                   {shownLogs.map(log => (
                     <article key={log.id}>
                       <strong>{actionLabel(log.action)}</strong>
