@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { ChevronDown, Download, Table2 } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api } from '../../api';
+import { toast } from '../../Toast';
 import { useSourceVariableCatalog } from './sourceVariables';
+import TablePagination, { formatTableCellNumber } from './TablePagination';
 import {
   buildAxisTicks,
   filterComparableCollections,
@@ -17,32 +20,151 @@ import {
 type Grid = { latitude: number; longitude: number };
 type Entry = { id: string; status?: string; metadata: any; variables: { variable: string }[]; grids: Grid[] };
 type Filters = { collection: string; variables: string[]; grid: string; start: string; end: string; frequency: string; aggregation: string };
-type Figure = { title: string; traces: any[]; layout?: any; rows: any[]; caption?: string };
+type FigureColumn = {
+  key: string;
+  label: string;
+  align?: 'left' | 'right';
+  swatch?: string;
+  kind?: 'time' | 'number' | 'delta' | 'text';
+};
+type Figure = {
+  title: string;
+  traces: any[];
+  layout?: any;
+  rows: any[];
+  columns?: FigureColumn[];
+  caption?: string;
+};
 const url = (id: string, operation: string, params: URLSearchParams) => `/api/v1/collections/${encodeURIComponent(id)}/${operation}?${params}`;
 const timestamp = (v: string) => v && !/(Z|[+-]\d\d:\d\d)$/.test(v) ? `${v}:00+07:00` : v;
 const errorMessage = (e: unknown) => e instanceof Error ? e.message : String(e);
 const complete = (payload: any) => (payload.data || []).filter((r: any) => r.complete && r.value != null);
 const month = (row: any) => row.time.slice(0, 7);
 const themeColors = (theme: string) => theme === 'dark' ? ['#60A5FA', '#F59E0B'] : ['#0F766E', '#D97706'];
+const csvEscape = (value: unknown) => {
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
 
 const rowLabels: Record<string, string> = {
   time: 'Thời gian', value: 'Giá trị', sector: 'Hướng gió', bands: 'Tỷ lệ theo nhóm tốc độ (%)',
+  band0: '< 2 m/s (%)', band1: '2–<5 m/s (%)', band2: '5–<10 m/s (%)', band3: '≥ 10 m/s (%)', total: 'Tổng (%)',
   temperature: 'Nhiệt độ (°C)', rain: 'Lượng mưa (mm)', anomaly: 'Dị thường (°C)',
   latitude: 'Vĩ độ', longitude: 'Kinh độ', collection: 'Bộ dữ liệu', complete: 'Đầy đủ',
 };
 
+function formatDeltaCell(value: unknown): { text: string; tone: 'pos' | 'neg' | 'zero' } {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return { text: '—', tone: 'zero' };
+  const rounded = Number(value.toFixed(4));
+  if (rounded === 0 || Object.is(rounded, -0)) return { text: '0', tone: 'zero' };
+  return { text: rounded > 0 ? `+${rounded}` : String(rounded), tone: rounded > 0 ? 'pos' : 'neg' };
+}
+
 function FigureTable({ figure }: { figure: Figure }) {
-  const columns = [...new Set(figure.rows.flatMap(row => Object.keys(row)))];
-  if (!columns.length) return <p className="empty">Không có dữ liệu bảng.</p>;
-  return <div className="table-wrap" tabIndex={0} role="region" aria-label={`Dữ liệu: ${figure.title}`}>
-    <table>
-      <thead><tr>{columns.map(column => <th key={column}>{rowLabels[column] || column}</th>)}</tr></thead>
-      <tbody>{figure.rows.map((row, index) => <tr key={index}>{columns.map(column => {
-        const value = row[column];
-        return <td key={column}>{value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value)}</td>;
-      })}</tr>)}</tbody>
-    </table>
-  </div>;
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const resolvedColumns: FigureColumn[] = figure.columns?.length
+    ? figure.columns
+    : [...new Set(figure.rows.flatMap(row => Object.keys(row)))].map(key => {
+        const sample = figure.rows.find(row => row[key] != null)?.[key];
+        const isNum = typeof sample === 'number';
+        return {
+          key,
+          label: rowLabels[key] || key,
+          align: isNum ? 'right' : 'left',
+          kind: key === 'time' ? 'time' : key === 'anomaly' ? 'delta' : isNum ? 'number' : 'text',
+        };
+      });
+
+  if (!resolvedColumns.length) return <p className="empty">Không có dữ liệu bảng.</p>;
+  const totalPages = Math.max(1, Math.ceil(figure.rows.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const visibleRows = figure.rows.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  function exportCsv() {
+    const header = resolvedColumns.map(col => col.label);
+    const body = figure.rows.map(row => resolvedColumns.map(col => {
+      const value = row[col.key];
+      return value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : value;
+    }));
+    const blob = new Blob(
+      ['\ufeff', [header, ...body].map(r => r.map(csvEscape).join(',')).join('\r\n')],
+      { type: 'text/csv;charset=utf-8' },
+    );
+    const link = document.createElement('a');
+    const href = URL.createObjectURL(blob);
+    link.href = href;
+    link.download = 'bang-phan-tich.csv';
+    link.click();
+    URL.revokeObjectURL(href);
+    toast.success('Đã xuất tệp bang-phan-tich.csv.');
+  }
+
+  return (
+    <div className="data-table-body">
+      <div className="data-table-toolbar">
+        <span className="muted">Tổng cộng <strong>{figure.rows.length.toLocaleString('vi-VN')}</strong> dòng dữ liệu</span>
+        <button type="button" className="button secondary data-table-export-btn" onClick={exportCsv}>
+          <Download size={14} aria-hidden="true" />
+          <span>Tải CSV</span>
+        </button>
+      </div>
+      <div className="table-wrap data-table-scroll" tabIndex={0} role="region" aria-label={`Dữ liệu: ${figure.title}`}>
+        <table className="data-table">
+          <thead>
+            <tr>
+              {resolvedColumns.map(col => (
+                <th key={col.key} className={col.align === 'right' ? 'table-num-cell' : undefined}>
+                  <span className="table-th-inner">
+                    {col.swatch && <span className="table-series-dot" style={{ background: col.swatch }} aria-hidden="true" />}
+                    <span>{col.label}</span>
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleRows.map((row, index) => (
+              <tr key={`${safePage}-${index}`}>
+                {resolvedColumns.map(col => {
+                  const value = row[col.key];
+                  if (col.kind === 'delta') {
+                    const delta = formatDeltaCell(value);
+                    return (
+                      <td key={col.key} className="table-num-cell">
+                        <span className={`delta-chip ${delta.tone}`}>{delta.text}</span>
+                      </td>
+                    );
+                  }
+                  const text = value == null
+                    ? '—'
+                    : typeof value === 'number'
+                      ? formatTableCellNumber(value)
+                      : typeof value === 'object'
+                        ? JSON.stringify(value)
+                        : String(value);
+                  const cls = [
+                    col.kind === 'time' ? 'table-time-cell' : '',
+                    col.align === 'right' ? 'table-num-cell' : '',
+                  ].filter(Boolean).join(' ') || undefined;
+                  return <td key={col.key} className={cls}>{text}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <TablePagination
+        totalItems={figure.rows.length}
+        page={safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+        ariaLabel={`Phân trang bảng ${figure.title}`}
+      />
+    </div>
+  );
 }
 
 export default function DerivedCharts({ filters, entries, theme }: { filters: Filters; entries: Entry[]; theme: string }) {
@@ -135,7 +257,17 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
           counts[band][sector]++; total++;
         }
         if (!total) throw new Error('Không có quan sát gió hợp lệ.');
-        const rows = sectors.map((sector, i) => ({ sector, bands: counts.map(b => b[i] / total * 100) }));
+        const rows = sectors.map((sector, i) => {
+          const pct = counts.map(b => Number((b[i] / total * 100).toFixed(2)));
+          return {
+            sector,
+            band0: pct[0],
+            band1: pct[1],
+            band2: pct[2],
+            band3: pct[3],
+            total: Number(pct.reduce((sum, v) => sum + v, 0).toFixed(2)),
+          };
+        });
         setFigures([{ title: 'Hoa gió', caption: `Hướng gió thổi từ đâu · ${total} giờ hợp lệ · Gió lặng ${(100 * calm / total).toFixed(1)}%.`, rows, traces: counts.map((band, i) => ({ type: 'barpolar', theta: sectors, r: band.map(n => n / total * 100), name: ['< 2 m/s','2–<5 m/s','5–<10 m/s','≥ 10 m/s'][i] })), layout: { barmode: 'stack', polar: { angularaxis: { direction: 'clockwise' }, radialaxis: { ticksuffix: '%' } } } }]);
       } else if (kind === 'monthly') {
         if (!temperature || !rain) throw new Error('Bộ dữ liệu cần có cả nhiệt độ và lượng mưa.');
@@ -197,15 +329,29 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
         const axisTicks = buildAxisTicks(timeline, plotFrequency, 8);
         const categoryArray = timeline.map(point => formatPlotTime(point.time, plotFrequency));
         const gridColor = theme === 'dark' ? '#253247' : '#e2ece8';
-        const rows = [a, b].flatMap((payload, i) => payload.data.map((r: any) => ({
-          collection: i ? nameB : nameA,
-          time: formatPlotTime(r.time, plotFrequency),
-          value: r.value,
-        })));
+        const mapA = new Map<string, number | null>(a.data.map((r: any) => [r.time, typeof r.value === 'number' && Number.isFinite(r.value) ? r.value : null]));
+        const mapB = new Map<string, number | null>(b.data.map((r: any) => [r.time, typeof r.value === 'number' && Number.isFinite(r.value) ? r.value : null]));
+        const rows = timeline.map(point => {
+          const valA = mapA.get(point.time) ?? null;
+          const valB = mapB.get(point.time) ?? null;
+          return {
+            time: formatPlotTime(point.time, plotFrequency),
+            seriesA: valA,
+            seriesB: valB,
+            diff: valA != null && valB != null ? valA - valB : null,
+          };
+        });
+        const columns: FigureColumn[] = [
+          { key: 'time', label: 'Thời gian', align: 'left', kind: 'time' },
+          { key: 'seriesA', label: `${nameA} (${a.unit})`, align: 'right', swatch: colors[0], kind: 'number' },
+          { key: 'seriesB', label: `${nameB} (${a.unit})`, align: 'right', swatch: colors[1], kind: 'number' },
+          { key: 'diff', label: `Chênh lệch (${a.unit})`, align: 'right', kind: 'delta' },
+        ];
         const overlapRangeLabel = formatShortDateRange(overlap.start, overlap.end);
         setFigures([{
           title: `So sánh ${variableLabel(variable)} (${a.unit})`,
           rows,
+          columns,
           caption: `Khoảng ngày trùng: ${overlapRangeLabel} (${formatUtc7(overlap.start)} → ${formatUtc7(overlap.end)}) · Cùng chu kỳ đã áp dụng; bộ thứ hai dùng điểm lưới đầu tiên.`,
           traces: [a, b].map((payload, i) => {
             const seriesName = i ? nameB : nameA;
@@ -301,7 +447,19 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
       <h3>{figure.title}</h3>
       {figure.caption && <p>{figure.caption}</p>}
       <Plot className="weather-plot" data={figure.traces} layout={{ autosize: true, margin: { t: 20, r: 30, b: 50, l: 60 }, font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', ...figure.layout }} useResizeHandler style={{ width: '100%' }} config={{ responsive: true }}/>
-      <details><summary>Bảng dữ liệu</summary><FigureTable figure={figure}/></details>
+      <details className="data-table-disclosure">
+        <summary>
+          <span className="disclosure-title">
+            <span className="disclosure-icon" aria-hidden="true"><Table2 size={15} /></span>
+            <span>Bảng dữ liệu chi tiết</span>
+            <span className="badge">{figure.rows.length.toLocaleString('vi-VN')} dòng</span>
+          </span>
+          <span className="disclosure-action">
+            <ChevronDown size={16} className="disclosure-chevron" aria-hidden="true" />
+          </span>
+        </summary>
+        <FigureTable key={`${figure.title}-${figure.rows.length}`} figure={figure} />
+      </details>
     </article>)}
   </section>;
 }

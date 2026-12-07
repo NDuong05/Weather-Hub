@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Download, SlidersHorizontal } from 'lucide-react';
+import { Check, ChevronDown, Download, SlidersHorizontal, Table2 } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api, download } from '../../api';
 import { ChartSkeleton, MetricsSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import DerivedCharts from './DerivedCharts';
 import { useSourceVariableCatalog } from './sourceVariables';
+import TablePagination, { formatTableCellNumber } from './TablePagination';
 import VariableChipPicker from './VariableChipPicker';
 import { buildAxisTicks, formatCollectionTitle, formatPlotTime, formatUtc7, localTime, splitDirectionJumps, uniqueVariables, variableMeta } from './variableCatalog';
 type Entry = { id: string; status: string; metadata: any; summary: any; variables: { variable: string }[]; grids: { latitude: number; longitude: number }[] };
@@ -367,9 +368,59 @@ function Charts({ theme }: { theme: string }) {
         <button className="button secondary" onClick={() => download(`${endpoint(shown.filters.collection)}/timeseries.csv?${query(shown.filters, result.selectedVariable)}`, `${result.selectedVariable}.csv`).then(() => toast.success(`Đang tải tệp ${result.selectedVariable}.csv.`)).catch(e => toast.error(message(e)))}><Download size={15} aria-hidden="true" /><span>Tải CSV</span></button>
       </div>
       {result.data?.length ? <WeatherSeriesPlot result={result} catalog={catalog} theme={theme}/> : <p className="empty">Không có quan sát phù hợp.</p>}
-      <details><summary>Bảng dữ liệu hiển thị</summary><div className="table-wrap" tabIndex={0} role="region" aria-label="Dữ liệu biểu đồ"><table><thead><tr><th>Thời gian</th><th>Giá trị ({result.unit})</th></tr></thead><tbody>{(result.data || []).map((p: any, n: number) => <tr key={n}><td>{Number.isFinite(Date.parse(p.time)) ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(p.time)) : p.time}</td><td>{p.value ?? '—'}</td></tr>)}</tbody></table></div></details>
+      <ChartDataTable key={`${result.selectedVariable}-${result.data?.length || 0}`} data={result.data || []} unit={result.unit} />
     </section>)}    {applied && <><Analysis key={filterKey} filters={applied} catalog={catalog}/><DerivedCharts key={filterKey} filters={applied} entries={entries} theme={theme}/></>}
   </>;
+}
+
+function ChartDataTable({ data, unit }: { data: { time: string; value: number | null }[]; unit: string }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const totalPages = Math.max(1, Math.ceil(data.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const visible = data.slice((safePage - 1) * pageSize, safePage * pageSize);
+  return (
+    <details className="data-table-disclosure">
+      <summary>
+        <span className="disclosure-title">
+          <span className="disclosure-icon" aria-hidden="true"><Table2 size={15} /></span>
+          <span>Bảng dữ liệu hiển thị</span>
+          <span className="badge">{data.length.toLocaleString('vi-VN')} mốc</span>
+        </span>
+        <span className="disclosure-action">
+          <ChevronDown size={16} className="disclosure-chevron" aria-hidden="true" />
+        </span>
+      </summary>
+      <div className="data-table-body">
+        <div className="table-wrap data-table-scroll" tabIndex={0} role="region" aria-label="Dữ liệu biểu đồ">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th className="table-num-cell">Giá trị ({unit})</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((p, n) => (
+                <tr key={`${p.time}-${n}`}>
+                  <td className="table-time-cell">{Number.isFinite(Date.parse(p.time)) ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(p.time)) : p.time}</td>
+                  <td className="table-num-cell">{formatTableCellNumber(p.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <TablePagination
+          totalItems={data.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          ariaLabel="Phân trang bảng dữ liệu biểu đồ"
+        />
+      </div>
+    </details>
+  );
 }
 
 export default Charts;

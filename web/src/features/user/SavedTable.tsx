@@ -4,6 +4,7 @@ import { api, download } from '../../api';
 import { TableSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import { useSourceVariableCatalog } from './sourceVariables';
+import TablePagination, { formatTableCellNumber } from './TablePagination';
 import VariableChipPicker from './VariableChipPicker';
 import { uniqueVariables, variableMeta } from './variableCatalog';
 
@@ -30,6 +31,8 @@ export default function SavedTable({ entry }: { entry: Entry }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const requestId = useRef(0);
   const root = `/api/v1/collections/${encodeURIComponent(entry.id)}`;
 
@@ -50,7 +53,7 @@ export default function SavedTable({ entry }: { entry: Entry }) {
     setError(outcomes.flatMap((outcome, index) => outcome.status === 'rejected' ? [`${filters.variables[index]}: ${message(outcome.reason)}`] : []).join('; '));
     setLoading(false);
     if (!payloads.length) return;
-    setApplied({ filters, payloads }); setFiltersOpen(false);
+    setApplied({ filters, payloads }); setFiltersOpen(false); setPage(1);
     const [latitude, longitude] = filters.grid.split(',').map(Number);
     const start = filters.start ? `${filters.start}:00+07:00` : entry.metadata.requested_start;
     const end = filters.end ? `${filters.end}:00+07:00` : entry.metadata.requested_end;
@@ -61,7 +64,7 @@ export default function SavedTable({ entry }: { entry: Entry }) {
   }
 
   useEffect(() => {
-    setApplied(null); setError(''); setLoading(false);
+    setApplied(null); setError(''); setLoading(false); setPage(1);
     let filters = defaults();
     try {
       const saved = JSON.parse(new URLSearchParams(window.location.search).get('stored_applied') || 'null');
@@ -84,6 +87,9 @@ export default function SavedTable({ entry }: { entry: Entry }) {
 
   const times = applied ? [...new Set(applied.payloads.flatMap(payload => payload.data.map(row => row.time)))].sort((a, b) => Date.parse(a) - Date.parse(b) || a.localeCompare(b)) : [];
   const values = applied?.payloads.map(payload => new Map(payload.data.map(row => [row.time, row.value]))) || [];
+  const totalPages = Math.max(1, Math.ceil(times.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const visibleTimes = times.slice((safePage - 1) * pageSize, safePage * pageSize);
   function saveCsv() {
     if (!applied) return;
     const rows = [ ['Thời gian', ...applied.payloads.map(p => `${label(p.variable)} (${p.unit})`)], ...times.map(time => [time, ...values.map(column => column.get(time) ?? '')]) ];
@@ -186,21 +192,29 @@ export default function SavedTable({ entry }: { entry: Entry }) {
           {applied.payloads.filter(p => p.complete === false).map(p => (
             <p className="muted" key={p.variable}>{label(p.variable)}: Dữ liệu chưa đầy đủ ({p.available_count}/{p.expected_count})</p>
           ))}
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="Kết quả bảng dữ liệu gốc">
-            <table>
+          <div className="table-wrap data-table-scroll" tabIndex={0} role="region" aria-label="Kết quả bảng dữ liệu gốc">
+            <table className="data-table">
               <thead>
-                <tr><th>Thời gian</th>{applied.payloads.map(p => <th key={p.variable}>{label(p.variable)} ({p.unit})</th>)}</tr>
+                <tr><th>Thời gian</th>{applied.payloads.map(p => <th key={p.variable} className="table-num-cell">{label(p.variable)} ({p.unit})</th>)}</tr>
               </thead>
               <tbody>
-                {times.map(time => (
+                {visibleTimes.map(time => (
                   <tr key={time}>
-                    <td>{Number.isFinite(Date.parse(time)) ? new Date(time).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : time}</td>
-                    {values.map((column, j) => <td key={applied.payloads[j].variable}>{column.get(time) ?? '—'}</td>)}
+                    <td className="table-time-cell">{Number.isFinite(Date.parse(time)) ? new Date(time).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : time}</td>
+                    {values.map((column, j) => <td key={applied.payloads[j].variable} className="table-num-cell">{formatTableCellNumber(column.get(time))}</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <TablePagination
+            totalItems={times.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            ariaLabel="Phân trang bảng dữ liệu gốc"
+          />
         </div>
       )}
     </section>
