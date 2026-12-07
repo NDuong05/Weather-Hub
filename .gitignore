@@ -72,3 +72,10 @@ Latex_Report/*.log
 Latex_Report/*.out
 Latex_Report/*.toc
 Latex_Report/logs/
+
+# Office temp files & local report drafts
+*.tmp
+~$*
+.wpp_backup/
+Latex_Report/00_Analysis/
+Latex_Guide/WEATHERHUB_TAILIEUTONGHOP.docx
