@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, Download, Table2 } from 'lucide-react';
+import { ChevronDown, Download, Sparkles, Table2 } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api } from '../../api';
 import CustomSelect from '../../CustomSelect';
 import { toast } from '../../Toast';
+import { openEraDrawer, setActiveEraChartTarget } from './eraChartStore';
 import { useSourceVariableCatalog } from './sourceVariables';
 import TablePagination, { formatTableCellNumber } from './TablePagination';
 import {
@@ -395,6 +396,26 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
     finally { setLoading(false); }
   }
   const canSubmit = !loading && available && (kind !== 'compare' || Boolean(selectedCompare));
+  function analyzeCompareWithEra() {
+    if (!entry || !selectedCompare || !variable) return;
+    const compareGrid = selectedCompare.entry.grids[0];
+    setActiveEraChartTarget({
+      collectionId: filters.collection,
+      variable,
+      variableLabel: variableLabel(variable),
+      grid: filters.grid,
+      start: selectedCompare.overlap.start,
+      end: selectedCompare.overlap.end,
+      frequency: filters.frequency,
+      aggregation: filters.aggregation,
+      placeTitle: formatCollectionTitle(entry),
+      mode: 'compare',
+      compareCollectionId: selectedCompare.entry.id,
+      compareGrid: compareGrid ? `${compareGrid.latitude},${compareGrid.longitude}` : undefined,
+      comparePlaceTitle: formatCollectionTitle(selectedCompare.entry),
+    });
+    openEraDrawer(true);
+  }
   return <section className="panel">
     <h2>Biểu đồ phân tích</h2>
     <p className="muted">Dùng bộ lọc chuỗi thời gian đã áp dụng. Chọn loại biểu đồ và các tham số cần thiết.</p>
@@ -462,7 +483,15 @@ export default function DerivedCharts({ filters, entries, theme }: { filters: Fi
     {!available && <p className="muted">Biểu đồ đã chọn không khả dụng với biến hoặc bộ dữ liệu hiện tại.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {figures.map((figure, i) => <article className="inset chart-figure" key={i}>
-      <h3>{figure.title}</h3>
+      <div className="derived-figure-head">
+        <h3>{figure.title}</h3>
+        {kind === 'compare' && selectedCompare && (
+          <button type="button" className="button secondary era-chart-trigger" onClick={analyzeCompareWithEra}>
+            <Sparkles size={14} aria-hidden="true" />
+            <span>Phân tích so sánh bằng ERA</span>
+          </button>
+        )}
+      </div>
       {figure.caption && <p>{figure.caption}</p>}
       <Plot className="weather-plot" data={figure.traces} layout={{ autosize: true, margin: { t: 20, r: 30, b: 50, l: 60 }, font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', ...figure.layout }} useResizeHandler style={{ width: '100%' }} config={{ responsive: true }}/>
       <details className="data-table-disclosure">

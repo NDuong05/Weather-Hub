@@ -10,6 +10,7 @@ import { LiveSchedulesPage } from './LiveSchedulesPage';
 import { NotificationsPage } from './NotificationsPage';
 import { SystemPage } from './SystemPage';
 import { PosterPage } from './PosterPage';
+import { EraAdminPage } from './EraAdminPage';
 import { bytes, count, date, Health, LiveChart, TrendChart } from './DashboardWidgets';
 import type { AuditLog, History, Overview, Schedule } from './adminTypes';
 
@@ -79,6 +80,7 @@ export default function AdminPages({ page, theme, onThemeChange }: { page: strin
     case 'live': case 'live-schedules': return <LiveSchedulesPage />;
     case 'notifications': return <NotificationsPage />;
     case 'poster': return <PosterPage theme={theme} onThemeChange={onThemeChange} />;
+    case 'era': return <EraAdminPage />;
     case 'system': return <SystemPage />;
     case 'overview': return <OverviewPage />;
     default: return <section className="panel"><h1>Không tìm thấy trang quản trị</h1></section>;

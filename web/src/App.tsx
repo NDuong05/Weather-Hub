@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Home, CloudDownload, FolderOpen, ChartNoAxesCombined, Users, CalendarClock, Bell, Settings, ChevronsLeft, ChevronsRight, Sun, Moon, LogOut, Shield, Image } from 'lucide-react';
+import { Home, CloudDownload, FolderOpen, ChartNoAxesCombined, Users, CalendarClock, Bell, Settings, ChevronsLeft, ChevronsRight, Sun, Moon, LogOut, Shield, Image, Sparkles } from 'lucide-react';
 import { adminSurface, api, config } from './api';
 import { useAuth } from './auth';
 import Login from './Login';
@@ -8,6 +8,7 @@ import ConfirmDialogHost from './ConfirmDialog';
 import Notifications from './Notifications';
 import { PageSkeleton } from './Skeleton';
 import ToastViewport, { toast } from './Toast';
+import EraDrawer from './features/user/EraDrawer';
 const UserPages = lazy(() => import('./features/user/index'));
 const AdminPages = lazy(() => import('./features/admin/AdminPages'));
 const userNavigation = [
@@ -23,6 +24,7 @@ const adminNavigation = [
   ['/live', 'Lịch trực tiếp', CalendarClock, 'Điều phối lịch cập nhật tự động'],
   ['/notifications', 'Thông báo', Bell, 'Soạn & quản lý thông báo hệ thống'],
   ['/poster', 'Quản lý Poster', Image, 'Cấu hình ảnh bìa & thông điệp Trang chủ'],
+  ['/era', 'Trợ lý ERA', Sparkles, 'Quản lý thẻ tri thức & giám sát ERA'],
   ['/system', 'Hệ thống', Settings, 'Theo dõi & bảo trì bộ nhớ đệm dùng chung'],
 ] as const;
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: string }> {
@@ -103,5 +105,6 @@ export default function App() {
     </Routes></div></Suspense></ErrorBoundary></main></div>
     <ToastViewport />
     <ConfirmDialogHost />
+    <EraDrawer enabled={Boolean(auth.user && !adminSurface)} />
   </div>;
 }
