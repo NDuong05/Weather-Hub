@@ -1,0 +1,302 @@
+[
+  {
+    "id": "card-d-001",
+    "title": "Đọc MAE trong dự báo nhiệt độ",
+    "keywords": "mae nhiet do du bao sai so trung binh tuyet doi danh gia",
+    "summary": "Đọc MAE trong dự báo nhiệt độ cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-002",
+    "title": "Đọc RMSE trong dự báo nhiệt độ",
+    "keywords": "rmse nhiet do du bao sai so binh phuong can bac danh gia",
+    "summary": "Đọc RMSE trong dự báo nhiệt độ cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-003",
+    "title": "Hiểu đúng hệ số R bình phương",
+    "keywords": "r2 nhiet do du bao phuong sai giai thich do phu hop danh gia",
+    "summary": "Hiểu đúng hệ số R bình phương cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-004",
+    "title": "So sánh MAE và RMSE",
+    "keywords": "mae rmse so sanh sai so ngoai lai nhiet do danh gia",
+    "summary": "So sánh MAE và RMSE cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-005",
+    "title": "Đánh giá sai số theo ngưỡng nhiệt độ",
+    "keywords": "sai so nguong nhiet do phan nhom du bao mae rmse danh gia",
+    "summary": "Đánh giá sai số theo ngưỡng nhiệt độ cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-006",
+    "title": "Đọc Precision khi phát hiện bất thường",
+    "keywords": "precision bat thuong canh bao duong tinh dung sai bao dong danh gia",
+    "summary": "Đọc Precision khi phát hiện bất thường cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-007",
+    "title": "Đọc Recall trong phát hiện bất thường",
+    "keywords": "recall bat thuong bao phu su kien bo sot canh bao danh gia",
+    "summary": "Đọc Recall trong phát hiện bất thường cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-008",
+    "title": "Hiểu chỉ số F1",
+    "keywords": "f1 precision recall can bang bat thuong danh gia mo hinh",
+    "summary": "Hiểu chỉ số F1 cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-009",
+    "title": "Chọn ngưỡng cho cảnh báo bất thường",
+    "keywords": "nguong canh bao bat thuong precision recall f1 dieu chinh",
+    "summary": "Chọn ngưỡng cho cảnh báo bất thường cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-010",
+    "title": "Ma trận nhầm lẫn cho bất thường",
+    "keywords": "ma tran nham lan bat thuong tp fp fn tn danh gia",
+    "summary": "Ma trận nhầm lẫn cho bất thường cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-011",
+    "title": "Không nội suy bừa dữ liệu dài",
+    "keywords": "noi suy du lieu thieu dai chuoi thoi gian sai lech tin cay",
+    "summary": "Không nội suy bừa dữ liệu dài cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-012",
+    "title": "Phân biệt nội suy và ngoại suy",
+    "keywords": "noi suy ngoai suy du lieu thieu chuoi thoi gian gioi han",
+    "summary": "Phân biệt nội suy và ngoại suy cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-013",
+    "title": "Đánh dấu khoảng thiếu dữ liệu",
+    "keywords": "du lieu thieu danh dau chat luong chuoi thoi gian phan tich",
+    "summary": "Đánh dấu khoảng thiếu dữ liệu cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-014",
+    "title": "Khi nào dùng nội suy ngắn hạn",
+    "keywords": "noi suy ngan han thoi tiet du lieu thieu dieu kien kiem tra",
+    "summary": "Khi nào dùng nội suy ngắn hạn cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-015",
+    "title": "Tác hại của dữ liệu được làm mượt",
+    "keywords": "lam muot du lieu thieu noi suy bien dong cuc doan sai lech",
+    "summary": "Tác hại của dữ liệu được làm mượt cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-016",
+    "title": "Xu hướng thời tiết bảy ngày",
+    "keywords": "xu huong ngan han bay ngay du bao thoi tiet bien dong",
+    "summary": "Xu hướng thời tiết bảy ngày cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-017",
+    "title": "Biến đổi khí hậu dài hạn",
+    "keywords": "khi hau dai han nhieu nam xu huong nhiet do bien doi",
+    "summary": "Biến đổi khí hậu dài hạn cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-018",
+    "title": "Tách tín hiệu và dao động tự nhiên",
+    "keywords": "tin hieu dao dong tu nhien xu huong khi hau chuoi thoi gian",
+    "summary": "Tách tín hiệu và dao động tự nhiên cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-019",
+    "title": "Ảnh hưởng của giai đoạn quan sát",
+    "keywords": "giai doan quan sat khi hau xu huong nhieu nam dai han",
+    "summary": "Ảnh hưởng của giai đoạn quan sát cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-020",
+    "title": "Không đồng nhất dự báo với khí hậu",
+    "keywords": "du bao khi hau thoi tiet ngan han dai han dien giai",
+    "summary": "Không đồng nhất dự báo với khí hậu cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-021",
+    "title": "Hệ số tương quan Pearson r",
+    "keywords": "pearson r tuong quan tuyen tinh nhiet do du lieu thong ke",
+    "summary": "Hệ số tương quan Pearson r cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-022",
+    "title": "Tương quan không phải nhân quả",
+    "keywords": "tuong quan nhan qua bien trung gian phan tich du lieu",
+    "summary": "Tương quan không phải nhân quả cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-023",
+    "title": "Tác động của ngoại lệ lên Pearson",
+    "keywords": "pearson ngoai le tuong quan sai lech thong ke du lieu",
+    "summary": "Tác động của ngoại lệ lên Pearson cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-024",
+    "title": "Tương quan theo mùa",
+    "keywords": "tuong quan mua vu pearson xu huong nhiet do phan tich",
+    "summary": "Tương quan theo mùa cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-025",
+    "title": "Độ tin cậy của tương quan",
+    "keywords": "do tin cay tuong quan pearson mau du lieu khoang bat dinh",
+    "summary": "Độ tin cậy của tương quan cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-026",
+    "title": "Tính mùa vụ trong chuỗi nhiệt độ",
+    "keywords": "mua vu seasonality chuoi nhiet do nam phan tich",
+    "summary": "Tính mùa vụ trong chuỗi nhiệt độ cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-027",
+    "title": "Chu kỳ ngày đêm",
+    "keywords": "ngay dem diurnal cycle nhiet do gio phan tich",
+    "summary": "Chu kỳ ngày đêm cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-028",
+    "title": "Mùa vụ và chu kỳ ngày đêm",
+    "keywords": "mua vu ngay dem chu ky nhiet do tach thanh phan",
+    "summary": "Mùa vụ và chu kỳ ngày đêm cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-029",
+    "title": "Chuẩn hóa đặc trưng lag",
+    "keywords": "lag chuan hoa dac trung chuoi thoi gian mo hinh du bao",
+    "summary": "Chuẩn hóa đặc trưng lag cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-030",
+    "title": "Đặc trưng rolling không gây rò rỉ",
+    "keywords": "rolling cua so truot chuan hoa ro ri du lieu du bao",
+    "summary": "Đặc trưng rolling không gây rò rỉ cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-031",
+    "title": "Cửa sổ rolling và biên chuỗi",
+    "keywords": "rolling cua so bien chuoi thoi gian gia tri thieu xu ly",
+    "summary": "Cửa sổ rolling và biên chuỗi cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-032",
+    "title": "Chuẩn hóa theo từng trạm",
+    "keywords": "chuan hoa tram khi hau dac trung nhiet do du lieu",
+    "summary": "Chuẩn hóa theo từng trạm cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-033",
+    "title": "Rò rỉ khi chia dữ liệu thời gian",
+    "keywords": "ro ri du lieu chia tap train val test thoi gian",
+    "summary": "Rò rỉ khi chia dữ liệu thời gian cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-034",
+    "title": "Chia train val test theo thời gian",
+    "keywords": "train val test chia theo thoi gian du bao danh gia",
+    "summary": "Chia train val test theo thời gian cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-035",
+    "title": "Đánh giá cuốn tiến theo thời gian",
+    "keywords": "walk forward backtest danh gia cuon tien chuoi thoi gian",
+    "summary": "Đánh giá cuốn tiến theo thời gian cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-036",
+    "title": "Rò rỉ từ bước tiền xử lý",
+    "keywords": "tien xu ly ro ri du lieu scaler imputation train test",
+    "summary": "Rò rỉ từ bước tiền xử lý cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-037",
+    "title": "Ý nghĩa độ trễ P95",
+    "keywords": "p95 do tre phan tram benchmark he thong du bao",
+    "summary": "Ý nghĩa độ trễ P95 cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-038",
+    "title": "P95 khác độ trễ tối đa",
+    "keywords": "p95 do tre toi da phan vi hieu nang benchmark",
+    "summary": "P95 khác độ trễ tối đa cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-039",
+    "title": "Benchmark có điều kiện rõ ràng",
+    "keywords": "benchmark dieu kien tai he thong do tre p95 so sanh",
+    "summary": "Benchmark có điều kiện rõ ràng cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-040",
+    "title": "Độ trung thành số liệu",
+    "keywords": "numeric faithfulness trung thanh so lieu bieu do bao cao",
+    "summary": "Độ trung thành số liệu cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-041",
+    "title": "Làm tròn số mà không gây hiểu nhầm",
+    "keywords": "lam tron so lieu don vi bieu do trung thanh bao cao",
+    "summary": "Làm tròn số mà không gây hiểu nhầm cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-042",
+    "title": "Trục biểu đồ trung thực",
+    "keywords": "truc bieu do so lieu trung thuc nhiet do so sanh",
+    "summary": "Trục biểu đồ trung thực cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-043",
+    "title": "Kiểm chứng ERA bằng bảng gốc",
+    "keywords": "era bang du lieu goc kiem chung nhiet do bao cao",
+    "summary": "Kiểm chứng ERA bằng bảng gốc cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-044",
+    "title": "Kiểm tra đơn vị dữ liệu ERA",
+    "keywords": "era don vi kelvin celsius kiem tra du lieu khi hau",
+    "summary": "Kiểm tra đơn vị dữ liệu ERA cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-045",
+    "title": "Kiểm tra thời gian và múi giờ ERA",
+    "keywords": "era thoi gian mui gio utc du lieu khi hau kiem tra",
+    "summary": "Kiểm tra thời gian và múi giờ ERA cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-046",
+    "title": "Đối soát hàng mẫu ERA",
+    "keywords": "era doi soat mau du lieu goc gia tri thoi gian",
+    "summary": "Đối soát hàng mẫu ERA cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-047",
+    "title": "Xuất báo cáo học thuật tái lập",
+    "keywords": "bao cao hoc thuat tai lap phuong phap du lieu nguon",
+    "summary": "Xuất báo cáo học thuật tái lập cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-048",
+    "title": "Khoảng bất định trong báo cáo",
+    "keywords": "khoang bat dinh sai so tin cay bao cao hoc thuat",
+    "summary": "Khoảng bất định trong báo cáo cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-049",
+    "title": "Phân biệt lỗi dữ liệu và lỗi mô hình",
+    "keywords": "loi du lieu loi mo hinh chan doan danh gia du bao",
+    "summary": "Phân biệt lỗi dữ liệu và lỗi mô hình cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  },
+  {
+    "id": "card-d-050",
+    "title": "Diễn giải kết quả có trách nhiệm",
+    "keywords": "dien giai ket qua du lieu bang chung gioi han khoa hoc",
+    "summary": "Diễn giải kết quả có trách nhiệm cần được đọc trong đúng bối cảnh dữ liệu và mục tiêu phân tích. Hãy đối chiếu định nghĩa, phạm vi thời gian, chất lượng mẫu và đơn vị đo; không suy luận vượt quá bằng chứng, đồng thời ghi rõ giả định và giới hạn trong báo cáo."
+  }
+]

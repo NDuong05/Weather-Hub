@@ -1,0 +1,302 @@
+[
+  {
+    "id": "card-s-001",
+    "title": "Tưới tiêu theo ET0 và mưa",
+    "keywords": "tuoi tieu et0 mua dat am cay trong",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 001."
+  },
+  {
+    "id": "card-s-002",
+    "title": "Điều chỉnh tưới sau mưa",
+    "keywords": "mua huu hieu tuoi ruong dat am nong dan",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 002."
+  },
+  {
+    "id": "card-s-003",
+    "title": "Tưới nhỏ giọt cho cây",
+    "keywords": "tuoi nho giot et0 cay trong ruong",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 003."
+  },
+  {
+    "id": "card-s-004",
+    "title": "Phòng rét rau màu",
+    "keywords": "chong ret rau mau nhiet do gio",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 004."
+  },
+  {
+    "id": "card-s-005",
+    "title": "Bảo vệ mạ trước rét",
+    "keywords": "ma non ret dam che phu nhiet do",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 005."
+  },
+  {
+    "id": "card-s-006",
+    "title": "Chọn ngày phơi hạt",
+    "keywords": "phoi hat nang gio do am nong san",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 006."
+  },
+  {
+    "id": "card-s-007",
+    "title": "Sấy nông sản an toàn",
+    "keywords": "say nong san nhiet do do am gio",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 007."
+  },
+  {
+    "id": "card-s-008",
+    "title": "Bảo vệ mùa màng trước gió",
+    "keywords": "gio giat cay trong bao ve vuon",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 008."
+  },
+  {
+    "id": "card-s-009",
+    "title": "Đọc bức xạ sóng ngắn",
+    "keywords": "buc xa song ngan mat troi nang luong",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 009."
+  },
+  {
+    "id": "card-s-010",
+    "title": "Ước tính điện mặt trời",
+    "keywords": "dien mat troi may buc xa du bao",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 010."
+  },
+  {
+    "id": "card-s-011",
+    "title": "Vận tải khi tầm nhìn thấp",
+    "keywords": "tam nhin thap giao thong suong mu",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 011."
+  },
+  {
+    "id": "card-s-012",
+    "title": "Điều hành xe trong sương mù",
+    "keywords": "suong mu xe tai duong bo an toan",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 012."
+  },
+  {
+    "id": "card-s-013",
+    "title": "An toàn khi gió giật",
+    "keywords": "gio giat xe cao giao thong an toan",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 013."
+  },
+  {
+    "id": "card-s-014",
+    "title": "Ứng phó mưa lớn trên đường",
+    "keywords": "mua lon van tai duong ngap an toan",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 014."
+  },
+  {
+    "id": "card-s-015",
+    "title": "An toàn tàu khi gió mạnh",
+    "keywords": "hang hai gio manh tau bien song",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 015."
+  },
+  {
+    "id": "card-s-016",
+    "title": "Hạn chế ra khơi khi sương mù",
+    "keywords": "ra khoi suong mu tam nhin tau bien",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 016."
+  },
+  {
+    "id": "card-s-017",
+    "title": "Chọn giờ du lịch ít mưa",
+    "keywords": "du lich khung gio it mua thoi tiet",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 017."
+  },
+  {
+    "id": "card-s-018",
+    "title": "Lập lịch sự kiện ngoài trời",
+    "keywords": "su kien ngoai troi mua gio ke hoach",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 018."
+  },
+  {
+    "id": "card-s-019",
+    "title": "Dùng chỉ số UV khi tham quan",
+    "keywords": "chi so uv du lich nang bao ve da",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 019."
+  },
+  {
+    "id": "card-s-020",
+    "title": "Đánh giá nhiệt độ cảm nhận",
+    "keywords": "nhiet do cam nhan du lich nong am",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 020."
+  },
+  {
+    "id": "card-s-021",
+    "title": "Tổ chức leo núi an toàn",
+    "keywords": "leo nui nhiet do mua gio suong mu",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 021."
+  },
+  {
+    "id": "card-s-022",
+    "title": "Phòng sốc nhiệt cộng đồng",
+    "keywords": "soc nhiet du lich nong am suc khoe",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 022."
+  },
+  {
+    "id": "card-s-023",
+    "title": "Ứng phó độ ẩm cao",
+    "keywords": "do am cao suc khoe thong khi cong dong",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 023."
+  },
+  {
+    "id": "card-s-024",
+    "title": "Chăm sóc khi chênh nhiệt lớn",
+    "keywords": "chenh lech nhiet ngay dem suc khoe",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 024."
+  },
+  {
+    "id": "card-s-025",
+    "title": "Bảo vệ lao động ngoài trời",
+    "keywords": "lao dong ngoai troi nang nong nuoc",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 025."
+  },
+  {
+    "id": "card-s-026",
+    "title": "Nhận biết áp suất tụt",
+    "keywords": "ap suat tut nhanh canh bao thoi tiet",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 026."
+  },
+  {
+    "id": "card-s-027",
+    "title": "Theo dõi mưa cực đoan",
+    "keywords": "mua cuc doan keo dai phong chong",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 027."
+  },
+  {
+    "id": "card-s-028",
+    "title": "Phòng ngập úng đô thị",
+    "keywords": "ngap ung do thi mua lon thoat nuoc",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 028."
+  },
+  {
+    "id": "card-s-029",
+    "title": "Cảnh báo sạt lở vùng núi",
+    "keywords": "sat lo vung nui mua dai canh bao",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 029."
+  },
+  {
+    "id": "card-s-030",
+    "title": "Bảo vệ nhà vùng trũng",
+    "keywords": "vung trung ngap lu bao ve nha",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 030."
+  },
+  {
+    "id": "card-s-031",
+    "title": "Quản lý hồ chứa trước mưa",
+    "keywords": "ho chua mua lon muc nuoc xa lu",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 031."
+  },
+  {
+    "id": "card-s-032",
+    "title": "Theo dõi suối dâng nhanh",
+    "keywords": "suoi dang nhanh mua nui lu",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 032."
+  },
+  {
+    "id": "card-s-033",
+    "title": "Phân loại cảnh báo thiên tai",
+    "keywords": "canh bao thien tai mua gio rui ro",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 033."
+  },
+  {
+    "id": "card-s-034",
+    "title": "Kiểm tra dữ liệu thời tiết",
+    "keywords": "du lieu thoi tiet tram quan trac",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 034."
+  },
+  {
+    "id": "card-s-035",
+    "title": "Kết hợp dự báo và quan trắc",
+    "keywords": "du bao quan trac weather hub",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 035."
+  },
+  {
+    "id": "card-s-036",
+    "title": "Thiết lập ngưỡng địa phương",
+    "keywords": "nguong canh bao dia phuong mua gio",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 036."
+  },
+  {
+    "id": "card-s-037",
+    "title": "Ghi nhật ký quyết định",
+    "keywords": "nhat ky thoi tiet quyet dinh",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 037."
+  },
+  {
+    "id": "card-s-038",
+    "title": "Ưu tiên hành động theo rủi ro",
+    "keywords": "uu tien rui ro thoi tiet cong dong",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 038."
+  },
+  {
+    "id": "card-s-039",
+    "title": "Quy trình ứng phó tổng hợp",
+    "keywords": "quy trinh ung pho thien tai",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 039."
+  },
+  {
+    "id": "card-s-040",
+    "title": "Theo dõi nấm bệnh sau mưa",
+    "keywords": "nam benh la am uot mua cay",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 040."
+  },
+  {
+    "id": "card-s-041",
+    "title": "Bảo vệ cây ăn quả",
+    "keywords": "cay an qua lich tuoi et0 vuon",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 041."
+  },
+  {
+    "id": "card-s-042",
+    "title": "Phơi cà phê tránh ẩm",
+    "keywords": "ca phe phoi nang do am gio",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 042."
+  },
+  {
+    "id": "card-s-043",
+    "title": "Lịch vệ sinh tấm pin",
+    "keywords": "ve sinh tam pin bui mua dien",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 043."
+  },
+  {
+    "id": "card-s-044",
+    "title": "Tối ưu lưu trữ điện",
+    "keywords": "luu tru dien buc xa phu tai",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 044."
+  },
+  {
+    "id": "card-s-045",
+    "title": "Cảnh báo nắng nóng đô thị",
+    "keywords": "nang nong do thi suc khoe",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 045."
+  },
+  {
+    "id": "card-s-046",
+    "title": "An toàn xe tải cao",
+    "keywords": "gio ngang xe cao giao thong",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 046."
+  },
+  {
+    "id": "card-s-047",
+    "title": "Mưa lớn cho mùa màng",
+    "keywords": "mua lon ruong ngap thoat nuoc",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 047."
+  },
+  {
+    "id": "card-s-048",
+    "title": "Sương giá tại vùng trũng",
+    "keywords": "suong gia cay trong am gio",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 048."
+  },
+  {
+    "id": "card-s-049",
+    "title": "Lịch tưới cây non",
+    "keywords": "cay non thieu nuoc du bao ruong",
+    "summary": "Dữ liệu Weather-Hub giúp theo dõi điều kiện thời tiết theo giờ và chọn thời điểm hành động phù hợp. Kết hợp dự báo với quan trắc tại chỗ giúp giảm thiệt hại, bảo vệ con người và sử dụng nguồn lực hiệu quả. Mã kịch bản 049."
+  },
+  {
+    "id": "card-s-050",
+    "title": "Ứng phó thiên tai tổng hợp",
+    "keywords": "ung pho thien tai weather hub",
+    "summary": "Cần xem xét nhiệt độ, mưa, gió, độ ẩm và thời gian cập nhật trước khi ra quyết định. Ghi lại kết quả thực tế giúp điều chỉnh vận hành, nâng cao an toàn và tránh lặp lại sai sót. Mã kịch bản 050."
+  }
+]

@@ -18,6 +18,7 @@ from backend.app.api.collections import router as collections_router
 from backend.app.api.user_features import router as user_features_router
 from backend.app.api.web_support import router as web_support_router
 from backend.app.api.poster import router as poster_router, admin_router as admin_poster_router
+from backend.app.api.era import router as era_router, admin_router as admin_era_router
 
 from backend.app.core.config import get_settings
 from backend.app.providers.errors import (
@@ -129,6 +130,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(poster_router)
     app.include_router(admin_poster_router)
+    app.include_router(admin_era_router)
 
     app.include_router(router)
     app.include_router(auth_router)
@@ -139,6 +141,7 @@ def create_app() -> FastAPI:
         web_support_router,
         collections_router,
         user_features_router,
+        era_router,
         downloads_router,
         synchronization_router,
     )

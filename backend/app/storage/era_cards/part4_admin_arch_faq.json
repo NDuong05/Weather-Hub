@@ -1,0 +1,302 @@
+[
+  {
+    "id": "card-a-001",
+    "title": "Bức tranh kiến trúc Weather-Hub",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Bức tranh kiến trúc Weather-Hub là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-002",
+    "title": "Vai trò của FastAPI trong hệ thống",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Vai trò của FastAPI trong hệ thống là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-003",
+    "title": "PostgreSQL và bảo vệ theo hàng RLS",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. PostgreSQL và bảo vệ theo hàng RLS là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-004",
+    "title": "Giao diện React 19 và TypeScript",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Giao diện React 19 và TypeScript là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-005",
+    "title": "Plotly.js cho biểu đồ khí hậu",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Plotly.js cho biểu đồ khí hậu là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-006",
+    "title": "Docker Compose và môi trường chạy",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Docker Compose và môi trường chạy là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-007",
+    "title": "Ranh giới giữa API và dịch vụ",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Ranh giới giữa API và dịch vụ là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-008",
+    "title": "Hợp đồng dữ liệu xuyên suốt hệ thống",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Hợp đồng dữ liệu xuyên suốt hệ thống là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-009",
+    "title": "Luồng một yêu cầu khí hậu",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Luồng một yêu cầu khí hậu là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-010",
+    "title": "Nguyên tắc mở rộng Weather-Hub",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Nguyên tắc mở rộng Weather-Hub là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-011",
+    "title": "Open-Meteo cho dữ liệu vận hành",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Open-Meteo cho dữ liệu vận hành là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-012",
+    "title": "ERA5-Land cho phân tích lịch sử",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. ERA5-Land cho phân tích lịch sử là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-013",
+    "title": "Chọn nguồn Open-Meteo hay ERA5-Land",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Chọn nguồn Open-Meteo hay ERA5-Land là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-014",
+    "title": "Đơn vị và múi giờ của dữ liệu",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Đơn vị và múi giờ của dữ liệu là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-015",
+    "title": "Kiến trúc ERA v2 hai tầng",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Kiến trúc ERA v2 hai tầng là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-016",
+    "title": "ML Core chịu trách nhiệm gì",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. ML Core chịu trách nhiệm gì là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-017",
+    "title": "Ollama trong tầng diễn giải ERA",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Ollama trong tầng diễn giải ERA là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-018",
+    "title": "Cách chống bịa số từ era.chart.v1",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Cách chống bịa số từ era.chart.v1 là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-019",
+    "title": "Kiểm tra schema era.chart.v1",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Kiểm tra schema era.chart.v1 là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-020",
+    "title": "Tách số liệu và lời văn ERA",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Tách số liệu và lời văn ERA là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-021",
+    "title": "Chế độ Hybrid của ERA",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Chế độ Hybrid của ERA là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-022",
+    "title": "ML Fallback khi mô hình không sẵn sàng",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. ML Fallback khi mô hình không sẵn sàng là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-023",
+    "title": "Quyết định chuyển sang Fallback",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Quyết định chuyển sang Fallback là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-024",
+    "title": "Theo dõi trạng thái Hybrid và Fallback",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Theo dõi trạng thái Hybrid và Fallback là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-025",
+    "title": "QLoRA 4-bit tiết kiệm bộ nhớ",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. QLoRA 4-bit tiết kiệm bộ nhớ là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-026",
+    "title": "GGUF Q4_K_M trên GPU 4GB",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. GGUF Q4_K_M trên GPU 4GB là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-027",
+    "title": "Giới hạn tài nguyên mô hình",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Giới hạn tài nguyên mô hình là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-028",
+    "title": "Handoff ticket cho Cổng Admin",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Handoff ticket cho Cổng Admin là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-029",
+    "title": "Cổng Admin tại :8502",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Cổng Admin tại :8502 là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-030",
+    "title": "Tổng quan quản trị",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Tổng quan quản trị là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-031",
+    "title": "Live Scheduler và lịch tự động",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Live Scheduler và lịch tự động là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-032",
+    "title": "Tài khoản và phân quyền",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Tài khoản và phân quyền là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-033",
+    "title": "Thu hồi phiên đăng nhập",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Thu hồi phiên đăng nhập là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-034",
+    "title": "Quản lý tác vụ thu thập",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Quản lý tác vụ thu thập là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-035",
+    "title": "Dọn lỗi tác vụ thu thập",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Dọn lỗi tác vụ thu thập là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-036",
+    "title": "Lịch trực tiếp và backoff",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Lịch trực tiếp và backoff là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-037",
+    "title": "Thông báo hệ thống và cá nhân",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Thông báo hệ thống và cá nhân là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-038",
+    "title": "Quản lý Poster sáng và tối",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Quản lý Poster sáng và tối là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-039",
+    "title": "Hệ thống và Shared Cache",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Hệ thống và Shared Cache là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-040",
+    "title": "Trang Quản trị ERA tại /era",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Trang Quản trị ERA tại /era là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-041",
+    "title": "FAQ về khoảng ngày trùng",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. FAQ về khoảng ngày trùng là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-042",
+    "title": "FAQ về độ phủ thấp C và D",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. FAQ về độ phủ thấp C và D là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-043",
+    "title": "Giới hạn tối đa 366 ngày",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Giới hạn tối đa 366 ngày là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-044",
+    "title": "Dự báo 24 giờ không khả dụng",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Dự báo 24 giờ không khả dụng là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-045",
+    "title": "Câu hỏi ngoài phạm vi hỗ trợ",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Câu hỏi ngoài phạm vi hỗ trợ là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-046",
+    "title": "Làm mới dữ liệu thủ công",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Làm mới dữ liệu thủ công là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-047",
+    "title": "Đặt lại mật khẩu an toàn",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Đặt lại mật khẩu an toàn là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-048",
+    "title": "Nhật ký kiểm toán quản trị",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Nhật ký kiểm toán quản trị là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-049",
+    "title": "Sao lưu và khôi phục dữ liệu",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Sao lưu và khôi phục dữ liệu là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  },
+  {
+    "id": "card-a-050",
+    "title": "Xử lý lỗi nguồn bên ngoài",
+    "keywords": "weather hub climate admin data system service security",
+    "summary": "Weather-Hub trình bày nội dung bằng dữ liệu có nguồn, trạng thái xử lý và giới hạn sử dụng rõ ràng để người vận hành dễ kiểm tra. Xử lý lỗi nguồn bên ngoài là chủ đề cần được hiểu đúng trong quy trình quản trị và phân tích khí hậu. Khi xử lý sự cố, hãy đối chiếu tham số, nhật ký và thông báo trên giao diện trước khi thực hiện lại thao tác."
+  }
+]

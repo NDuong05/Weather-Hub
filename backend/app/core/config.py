@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     era5_sync_area_east: float = Field(default=107.0, ge=-180, le=180)
     era5_sync_frequency: Literal["hourly"] = "hourly"
 
+    ollama_base_url: str = "http://host.docker.internal:11434"
+    ollama_model: str = "weatherhub-era"
+
     @property
     def raw_era5_dir(self) -> Path:
         return self.data_dir / "raw" / "era5"
