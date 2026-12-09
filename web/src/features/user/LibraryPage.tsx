@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, ChevronDown, Pin, PinOff, Plus, RefreshCw, Tag, Trash2, X } from 'lucide-react';
+import { BellRing, ChevronDown, GripVertical, Pin, PinOff, Plus, RefreshCw, Tag, Trash2, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
@@ -10,7 +10,7 @@ import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import CollectionDetail from './CollectionDetail';
 import { MAX_HOME_PINS, MAX_LIVE_SCHEDULES, pinStorageKey, readPinnedIds, sortCollectionsByPriority, writePinnedIds } from './pins';
-import { base, chartLink, endpoint, message, request, title, type Entry } from './userShared';
+import { base, chartLink, collectionStatus, endpoint, message, request, title, type Entry } from './userShared';
 import WeatherAlertsModal, { type AlertRule } from './WeatherAlertsModal';
 
 type CollectionMeta = {
@@ -47,6 +47,9 @@ export default function LibraryPage() {
   const [editNote, setEditNote] = useState('');
   const [editTags, setEditTags] = useState<string[]>([]);
   const [tagDraft, setTagDraft] = useState('');
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [disclosureFlipUp, setDisclosureFlipUp] = useState(false);
   const [savingMeta, setSavingMeta] = useState(false);
 
   // Detail modal state
@@ -63,19 +66,24 @@ export default function LibraryPage() {
   const [listError, setListError] = useState('');
   const [opening, setOpening] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [fillingJobs, setFillingJobs] = useState<Record<string, string>>({});
   const [detailRequested, setDetailRequested] = useState(false);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const listVersion = useRef(0);
   const openVersion = useRef(0);
+  const selectedRef = useRef<Entry | null>(null);
+  const qualityRef = useRef<any>(null);
+  selectedRef.current = selected;
+  qualityRef.current = quality;
 
-  const load = () => {
+  const load = (silent = false) => {
     const version = ++listVersion.current;
-    setListLoading(true); setListError('');
+    if (!silent) { setListLoading(true); setListError(''); }
     const p = new URLSearchParams({ search, limit: '500', offset: '0' });
-    return api<{ collections: Entry[] }>(`${base}?${p}`)
+    return api<{ collections: Entry[] }>(`${base}?${p}`, silent ? { passive: true } : undefined)
       .then(r => { if (version === listVersion.current) setEntries(r.collections); })
-      .catch(e => { if (version === listVersion.current) setListError(message(e)); })
-      .finally(() => { if (version === listVersion.current) setListLoading(false); });
+      .catch(e => { if (version === listVersion.current && !silent) setListError(message(e)); })
+      .finally(() => { if (version === listVersion.current && !silent) setListLoading(false); });
   };
 
   const loadMeta = () => api<{ meta: Record<string, CollectionMeta> }>('/api/v1/collections-meta', { passive: true })
@@ -106,6 +114,61 @@ export default function LibraryPage() {
     void loadAlerts();
     return () => { listVersion.current++; };
   }, [search]);
+
+  useEffect(() => {
+    const activeEntries = Object.entries(fillingJobs);
+    if (activeEntries.length === 0) return;
+    let cancelled = false;
+    const poll = async () => {
+      for (const [collectionId, jobId] of activeEntries) {
+        if (cancelled) return;
+        try {
+          const job = await api<{ status: string; error?: string | null }>(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { passive: true });
+          if (cancelled) return;
+          if (job.status === 'completed') {
+            setFillingJobs(prev => {
+              if (prev[collectionId] !== jobId) return prev;
+              const next = { ...prev };
+              delete next[collectionId];
+              return next;
+            });
+            await load(true);
+            if (!cancelled && selectedRef.current?.id === collectionId) {
+              try {
+                const fresh = await api<Entry>(endpoint(collectionId), { passive: true });
+                if (!cancelled && selectedRef.current?.id === collectionId) {
+                  setSelected(fresh);
+                  if (qualityRef.current) {
+                    const freshQuality = await api(`${endpoint(collectionId)}/quality`, { passive: true });
+                    if (!cancelled && selectedRef.current?.id === collectionId) setQuality(freshQuality);
+                  }
+                }
+              } catch { /* Ignore background detail refresh error. */ }
+            }
+            if (!cancelled) toast.success('Đã tải bù hoàn tất! Trạng thái dữ liệu đã được cập nhật.');
+          } else if (job.status === 'failed' || job.status === 'cancelled') {
+            setFillingJobs(prev => {
+              if (prev[collectionId] !== jobId) return prev;
+              const next = { ...prev };
+              delete next[collectionId];
+              return next;
+            });
+            await load(true);
+            if (!cancelled) toast.error(job.error || 'Tác vụ tải bù không thành công.');
+          }
+        } catch { /* Retry on next interval. */ }
+      }
+    };
+    const timer = window.setInterval(() => { void poll(); }, 1500);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [fillingJobs]);
+
+  const hasActiveCollections = entries.some(e => ['queued', 'running', 'cancelling'].includes(e.status));
+  useEffect(() => {
+    if (!hasActiveCollections) return;
+    const timer = window.setInterval(() => { void load(true); }, 2500);
+    return () => window.clearInterval(timer);
+  }, [hasActiveCollections, search]);
 
   useEffect(() => {
     if (!disclosure) return;
@@ -375,7 +438,7 @@ export default function LibraryPage() {
                 <span>Chọn trang này</span>
               </label>
             )}
-            <span className="muted library-tab-hint">Tự động cập nhật: <strong>{activeLiveCount}/{MAX_LIVE_SCHEDULES}</strong>{libraryTab === 'pinned' ? ` · Ưu tiên tự động, rồi theo ghim (${MAX_HOME_PINS} bộ đầu hiện trên Trang chủ)` : ''}</span>
+            <span className="muted library-tab-hint">Tự động cập nhật: <strong>{activeLiveCount}/{MAX_LIVE_SCHEDULES}</strong>{libraryTab === 'pinned' ? ` · Kéo thả để xếp hạng (${MAX_HOME_PINS} bộ đầu hiện trên Trang chủ)` : ''}</span>
           </div>
         </div>
 
@@ -421,7 +484,7 @@ export default function LibraryPage() {
         {listLoading && <CardListSkeleton count={3} label="Đang tải danh sách bộ dữ liệu…" />}
         {!listLoading && !visibleEntries.length && !listError && <p className="empty">{activeTag ? `Không có bộ dữ liệu nào gắn nhãn “${activeTag}”.` : libraryTab === 'pinned' ? 'Chưa có bộ dữ liệu nào được ghim.' : 'Không có bộ dữ liệu chưa ghim nào.'}</p>}
         <div className="library-cards">
-          {visibleEntries.map(e => {
+          {visibleEntries.map((e, itemIndex) => {
             const live = schedules[e.id];
             const meta = metaMap[e.id];
             const alertCount = alertsByCollection.get(e.id) ?? 0;
@@ -431,10 +494,89 @@ export default function LibraryPage() {
             const canEnableLive = !!live?.enabled || activeLiveCount < MAX_LIVE_SCHEDULES;
             const count = e.summary?.available_count, expected = e.summary?.expected_count;
             const format = (value: unknown, time = false) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}) }).format(new Date(value)) : '—';
+            const canDrag = libraryTab === 'pinned' && !isRunning;
+            const handleDropOnCard = async (draggedId: string, targetId: string) => {
+              if (!draggedId || draggedId === targetId) return;
+              const orderedIds = pinnedEntries.map(item => item.id);
+              const fromIdx = orderedIds.indexOf(draggedId);
+              const toIdx = orderedIds.indexOf(targetId);
+              if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+              const reordered = [...orderedIds];
+              reordered.splice(fromIdx, 1);
+              reordered.splice(toIdx, 0, draggedId);
+              const remainingPins = pins.filter(id => !reordered.includes(id));
+              setPins(writePinnedIds(pinKey, [...reordered, ...remainingPins]));
+
+              const draggedEntry = pinnedEntries.find(item => item.id === draggedId);
+              const draggedIsLive = Boolean(schedules[draggedId]?.enabled);
+              const placedAboveLive = reordered.slice(toIdx + 1).some(id => Boolean(schedules[id]?.enabled));
+              if (!draggedIsLive && placedAboveLive && draggedEntry?.metadata.source === 'open_meteo') {
+                if (activeLiveCount >= MAX_LIVE_SCHEDULES) {
+                  toast.warning(`Đã xếp hạng nhưng đạt tối đa ${MAX_LIVE_SCHEDULES} bộ tự động cập nhật — hãy tắt bớt 1 bộ nếu muốn bật tự động.`);
+                  return;
+                }
+                await action(async () => {
+                  setRefreshingId(draggedId);
+                  try {
+                    await api(`${endpoint(draggedId)}/live`, request('PUT', { enabled: true, interval_hours: 1 }));
+                    const res = await api<any>(`${endpoint(draggedId)}/refresh`, request('POST'));
+                    toast.success(
+                      res?.status === 'up_to_date'
+                        ? 'Đã xếp hạng, bật tự động cập nhật (1 giờ) và dữ liệu đã mới nhất.'
+                        : `Đã xếp hạng, bật tự động cập nhật (1 giờ) và tải thêm ${res?.added_hours ?? 0} giờ dữ liệu đến hiện tại.`,
+                    );
+                    await Promise.all([load(), loadSchedules(), loadAlerts()]);
+                  } finally {
+                    setRefreshingId(null);
+                  }
+                });
+              } else {
+                toast.success('Đã cập nhật thứ tự xếp hạng dữ liệu đã ghim.');
+              }
+            };
             return (
-              <article className={`library-card${isChecked ? ' is-selected' : ''}${disclosure === e.id ? ' disclosure-open' : ''}`} key={e.id}>
+              <article
+                className={`library-card${isChecked ? ' is-selected' : ''}${disclosure === e.id ? ' disclosure-open' : ''}${canDrag ? ' is-draggable' : ''}${draggingId === e.id ? ' is-dragging' : ''}${dragOverId === e.id && draggingId !== e.id ? ' is-drag-over' : ''}`}
+                key={e.id}
+                draggable={canDrag}
+                onDragStart={event => {
+                  if (!canDrag) return;
+                  setDraggingId(e.id);
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', e.id);
+                }}
+                onDragOver={event => {
+                  if (!canDrag || !draggingId || draggingId === e.id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  if (dragOverId !== e.id) setDragOverId(e.id);
+                }}
+                onDragLeave={() => {
+                  if (dragOverId === e.id) setDragOverId(null);
+                }}
+                onDrop={event => {
+                  if (!canDrag) return;
+                  event.preventDefault();
+                  const sourceId = draggingId || event.dataTransfer.getData('text/plain');
+                  setDraggingId(null);
+                  setDragOverId(null);
+                  if (sourceId) void handleDropOnCard(sourceId, e.id);
+                }}
+                onDragEnd={() => {
+                  setDraggingId(null);
+                  setDragOverId(null);
+                }}
+              >
                 <div className="library-card-heading">
                   <div className="library-card-title-row">
+                    {canDrag && (
+                      <span className="library-drag-handle" title="Kéo thả để thay đổi thứ tự xếp hạng" aria-hidden="true">
+                        <GripVertical size={16} />
+                      </span>
+                    )}
+                    {libraryTab === 'pinned' && (
+                      <span className="library-rank-badge" aria-label={`Hạng ${safeOffset + itemIndex + 1}`}>#{safeOffset + itemIndex + 1}</span>
+                    )}
                     <input
                       type="checkbox"
                       aria-label={`Chọn ${displayName(e)}`}
@@ -458,11 +600,17 @@ export default function LibraryPage() {
                     {isPinned && <span className="badge">Đã ghim</span>}
                     {live?.enabled && <span className="status-badge info">{live.backed_off ? 'Tự giãn' : 'Tự động'} · {live.effective_interval_hours} giờ</span>}
                     {alertCount > 0 && <span className="status-badge warning">{alertCount} cảnh báo</span>}
-                    {typeof count === 'number' && typeof expected === 'number' && expected > 0 && (
-                      <span className={`status-badge ${count >= expected ? 'success' : 'warning'}`}>
-                        {count >= expected ? 'Đủ dữ liệu' : 'Thiếu dữ liệu'}
+                    {fillingJobs[e.id] ? (
+                      <span className="status-badge info">Đang tải bù…</span>
+                    ) : isRunning ? (
+                      <span className="status-badge info">{collectionStatus(e.status)}</span>
+                    ) : ['failed', 'cancelled', 'interrupted'].includes(e.status) ? (
+                      <span className="status-badge danger">{collectionStatus(e.status)}</span>
+                    ) : typeof count === 'number' && typeof expected === 'number' && expected > 0 ? (
+                      <span className={`status-badge ${e.status === 'complete' || count >= expected ? 'success' : 'warning'}`}>
+                        {e.status === 'complete' || count >= expected ? 'Đủ dữ liệu' : 'Thiếu dữ liệu'}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 {Boolean(meta?.tags?.length || meta?.note) && (
@@ -505,11 +653,11 @@ export default function LibraryPage() {
                   )}
                   {e.metadata.source === 'open_meteo' && (
                     <div className="library-update" ref={disclosure === e.id ? disclosureRoot : undefined}>
-                      <button className="button secondary library-update-trigger" aria-expanded={disclosure === e.id} aria-controls={`live-${e.id}`} onClick={() => { const version = ++scheduleVersion.current; if (disclosure === e.id) { setDisclosure(null); return; } setDisclosure(e.id); setSchedule(null); setError(''); api<any>(`${endpoint(e.id)}/live`).then(value => { if (version === scheduleVersion.current) { setSchedule(value); setIntervalHours(value.requested_interval_hours); } }).catch(err => { if (version === scheduleVersion.current) setError(message(err)); }); }}>
+                      <button className="button secondary library-update-trigger" aria-expanded={disclosure === e.id} aria-controls={`live-${e.id}`} onClick={event => { const version = ++scheduleVersion.current; if (disclosure === e.id) { setDisclosure(null); return; } const rect = event.currentTarget.getBoundingClientRect(); setDisclosureFlipUp(window.innerHeight - rect.bottom < 320 && rect.top > 240); setDisclosure(e.id); setSchedule(null); setError(''); api<any>(`${endpoint(e.id)}/live`).then(value => { if (version === scheduleVersion.current) { setSchedule(value); setIntervalHours(value.requested_interval_hours); } }).catch(err => { if (version === scheduleVersion.current) setError(message(err)); }); }}>
                         <span>Cập nhật</span><ChevronDown size={16} className="disclosure-chevron" aria-hidden="true" />
                       </button>
                       {disclosure === e.id && (
-                        <div className="library-disclosure" id={`live-${e.id}`}>
+                        <div className={`library-disclosure${disclosureFlipUp ? ' flip-up' : ''}`} id={`live-${e.id}`}>
                           {schedule ? (
                             <>
                               <div className="library-toggle-row">
@@ -565,6 +713,8 @@ export default function LibraryPage() {
           onBack={closeDetail}
           onQualityChange={setQuality}
           onAction={action}
+          fillingGapActive={Boolean(selected && fillingJobs[selected.id])}
+          onFillGapsStarted={(collectionId, jobId) => setFillingJobs(prev => ({ ...prev, [collectionId]: jobId }))}
         />
       </DetailModal>
 

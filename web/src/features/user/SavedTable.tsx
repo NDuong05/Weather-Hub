@@ -5,6 +5,7 @@ import CustomSelect from '../../CustomSelect';
 import { TableSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import { useSourceVariableCatalog } from './sourceVariables';
+import DateTimeInput from './DateTimeInput';
 import TablePagination, { formatTableCellNumber } from './TablePagination';
 import VariableChipPicker from './VariableChipPicker';
 import { uniqueVariables, variableMeta } from './variableCatalog';
@@ -22,7 +23,13 @@ const csvCell = (value: unknown) => {
   return `"${text.replace(/"/g, '""')}"`;
 };
 
-export default function SavedTable({ entry }: { entry: Entry }) {
+export default function SavedTable({
+  entry,
+  onAppliedChange,
+}: {
+  entry: Entry;
+  onAppliedChange?: (filters: Filters | null) => void;
+}) {
   const catalog = useSourceVariableCatalog();
   const label = (variable: string) => variableMeta(variable, catalog).label;
   const options = uniqueVariables(entry);
@@ -55,6 +62,7 @@ export default function SavedTable({ entry }: { entry: Entry }) {
     setLoading(false);
     if (!payloads.length) return;
     setApplied({ filters, payloads }); setFiltersOpen(false); setPage(1);
+    onAppliedChange?.(filters);
     const [latitude, longitude] = filters.grid.split(',').map(Number);
     const start = filters.start ? `${filters.start}:00+07:00` : entry.metadata.requested_start;
     const end = filters.end ? `${filters.end}:00+07:00` : entry.metadata.requested_end;
@@ -66,6 +74,7 @@ export default function SavedTable({ entry }: { entry: Entry }) {
 
   useEffect(() => {
     setApplied(null); setError(''); setLoading(false); setPage(1);
+    onAppliedChange?.(null);
     let filters = defaults();
     try {
       const saved = JSON.parse(new URLSearchParams(window.location.search).get('stored_applied') || 'null');
@@ -152,11 +161,11 @@ export default function SavedTable({ entry }: { entry: Entry }) {
             </label>
             <label className="field">
               Từ thời điểm
-              <input type="datetime-local" value={draft.start} onChange={e => setDraft({ ...draft, start: e.target.value })} />
+              <DateTimeInput ariaLabel="Từ thời điểm" value={draft.start} defaultHour="00:00" onChange={v => setDraft({ ...draft, start: v })} />
             </label>
             <label className="field">
               Đến thời điểm
-              <input type="datetime-local" value={draft.end} onChange={e => setDraft({ ...draft, end: e.target.value })} />
+              <DateTimeInput ariaLabel="Đến thời điểm" value={draft.end} defaultHour="23:00" onChange={v => setDraft({ ...draft, end: v })} />
             </label>
           </div>
           <div className="filter-footer">

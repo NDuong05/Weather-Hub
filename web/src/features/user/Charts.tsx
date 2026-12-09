@@ -1,12 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, BookmarkPlus, Check, ChevronDown, Download, SlidersHorizontal, Table2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Bookmark, BookmarkPlus, Check, ChevronDown, Download, SlidersHorizontal, Sparkles, Table2, X } from 'lucide-react';
 import Plot from 'react-plotly.js';
 import { api, download } from '../../api';
 import CustomSelect from '../../CustomSelect';
 import { ChartSkeleton, MetricsSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
 import ClimateInsights from './ClimateInsights';
+import DateTimeInput from './DateTimeInput';
 import DerivedCharts from './DerivedCharts';
+import { getEraChartState, openEraDrawer, setActiveEraChartTarget, subscribeEraChart } from './eraChartStore';
 import { useSourceVariableCatalog } from './sourceVariables';
 import TablePagination, { formatTableCellNumber } from './TablePagination';
 import VariableChipPicker from './VariableChipPicker';
@@ -65,6 +67,7 @@ function query(f: Filters, variable: string) {
   return q.toString();
 }
 function WeatherSeriesPlot({ result, catalog, theme }: { result: any; catalog: Record<string, ReturnType<typeof variableMeta>>; theme: string }) {
+  const eraState = useSyncExternalStore(subscribeEraChart, getEraChartState, getEraChartState);
   const meta = variableMeta(result.selectedVariable, catalog);
   const source = result.data || [];
   const points = meta.chart === 'direction' ? splitDirectionJumps(source) : source;
@@ -73,7 +76,36 @@ function WeatherSeriesPlot({ result, catalog, theme }: { result: any; catalog: R
 
   const frequency = result.frequency === 'monthly' ? 'monthly' : result.frequency === 'daily' ? 'daily' : 'hourly';
   const axisTicks = buildAxisTicks(source, frequency, 8);
-  return <Plot className="weather-plot" data={[{ x: points.map((p: any) => formatPlotTime(p.time, frequency)), y: points.map((p: any) => p.value), type: meta.chart === 'bar' ? 'bar' : 'scatter', ...(meta.chart === 'bar' ? {} : { mode: 'lines' }), name: meta.label, line: { color, width: 2 }, marker: { color }, connectgaps: false, hovertemplate: `%{x}<br>%{y:.2f} ${unit}<extra>${meta.label}</extra>` }]} layout={{ autosize: true, xaxis: { type: 'category', automargin: true, ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: 'Thời gian', standoff: 12 }, tickmode: 'array', tickvals: axisTicks.values, ticktext: axisTicks.text, tickangle: 0, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, yaxis: { ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: unit, standoff: 10 }, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8', zeroline: true, zerolinecolor: theme === 'dark' ? '#475569' : '#94a3b8', zerolinewidth: 1, ...(meta.chart === 'direction' ? { range: [0, 360], dtick: 90 } : {}) }, margin: { t: 20, r: 20, b: 60, l: 74 }, hovermode: 'x', font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)' }} useResizeHandler style={{ width: '100%', display: 'block' }} config={{ responsive: true }} />;
+  const anomalies = eraState.showAnomalies ? (eraState.anomaliesByVariable[result.selectedVariable] || []) : [];
+  const traces: any[] = [{
+    x: points.map((p: any) => formatPlotTime(p.time, frequency)),
+    y: points.map((p: any) => p.value),
+    type: meta.chart === 'bar' ? 'bar' : 'scatter',
+    ...(meta.chart === 'bar' ? {} : { mode: 'lines' }),
+    name: meta.label,
+    line: { color, width: 2 },
+    marker: { color },
+    connectgaps: false,
+    hovertemplate: `%{x}<br>%{y:.2f} ${unit}<extra>${meta.label}</extra>`,
+  }];
+  if (anomalies.length > 0) {
+    traces.push({
+      x: anomalies.map(a => formatPlotTime(a.time_iso, frequency)),
+      y: anomalies.map(a => a.value),
+      customdata: anomalies.map(a => a.reason_vi),
+      type: 'scatter',
+      mode: 'markers',
+      name: 'Bất thường (ERA)',
+      marker: {
+        color: '#ef4444',
+        size: 10,
+        symbol: 'circle',
+        line: { color: '#ffffff', width: 2 },
+      },
+      hovertemplate: `%{x}<br><b>%{y:.2f} ${unit}</b><br>%{customdata}<extra>ERA Bất thường</extra>`,
+    });
+  }
+  return <Plot className="weather-plot" data={traces} layout={{ autosize: true, showlegend: anomalies.length > 0, legend: { orientation: 'h', y: 1.12, x: 0 }, xaxis: { type: 'category', automargin: true, ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: 'Thời gian', standoff: 12 }, tickmode: 'array', tickvals: axisTicks.values, ticktext: axisTicks.text, tickangle: 0, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8' }, yaxis: { ticks: 'outside', ticklen: 8, tickcolor: 'rgba(0,0,0,0)', title: { text: unit, standoff: 10 }, gridcolor: theme === 'dark' ? '#253247' : '#e2ece8', zeroline: true, zerolinecolor: theme === 'dark' ? '#475569' : '#94a3b8', zerolinewidth: 1, ...(meta.chart === 'direction' ? { range: [0, 360], dtick: 90 } : {}) }, margin: { t: anomalies.length > 0 ? 34 : 20, r: 20, b: 60, l: 74 }, hovermode: 'x', font: { color: theme === 'dark' ? '#f1f5f9' : '#142e2a' }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)' }} useResizeHandler style={{ width: '100%', display: 'block' }} config={{ responsive: true }} />;
 }
 
 function Analysis({ filters, catalog }: { filters: Filters; catalog: Record<string, ReturnType<typeof variableMeta>> }) {
@@ -169,7 +201,9 @@ function Charts({ theme }: { theme: string }) {
         ? current.map(e => e.id === detail.id ? detail : e)
         : [...current, detail]);
       const restored = readFilters();
-      if (restored.collection === detail.id && restored.variables.length && restored.grid) {
+      const urlParams = new URLSearchParams(window.location.search);
+      const shouldRestoreAuto = Boolean(restored.variables.length || urlParams.get('autoApply') === '1' || urlParams.get('chart_applied'));
+      if (shouldRestoreAuto && restored.collection === detail.id && restored.variables.length && restored.grid) {
         setApplied(current => current || restored);
         setFiltersOpen(false);
       }
@@ -195,9 +229,17 @@ function Charts({ theme }: { theme: string }) {
     const initial = readFilters(); const entry = entries.find(e => e.id === initial.collection) || entries[0];
     if (!entry) return;
     const available = variables(entry); const grid = initial.grid || (entry.grids[0] ? `${entry.grids[0].latitude},${entry.grids[0].longitude}` : '');
+    const urlParams = new URLSearchParams(window.location.search);
+    const shouldAutoApply = Boolean(initial.variables.length || urlParams.get('autoApply') === '1' || urlParams.get('chart_applied'));
     const f = { ...initial, collection: entry.id, grid, variables: initial.variables.filter(v => available.includes(v)) };
     if (!f.variables.length && available.length) f.variables = [available[0]];
-    setDraft(f); if (initial.collection && f.variables.length && grid) { setApplied(f); setFiltersOpen(false); }
+    setDraft(f);
+    if (shouldAutoApply && initial.collection && f.variables.length && grid) {
+      setApplied(f);
+      setFiltersOpen(false);
+    } else {
+      setFiltersOpen(true);
+    }
   }, [entries, applied]);
   useEffect(() => {
     if (!applied) return; let active = true; setLoading(true); setError('');
@@ -301,6 +343,27 @@ function Charts({ theme }: { theme: string }) {
   const dirty = applied && JSON.stringify(draft) !== filterKey;
   const invalidRange = Boolean(draft.start && draft.end && draft.start > draft.end);
   const entryVariables = entry ? variables(entry) : [];
+  const appliedEntry = applied ? entries.find(item => item.id === applied.collection) : undefined;
+  const appliedTitle = appliedEntry ? formatCollectionTitle(appliedEntry) : (applied?.collection || '');
+  useEffect(() => {
+    if (!shown || !shown.series.length) {
+      setActiveEraChartTarget(null);
+      return;
+    }
+    const primaryVar = shown.series[0].selectedVariable;
+    setActiveEraChartTarget({
+      collectionId: shown.filters.collection,
+      variable: primaryVar,
+      variableLabel: label(primaryVar),
+      grid: shown.filters.grid,
+      start: shown.filters.start,
+      end: shown.filters.end,
+      frequency: shown.filters.frequency,
+      aggregation: shown.filters.aggregation,
+      placeTitle: appliedTitle,
+    });
+  }, [shown, appliedTitle, catalog]);
+  useEffect(() => () => setActiveEraChartTarget(null), []);
   return <>
     <section className="panel chart-filter-panel">
       <div className="filter-toggle-bar">
@@ -438,11 +501,11 @@ function Charts({ theme }: { theme: string }) {
           <div className="filter-row-4">
             <label className="field">
               Từ thời điểm
-              <input type="datetime-local" value={draft.start} onChange={e => setDraft(f => ({ ...f, start: e.target.value }))} />
+              <DateTimeInput ariaLabel="Từ thời điểm" value={draft.start} defaultHour="00:00" onChange={v => setDraft(f => ({ ...f, start: v }))} />
             </label>
             <label className="field">
               Đến thời điểm
-              <input type="datetime-local" value={draft.end} onChange={e => setDraft(f => ({ ...f, end: e.target.value }))} />
+              <DateTimeInput ariaLabel="Đến thời điểm" value={draft.end} defaultHour="23:00" onChange={v => setDraft(f => ({ ...f, end: v }))} />
             </label>
             <label className="field">
               Chu kỳ
@@ -529,11 +592,34 @@ function Charts({ theme }: { theme: string }) {
           <h2>{label(result.selectedVariable)}{result.unit ? ` (${result.unit})` : ''}</h2>
           {result.complete === false && <p className="muted">Dữ liệu chưa đầy đủ: {result.available_count}/{result.expected_count} quan sát.</p>}
         </div>
-        <button className="button secondary" onClick={() => download(`${endpoint(shown.filters.collection)}/timeseries.csv?${query(shown.filters, result.selectedVariable)}`, `${result.selectedVariable}.csv`).then(() => toast.success(`Đang tải tệp ${result.selectedVariable}.csv.`)).catch(e => toast.error(message(e)))}><Download size={15} aria-hidden="true" /><span>Tải CSV</span></button>
+        <div className="toolbar">
+          <button
+            type="button"
+            className="button secondary era-chart-trigger-btn"
+            onClick={() => {
+              setActiveEraChartTarget({
+                collectionId: shown.filters.collection,
+                variable: result.selectedVariable,
+                variableLabel: label(result.selectedVariable),
+                grid: shown.filters.grid,
+                start: shown.filters.start,
+                end: shown.filters.end,
+                frequency: shown.filters.frequency,
+                aggregation: shown.filters.aggregation,
+                placeTitle: appliedTitle,
+              });
+              openEraDrawer(true);
+            }}
+          >
+            <Sparkles size={15} aria-hidden="true" />
+            <span>Phân tích bằng ERA</span>
+          </button>
+          <button className="button secondary" onClick={() => download(`${endpoint(shown.filters.collection)}/timeseries.csv?${query(shown.filters, result.selectedVariable)}`, `${result.selectedVariable}.csv`).then(() => toast.success(`Đang tải tệp ${result.selectedVariable}.csv.`)).catch(e => toast.error(message(e)))}><Download size={15} aria-hidden="true" /><span>Tải CSV</span></button>
+        </div>
       </div>
       {result.data?.length ? <WeatherSeriesPlot result={result} catalog={catalog} theme={theme}/> : <p className="empty">Không có quan sát phù hợp.</p>}
       <ChartDataTable key={`${result.selectedVariable}-${result.data?.length || 0}`} data={result.data || []} unit={result.unit} />
-    </section>)}    {applied && <><Analysis key={filterKey} filters={applied} catalog={catalog}/><DerivedCharts key={filterKey} filters={applied} entries={entries} theme={theme}/></>}
+    </section>)}    {applied && <><Analysis key={`analysis:${filterKey}`} filters={applied} catalog={catalog}/><DerivedCharts key={`derived:${filterKey}`} filters={applied} entries={entries} theme={theme}/></>}
   </>;
 }
 

@@ -118,7 +118,7 @@ export default function Home({ theme }: { theme: string }) {
         prioritized.slice(0, MAX_HOME_PINS).forEach(id => p.append('pinned_ids', id));
         return api<{ collections: Entry[] }>(`/api/v1/collections?${p}`, { passive: true }).then(result => {
           if (!active) return;
-          const completed = result.collections.filter(e => ['complete', 'completed'].includes(e.status));
+          const completed = result.collections.filter(e => ['complete', 'completed', 'partial'].includes(e.status));
           const ordered = sortCollectionsByPriority(completed, pins, activeLive);
           setEntries(ordered);
           setSelected(ordered[0]?.id || '');

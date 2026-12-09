@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom';
 import { AlertCircle, Check, CheckCircle2, Clock, List, Loader2, MapPin, Sparkles, X, XCircle } from 'lucide-react';
 import { api } from '../../api';
 import CustomSelect from '../../CustomSelect';
+import DetailModal from '../../DetailModal';
 import { CardListSkeleton } from '../../Skeleton';
 import { toast } from '../../Toast';
+import CollectionDetail from './CollectionDetail';
 import WeatherMap from './WeatherMap';
-import { chartLink, collectionStatus, jobTitle, message, request, statusTone } from './userShared';
+import { collectionStatus, endpoint, jobTitle, message, request, statusTone, title, type Entry } from './userShared';
 
 const ErrorMessage = ({ error }: { error: string }) => (error ? <p className="error" role="alert">{error}</p> : null);
 const ACTIVE_JOB_STATUSES = ['queued', 'running', 'cancelling'] as const;
@@ -156,8 +158,51 @@ export default function CollectPage() {
   const [places, setPlaces] = useState<any[]>([]);
   const [place, setPlace] = useState<any>(null);
   const [placeError, setPlaceError] = useState('');
+  const [placeFallbackNote, setPlaceFallbackNote] = useState('');
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [selectedEntry, setSelectedEntry] = useState<Entry | null>(null);
+  const [openingDetail, setOpeningDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [quality, setQuality] = useState<any>(null);
+  const [fillingJobs, setFillingJobs] = useState<Record<string, string>>({});
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const selectedEntryRef = useRef<Entry | null>(null);
+  const qualityRef = useRef<any>(null);
+  selectedEntryRef.current = selectedEntry;
+  qualityRef.current = quality;
+
+  async function openCollectionDetail(collectionId: string) {
+    setDetailOpen(true);
+    setOpeningDetail(true);
+    setDetailError('');
+    setQuality(null);
+    setSelectedEntry(null);
+    try {
+      const entry = await api<Entry>(endpoint(collectionId));
+      setSelectedEntry(entry);
+    } catch (err) {
+      setDetailError(message(err));
+    } finally {
+      setOpeningDetail(false);
+    }
+  }
+
+  function closeCollectionDetail() {
+    setDetailOpen(false);
+    setSelectedEntry(null);
+    setQuality(null);
+    setDetailError('');
+  }
+
+  async function runDetailAction(fn: () => Promise<void>) {
+    try {
+      await fn();
+    } catch (err) {
+      toast.error(message(err));
+    }
+  }
   const searchVersion = useRef(0);
   const jobsVersion = useRef(0);
   const jobsSectionRef = useRef<HTMLElement>(null);
@@ -182,21 +227,95 @@ export default function CollectPage() {
     completionTimers.current = [];
   }, []);
 
+  useEffect(() => {
+    const activeEntries = Object.entries(fillingJobs);
+    if (activeEntries.length === 0) return;
+    let cancelled = false;
+    const poll = async () => {
+      for (const [collectionId, jobId] of activeEntries) {
+        if (cancelled) return;
+        try {
+          const job = await api<{ status: string; error?: string | null }>(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { passive: true });
+          if (cancelled) return;
+          if (job.status === 'completed') {
+            setFillingJobs(prev => {
+              if (prev[collectionId] !== jobId) return prev;
+              const next = { ...prev };
+              delete next[collectionId];
+              return next;
+            });
+            await load();
+            if (!cancelled && selectedEntryRef.current?.id === collectionId) {
+              try {
+                const fresh = await api<Entry>(endpoint(collectionId), { passive: true });
+                if (!cancelled && selectedEntryRef.current?.id === collectionId) {
+                  setSelectedEntry(fresh);
+                  if (qualityRef.current) {
+                    const freshQuality = await api(`${endpoint(collectionId)}/quality`, { passive: true });
+                    if (!cancelled && selectedEntryRef.current?.id === collectionId) setQuality(freshQuality);
+                  }
+                }
+              } catch { /* Ignore background detail refresh error. */ }
+            }
+            if (!cancelled) toast.success('Đã tải bù hoàn tất! Trạng thái dữ liệu đã được cập nhật.');
+          } else if (job.status === 'failed' || job.status === 'cancelled') {
+            setFillingJobs(prev => {
+              if (prev[collectionId] !== jobId) return prev;
+              const next = { ...prev };
+              delete next[collectionId];
+              return next;
+            });
+            await load();
+            if (!cancelled) toast.error(job.error || 'Tác vụ tải bù không thành công.');
+          }
+        } catch { /* Retry on next interval. */ }
+      }
+    };
+    const timer = window.setInterval(() => { void poll(); }, 1500);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [fillingJobs]);
+
   async function findPlaces(e: React.FormEvent) {
     e.preventDefault();
     const query = placeQuery.trim();
     if (query.length < 2 || searching) return;
     const version = ++searchVersion.current;
     setSearching(true); setPlaceError(''); setSearched(false); setPlaces([]);
+    setPlaceFallbackNote('');
     try {
-      const result = await api<{ places: any[] }>(`/api/v1/places?${new URLSearchParams({ query })}`);
+      let result = await api<{ places: any[] }>(`/api/v1/places?${new URLSearchParams({ query })}`);
+      let fallbackUsed = '';
+      if (version === searchVersion.current && !result.places.length) {
+        const parts = query.split(/[,|-]+/).map(s => s.trim()).filter(s => s.length >= 2);
+        const candidates: string[] = [];
+        for (let i = parts.length - 1; i >= 0; i--) {
+          const cleaned = parts[i].replace(/^(?:tỉnh|thành phố|tp\.?|huyện|quận|thị xã|xã|phường|thị trấn)\s+/i, '').trim();
+          if (cleaned.length >= 2 && cleaned.toLowerCase() !== query.toLowerCase() && !candidates.includes(cleaned)) {
+            candidates.push(cleaned);
+          }
+        }
+        for (const candidate of candidates) {
+          const retry = await api<{ places: any[] }>(`/api/v1/places?${new URLSearchParams({ query: candidate })}`);
+          if (version !== searchVersion.current) return;
+          if (retry.places.length) {
+            result = retry;
+            fallbackUsed = candidate;
+            break;
+          }
+        }
+      }
       if (version === searchVersion.current) {
         setPlaces(result.places);
         setSearched(true);
+        if (fallbackUsed) {
+          setPlaceFallbackNote(`Không tìm thấy chính xác “${query}” — đang gợi ý địa điểm gần nhất theo “${fallbackUsed}”.`);
+        }
         const first = result.places[0];
         if (first) {
           setPlace(first);
           setForm(f => ({ ...f, latitude: String(first.latitude), longitude: String(first.longitude) }));
+        } else {
+          setPlace(null);
         }
       }
     } catch (e) {
@@ -370,9 +489,13 @@ export default function CollectPage() {
             </button>
           )}
           {job.collection_id && job.status === 'completed' && (
-            <a className={`button ${justDone ? '' : 'secondary'}`} href={chartLink(job.collection_id)}>
-              Xem biểu đồ
-            </a>
+            <button
+              type="button"
+              className={`button ${justDone ? '' : 'secondary'}`}
+              onClick={() => void openCollectionDetail(job.collection_id)}
+            >
+              Xem dữ liệu
+            </button>
           )}
         </div>
       </article>
@@ -382,11 +505,27 @@ export default function CollectPage() {
   const placeSearch = (
     <div className="collect-location">
       <form className="place-search" onSubmit={findPlaces}>
-        <label className="field">Tìm địa điểm<input value={placeQuery} maxLength={100} placeholder="Nhập tỉnh, thành phố hoặc địa danh" onChange={e => { searchVersion.current++; setPlaceQuery(e.target.value); setSearching(false); setPlaces([]); setSearched(false); setPlaceError(''); }}/></label>
+        <label className="field">Tìm địa điểm<input value={placeQuery} maxLength={100} placeholder="Nhập tỉnh, thành phố hoặc địa danh" onChange={e => { searchVersion.current++; setPlaceQuery(e.target.value); setSearching(false); setPlaces([]); setSearched(false); setPlaceError(''); setPlaceFallbackNote(''); }}/></label>
         <button className="button secondary" disabled={searching || placeQuery.trim().length < 2}>{searching ? 'Đang tìm…' : 'Tìm địa điểm'}</button>
       </form>
       <ErrorMessage error={placeError}/>
-      {searched && !places.length && <p className="muted" role="status">Không tìm thấy địa điểm. Thử tên khác hoặc nhập tọa độ bên dưới.</p>}
+      {placeFallbackNote && <p className="muted" role="status">{placeFallbackNote}</p>}
+      {searched && !places.length && (
+        <div className="inset" role="status" style={{ display: 'grid', gap: 10, padding: '12px 14px' }}>
+          <p className="muted" style={{ margin: 0 }}>
+            Không tìm thấy <strong>“{placeQuery.trim()}”</strong>. Địa danh cấp xã/phường nhỏ có thể chưa có trong danh mục — bạn hãy chọn trực tiếp trên bản đồ hoặc nhập tọa độ.
+          </p>
+          <div className="toolbar">
+            <button type="button" className="button secondary" onClick={() => setLocationMode('Chọn trên bản đồ')}>
+              <MapPin size={14} aria-hidden="true" />
+              <span>Chọn trên bản đồ</span>
+            </button>
+            <button type="button" className="button secondary" onClick={() => setLocationMode('Nhập tọa độ')}>
+              <span>Nhập tọa độ thủ công</span>
+            </button>
+          </div>
+        </div>
+      )}
       {places.length > 0 && (
         <label className="field">Kết quả địa điểm<CustomSelect ariaLabel="Kết quả địa điểm" value={place && places.includes(place) ? String(places.indexOf(place)) : ''} options={[{ value: '', label: 'Chọn địa điểm để cập nhật tọa độ' }, ...places.map((p, i) => ({ value: String(i), label: p.label || p.name }))]} onChange={raw => {
           if (raw === '') return;
@@ -570,6 +709,34 @@ export default function CollectPage() {
           </details>
         )}
       </section>
+
+      <DetailModal
+        open={detailOpen}
+        onClose={closeCollectionDetail}
+        size="xl"
+        ariaLabel={selectedEntry ? `Chi tiết bộ dữ liệu ${title(selectedEntry)}` : 'Chi tiết bộ dữ liệu'}
+        closeLabel="Đóng chi tiết bộ dữ liệu"
+        header={(
+          <div>
+            <h2>{selectedEntry ? title(selectedEntry) : 'Chi tiết bộ dữ liệu'}</h2>
+            {selectedEntry && <p className="muted">Xem bảng dữ liệu gốc, lọc theo biến / thời gian, xuất CSV/Excel hoặc mở biểu đồ.</p>}
+          </div>
+        )}
+      >
+        <CollectionDetail
+          embedded
+          selected={selectedEntry}
+          opening={openingDetail}
+          error={detailError}
+          quality={quality}
+          detailHeading={detailHeading}
+          onBack={closeCollectionDetail}
+          onQualityChange={setQuality}
+          onAction={runDetailAction}
+          fillingGapActive={Boolean(selectedEntry && fillingJobs[selectedEntry.id])}
+          onFillGapsStarted={(collectionId, jobId) => setFillingJobs(prev => ({ ...prev, [collectionId]: jobId }))}
+        />
+      </DetailModal>
     </div>
   );
 }
