@@ -79,3 +79,10 @@ Latex_Report/logs/
 .wpp_backup/
 Latex_Report/00_Analysis/
 Latex_Guide/WEATHERHUB_TAILIEUTONGHOP.docx
+
+# ERA v2 ML raw data, datasets & large local weights
+ml/data/
+ml/datasets/
+*.parquet
+*.gguf
+ml/artifacts/*.bin

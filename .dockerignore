@@ -16,3 +16,6 @@ tmp
 web/node_modules
 web/dist
 web/*.tsbuildinfo
+**/*.gguf
+ml/data
+ml/datasets
