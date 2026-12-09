@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 import csv
 from io import StringIO
 import time
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, StrictBool, field_validator
 
@@ -119,6 +119,77 @@ def refresh(collection_id: str, user_id: LiveUser, automatic: bool = False, auth
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post('/{collection_id}/fill-gaps')
+def fill_gaps(
+    collection_id: str,
+    s: Service,
+    user_id: LiveUser,
+    background_tasks: BackgroundTasks,
+):
+    from datetime import datetime as _dt, timezone as _tz
+    from backend.app.domain.schemas import DownloadRequest, Location
+    from backend.app.services.dependencies import get_download_job_service_for_user
+
+    entry = detail(collection_id, s)
+    meta = entry.get('metadata') or {}
+    if meta.get('source') != 'open_meteo':
+        raise HTTPException(422, 'Chỉ hỗ trợ tải bù khoảng thiếu cho bộ dữ liệu Open-Meteo.')
+    grids = entry.get('grids') or []
+    if not grids:
+        raise HTTPException(422, 'Bộ dữ liệu chưa có tọa độ lưới hợp lệ.')
+    req_start_raw = meta.get('requested_start_utc') or meta.get('requested_start')
+    req_end_raw = meta.get('requested_end_utc') or meta.get('requested_end')
+    if not req_start_raw or not req_end_raw:
+        raise HTTPException(422, 'Không xác định được khoảng thời gian của bộ dữ liệu.')
+
+    def _to_utc_hour(raw: str) -> _dt:
+        parsed = _dt.fromisoformat(raw)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=_tz.utc)
+        else:
+            parsed = parsed.astimezone(_tz.utc)
+        return parsed.replace(minute=0, second=0, microsecond=0)
+
+    gaps = (entry.get('summary') or {}).get('missing_gaps') or []
+    if gaps:
+        gap_start = _to_utc_hour(gaps[0]['start'])
+        gap_end = _to_utc_hour(gaps[-1]['end'])
+    else:
+        gap_start = _to_utc_hour(req_start_raw)
+        gap_end = _to_utc_hour(req_end_raw)
+
+    if gap_end < gap_start:
+        gap_end = gap_start
+
+    loc = grids[0]
+    loc_obj = Location(latitude=float(loc['latitude']), longitude=float(loc['longitude']))
+    try:
+        dl_req = DownloadRequest(
+            source='open_meteo',
+            variable=meta.get('primary_variable') or '2m_temperature',
+            start_date=gap_start.date(),
+            end_date=gap_end.date(),
+            requested_start=gap_start,
+            requested_end=gap_end,
+            request_timezone='UTC',
+            all_variables=True,
+            location=loc_obj,
+            selected_place=loc_obj,
+            place_name=meta.get('place_name'),
+        )
+        dl_service = get_download_job_service_for_user(user_id)
+        created = dl_service.create_job(dl_req)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    background_tasks.add_task(dl_service.run_job, created.job_id)
+    return {
+        'job_id': created.job_id,
+        'collection_id': collection_id,
+        'gap_start': gap_start.isoformat(),
+        'gap_end': gap_end.isoformat(),
+    }
 
 
 @router.get('/{collection_id}/quality')

@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from uuid import uuid4
 from threading import RLock
 from contextlib import nullcontext
@@ -92,6 +93,25 @@ class DownloadJobService:
                             grid = (mapped.latitude, mapped.longitude)
                     if grid is not None:
                         existing_target = self.collections.find_open_meteo_target(dataset, None, grid=grid)
+                if existing_target is not None:
+                    existing_entry = self.collections.get(existing_target)
+                    ex_meta = (existing_entry or {}).get('metadata') or {}
+                    ex_start_raw = ex_meta.get('requested_start_utc') or ex_meta.get('requested_start')
+                    ex_end_raw = ex_meta.get('requested_end_utc') or ex_meta.get('requested_end')
+                    if ex_start_raw and ex_end_raw and request.requested_start and request.requested_end:
+                        from datetime import timezone as _tz
+                        req_tz = request.requested_start.tzinfo or _tz.utc
+                        ex_start = datetime.fromisoformat(ex_start_raw)
+                        ex_end = datetime.fromisoformat(ex_end_raw)
+                        ex_start = (ex_start.replace(tzinfo=_tz.utc) if ex_start.tzinfo is None else ex_start).astimezone(req_tz).replace(minute=0, second=0, microsecond=0)
+                        ex_end = (ex_end.replace(tzinfo=_tz.utc) if ex_end.tzinfo is None else ex_end).astimezone(req_tz).replace(minute=0, second=0, microsecond=0)
+                        req_start = request.requested_start
+                        req_end = request.requested_end
+                        max_auto_gap = timedelta(days=14)
+                        if req_end < ex_start and (ex_start - req_end) <= max_auto_gap:
+                            request = request.model_copy(update={'requested_end': ex_start, 'end_date': ex_start.astimezone(_tz.utc).date()})
+                        elif req_start > ex_end and (req_start - ex_end) <= max_auto_gap:
+                            request = request.model_copy(update={'requested_start': ex_end, 'start_date': ex_end.astimezone(_tz.utc).date()})
             job = self._repository.create(
                 job_id=str(uuid4()), request=request, dataset=dataset,
                 retrieval_variables=variables,

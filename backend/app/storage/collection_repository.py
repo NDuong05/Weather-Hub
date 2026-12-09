@@ -539,22 +539,50 @@ class CollectionRepository(ClimateRepository):
         return [hour for hour in candidates if stamp(hour) not in available]
 
     def _summarize(self, c, collection_id, metadata, quality):
+        span_start_raw = metadata.get('requested_start_utc') or metadata.get('requested_start')
+        span_end_raw = metadata.get('requested_end_utc') or metadata.get('requested_end')
         intervals = _entry_intervals(metadata)
-        expected = [{stamp(hour) for hour in hourly_timestamps(datetime.fromisoformat(start), datetime.fromisoformat(end))}
-                    for start, end in intervals]
-        expected_hours = sum(map(len, expected))
+        if span_start_raw and span_end_raw:
+            span_start = datetime.fromisoformat(span_start_raw)
+            span_end = datetime.fromisoformat(span_end_raw)
+            span_hours = {stamp(hour) for hour in hourly_timestamps(span_start, span_end)}
+            expected_hours = len(span_hours)
+            span_range = (stamp(span_start), stamp(span_end))
+        else:
+            expected_sets = [{stamp(hour) for hour in hourly_timestamps(datetime.fromisoformat(start), datetime.fromisoformat(end))}
+                             for start, end in intervals]
+            span_hours = set().union(*expected_sets) if expected_sets else set()
+            expected_hours = len(span_hours)
+            span_range = (intervals[0][0], intervals[-1][1]) if intervals else None
         counts = c.execute('''SELECT variable,COUNT(*) AS count FROM collection_observations
             WHERE collection_id=? GROUP BY variable''', (collection_id,)).fetchall()
         grids = c.execute('SELECT latitude,longitude FROM collection_grids WHERE collection_id=?',
                           (collection_id,)).fetchall()
-        valid = sum(len(hours & self._available_hours(c, collection_id, metadata, grid, start, end))
-                    for grid in grids for (start, end), hours in zip(intervals, expected))
+        if span_range:
+            valid = sum(len(span_hours & self._available_hours(c, collection_id, metadata, grid, span_range[0], span_range[1]))
+                        for grid in grids)
+        else:
+            valid = 0
+        missing_gaps = []
+        if len(intervals) > 1:
+            ordered = sorted((datetime.fromisoformat(s), datetime.fromisoformat(e)) for s, e in intervals)
+            for (_, prev_end), (next_start, _) in zip(ordered, ordered[1:]):
+                gap_start = prev_end + timedelta(hours=1)
+                gap_end = next_start - timedelta(hours=1)
+                if gap_start <= gap_end:
+                    gap_hrs = int((gap_end - gap_start).total_seconds() // 3600) + 1
+                    missing_gaps.append({
+                        'start': stamp(gap_start),
+                        'end': stamp(gap_end),
+                        'hours': gap_hrs,
+                    })
         expected = expected_hours * (len(grids) if grids else 1)
-        return dict(expected_count=expected, available_count=valid, missing_count=expected-valid,
+        return dict(expected_count=expected, available_count=valid, missing_count=max(0, expected - valid),
                     coverage=valid/expected if expected else 0, primary_variable=metadata['primary_variable'],
                     expected_hours_per_grid=expected_hours, grid_count=len(grids),
                     imported_values=sum(row['count'] for row in counts),
-                    counts_by_variable={row['variable']: row['count'] for row in counts}, quality=quality)
+                    counts_by_variable={row['variable']: row['count'] for row in counts},
+                    missing_gaps=missing_gaps, quality=quality)
 
     @staticmethod
     def _finish(c, collection_id, summary, error=None):
