@@ -90,8 +90,10 @@ def test_live_schedule_rejects_coercion_and_unsupported_interval(body):
         collections.LiveScheduleUpdate(**body)
 
 
-def test_era_agent_routes_removed_without_starting_app():
+def test_legacy_agent_routes_removed_and_local_era_registered():
     from backend.app.main import create_app
     app = create_app()
     paths = app.openapi()['paths']
-    assert not any(path.startswith('/api/v1/agent') or path.startswith('/api/v1/era/chat') for path in paths)
+    assert not any(path.startswith('/api/v1/agent') for path in paths)
+    assert '/api/v1/era/chat' in paths
+    assert '/api/v1/era/status' in paths
