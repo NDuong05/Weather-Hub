@@ -257,7 +257,7 @@ export default function ForecastStrip({
           </div>
         ) : failed || !data || !cur ? (
           <div className="forecast-empty-state" role="status">
-            <span className="muted">Chưa tải được dữ liệu dự báo từ Open-Meteo.</span>
+            <span className="muted">Chưa tải được dữ liệu dự báo thời tiết.</span>
           </div>
         ) : (
           <>
@@ -275,7 +275,7 @@ export default function ForecastStrip({
                   </div>
                   <span className="muted forecast-hero-feel">
                     {cur.apparent_temperature != null ? `Cảm nhận ${Math.round(cur.apparent_temperature)}°C · ` : ''}
-                    Hiện tại theo Open-Meteo
+                    Điều kiện hiện tại
                   </span>
                 </div>
               </div>

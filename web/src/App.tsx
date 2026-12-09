@@ -13,7 +13,7 @@ const UserPages = lazy(() => import('./features/user/index'));
 const AdminPages = lazy(() => import('./features/admin/AdminPages'));
 const userNavigation = [
   ['/', 'Trang chủ', Home, 'Tổng quan thời tiết & địa điểm đã ghim'],
-  ['/collect', 'Thu thập', CloudDownload, 'Tải dữ liệu khí hậu từ Open-Meteo'],
+  ['/collect', 'Thu thập', CloudDownload, 'Thu thập chuỗi dữ liệu khí hậu theo giờ'],
   ['/library', 'Kho dữ liệu', FolderOpen, 'Quản lý dữ liệu đã lưu & lịch cập nhật'],
   ['/charts', 'Biểu đồ', ChartNoAxesCombined, 'Phân tích chuỗi thời gian & xuất dữ liệu'],
 ] as const;

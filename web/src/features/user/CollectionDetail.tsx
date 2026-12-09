@@ -7,7 +7,7 @@ import { MetricsSkeleton, TableSkeleton } from '../../Skeleton';
 import SavedTable from './SavedTable';
 import { useSourceVariableCatalog } from './sourceVariables';
 import { formatUtc7, uniqueVariables, variableMeta } from './variableCatalog';
-import { chartLink, collectionStatus, endpoint, sourceLabel, statusTone, title, type Entry } from './userShared';
+import { chartLink, collectionStatus, endpoint, statusTone, title, type Entry } from './userShared';
 
 type Props = {
   selected: Entry | null;
@@ -123,7 +123,6 @@ export default function CollectionDetail({
                 {isGapFilling
                   ? <span className="status-badge info">Đang tải bù…</span>
                   : <span className={`status-badge ${statusTone(selected.status)}`}>{collectionStatus(selected.status)}</span>}
-                <span className="badge">{sourceLabel(selected.metadata.source)}</span>
                 <span className="badge">{varList.length} biến khí hậu</span>
               </div>
             </div>

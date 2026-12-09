@@ -803,7 +803,7 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
                     <ArrowUp size={17} aria-hidden="true" />
                   </button>
                 </form>
-                <p className="era-composer-hint">ERA sử dụng dữ liệu Weather-Hub &amp; Open-Meteo · Enter để gửi</p>
+                <p className="era-composer-hint">ERA sử dụng dữ liệu trên Weather-Hub · Enter để gửi</p>
               </footer>
             </div>
           </aside>

@@ -14,7 +14,7 @@ const ErrorMessage = ({ error }: { error: string }) => (error ? <p className="er
 const ACTIVE_JOB_STATUSES = ['queued', 'running', 'cancelling'] as const;
 const JOB_STAGES = [
   { key: 'init', label: 'Khởi tạo tác vụ' },
-  { key: 'fetch', label: 'Tải dữ liệu Open-Meteo' },
+  { key: 'fetch', label: 'Tải dữ liệu khí tượng' },
   { key: 'save', label: 'Lưu & kiểm định' },
 ] as const;
 
@@ -87,7 +87,7 @@ function ActiveJobTracker({ job }: { job: any }) {
     : stageIndex === 0
       ? 'Đang khởi tạo yêu cầu và hàng đợi…'
       : stageIndex === 1
-        ? 'Đang kết nối và tải chuỗi khí hậu từ Open-Meteo…'
+        ? 'Đang kết nối và tải chuỗi dữ liệu khí tượng…'
         : 'Đang lưu dữ liệu và kiểm định chất lượng…';
 
   return (
@@ -612,7 +612,7 @@ export default function CollectPage() {
                 }}>{value}</button>
               ))}
             </div>
-            <p className="muted">Đến giờ gần nhất có thể yêu cầu trong ngày hiện tại. Thu thập tất cả biến của nguồn.</p>
+            <p className="muted">Đến giờ gần nhất có thể yêu cầu trong ngày hiện tại.</p>
           </div>
           {period === 'Tùy chọn' && (
             <fieldset className="field-grid"><legend>Chọn ngày</legend>
@@ -639,7 +639,7 @@ export default function CollectPage() {
                 <div className="modal-header">
                   <div>
                     <h2 id="variables-modal-title">Danh sách biến khí hậu</h2>
-                    <p className="muted">Nguồn Open-Meteo · Thu thập toàn bộ {sourceVariables.length} biến theo giờ</p>
+                    <p className="muted">Thu thập toàn bộ {sourceVariables.length} biến theo giờ</p>
                   </div>
                   <button type="button" className="icon-button" aria-label="Đóng" onClick={() => setVariablesModalOpen(false)}><X size={18} /></button>
                 </div>
