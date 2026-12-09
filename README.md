@@ -1,17 +1,21 @@
 # Weather Hub
 
-Weather Hub là ứng dụng web thu thập, lưu trữ và phân tích dữ liệu khí tượng từ Open-Meteo và ERA5/ERA5-Land, có trợ lý AI ERA. Hướng dẫn dưới đây dành cho người dùng và giảng viên chạy **bản cài mới bằng Docker Compose và PostgreSQL**.
+Weather Hub là nền tảng web thu thập, lưu trữ, kiểm soát chất lượng, phân tích trực quan dữ liệu khí tượng theo giờ (18 biến từ Open-Meteo, tương thích đọc dữ liệu ERA5/ERA5-Land cũ) và tích hợp **Trợ lý AI Khí tượng tự huấn luyện ERA v2** chạy hoàn toàn cục bộ. Hướng dẫn dưới đây dành cho người dùng và giảng viên chạy **bản cài mới bằng Docker Compose và PostgreSQL 16**.
 
 ## Chức năng chính
 
-- Thu thập dữ liệu theo địa điểm hoặc tọa độ, quản lý kho dữ liệu tách rõ **Dữ liệu vừa thu thập** & **Dữ liệu đã ghim** (không giới hạn ghim), kiểm tra độ phủ/chất lượng và xuất CSV/Excel. Open-Meteo có cache dùng chung và cơ chế bổ sung khoảng dữ liệu thiếu.
-- Phân tích trực quan bằng Plotly: chuỗi thời gian, hoa gió, dị thường nhiệt độ, khí hậu tháng, bản đồ thời tiết và thống kê/xu hướng; bộ chọn biến khí hậu dạng chip có tìm kiếm nhanh.
-- Cập nhật Live theo lịch (tối đa 5 bộ tự động gắn liền cơ chế ghim, có điều chỉnh chu kỳ theo mức độ hoạt động).
-- Giao diện đồng bộ 2 chế độ **Sáng (xanh ngọc)** / **Tối (xanh dương)**, hệ thống Toast thông báo sự kiện toàn cục và Skeleton loading mượt cho cả User lẫn Admin.
-- **Đăng nhập Google OAuth2/OIDC thật & Trang Thông tin cá nhân (`/profile`):** Đăng ký/đăng nhập lấy tên hiển thị từ Google, đặt/đổi mật khẩu, liên kết Google cho tài khoản đăng ký thường, đổi/gỡ tài khoản Google an toàn không mất dữ liệu và đăng xuất tất cả thiết bị khác.
-- Admin Portal quản lý người dùng, thu thập, lịch cập nhật, thông báo, bộ nhớ đệm và **Quản lý Poster** (chọn ảnh riêng cho giao diện Sáng/Tối, xem trước 1:1 với Trang chủ và zoom/kéo căn chỉnh góc nhìn).
+- **Thu thập 18 biến khí tượng chuẩn hóa (UTC+7):** Tìm địa danh thông minh (tự gợi ý tỉnh/thành cấp cha), chọn trực tiếp trên **bản đồ tương tác Leaflet** hoặc nhập tọa độ; tải nền phân tầng tiến độ (`0% → 100%`) hỗ trợ hủy an toàn, sử dụng `SharedOpenMeteoCache` + `Singleflight` + `Gap-Filling`.
+- **Trang chủ 2 cột, Dự báo 7 ngày & Bản đồ Leaflet:** Poster động Sáng/Tối, biểu đồ xem nhanh cho các bộ dữ liệu ghim ưu tiên, **dự báo thời tiết 7 ngày theo giờ** và hộp thoại **Bản đồ tất cả trạm** trên lãnh thổ Việt Nam.
+- **Kho dữ liệu nâng cao & Tải bù 1 chạm (Gap-Fill):** Tách rõ **Dữ liệu đã ghim** (hỗ trợ **kéo–thả xếp hạng `#1, #2, #3...`** tự bật Live & đồng bộ Trang chủ) và **Dữ liệu vừa thu thập**; hỗ trợ **Nhãn/Ghi chú**, **Cảnh báo ngưỡng thời tiết tự động**, xóa hàng loạt, phát hiện khoảng giờ thiếu liên tục kèm nút **`Tải bù X giờ thiếu`** tự cập nhật nhãn `Đủ dữ liệu`, và xuất **CSV/Excel (`.xlsx`)** chống Formula Injection.
+- **Phân tích trực quan Plotly:** Chuỗi thời gian đa biến, tóm tắt cực trị khí hậu, lưu góc nhìn biểu đồ, 6 biểu đồ dẫn xuất (chu kỳ giờ, nhiệt độ–mưa, bất thường, tương quan, gió vòng tròn, **so sánh hai bộ dữ liệu tự lọc khoảng ngày trùng**).
+- **Trợ lý AI Khí tượng tự huấn luyện ERA v2 (Kiến trúc lai 2 tầng cục bộ):**
+  - **Tầng 1 — ML Core (CPU `< 55 ms`):** Huấn luyện trên **1.400.480 bản ghi giờ** tại 8 trạm Việt Nam; phát hiện bất thường (`F1 = 0,9879`, chấm đỏ trực tiếp lên Plotly) và dự báo đa bước 24 giờ (`LightGBM`, giảm MAE trung bình `+34,23%` so với Diurnal Naive).
+  - **Tầng 2 — Local LLM (`ERA-VN-3B`):** Tinh chỉnh QLoRA trên `Qwen2.5-3B-Instruct`, lượng tử hóa GGUF `Q4_K_M` (`1,80 GB`) phục vụ qua **Ollama cục bộ** (tự fallback về ML Core khi tắt GPU), kết hợp **510 thẻ tri thức RAG** tiếng Việt, dự báo 7 ngày thời gian thực, giao diện Agent Chat chữ chạy mượt kèm mascot ERA ngủ/thức kéo thả.
+- **Cập nhật Live theo lịch (`Adaptive Backoff`):** Tối đa 5 bộ tự động/tài khoản, tự giãn chu kỳ theo thời gian nhàn rỗi (6 giờ / 24 giờ) và tự tắt sau 7 ngày kèm thông báo tự động.
+- **Xác thực Google OAuth2/OIDC thật & Hồ sơ (`/profile`):** Đăng nhập 1 chạm, đặt/đổi mật khẩu (Argon2id), liên kết/đổi/gỡ Google bảo toàn 100% dữ liệu, thu hồi phiên thiết bị khác và **Chuông thông báo 3 tab** (*Tất cả / Riêng tôi / Hệ thống*).
+- **Cổng Quản trị 8 phân hệ (`:8502`):** Tổng quan, Tài khoản, Thu thập, Lịch trực tiếp, **Quản trị Trợ lý AI ERA (`/era` — 510 thẻ RAG & thống kê)**, Thông báo mục tiêu/tự động, **Quản lý Poster Sáng/Tối (1:1)** và Hệ thống bảo trì Shared Cache.
 
-Các biến giao diện gồm nhiệt độ và điểm sương ở 2 m, lượng mưa, tốc độ và hướng gió ở 10 m, bức xạ mặt trời. Thời gian trên giao diện dùng UTC+7.
+Toàn bộ 18 biến theo giờ gồm: nhiệt độ 2 m, điểm sương 2 m, độ ẩm tương đối, lượng mưa, mưa rào đối lưu, độ sâu tuyết, áp suất mực nước biển, bức xạ mặt trời, tầm nhìn ngang, mây tổng & 3 tầng thấp/trung/cao, tốc độ/hướng gió 10 m, gió giật 10 m và tốc độ/hướng gió 80 m. Thời gian trên giao diện thống nhất múi giờ Việt Nam (**UTC+7**).
 
 ## Yêu cầu
 
@@ -40,7 +44,8 @@ Mở `.env` bằng trình soạn thảo và điền các giá trị còn trống
 | `ADMIN_PASSWORD` | Đặt mật khẩu riêng từ 8 đến 128 ký tự để bootstrap tài khoản quản trị lần đầu. Giá trị cấu hình này vẫn phải hợp lệ khi tài khoản đã tồn tại; không đặt mật khẩu ngắn vào `.env`. |
 | `ADMIN_USERNAME` | Tên admin bootstrap; mặc định `admin`. |
 | `CLIMATE_PROVIDER` | Mặc định `open_meteo`; có thể dùng `mock` để thử dữ liệu giả lập. Mock không thay thế PostgreSQL. |
-| `CDS_URL`, `CDS_API_KEY` | Cấu hình cho nguồn ERA5 khi sử dụng CDS. |
+| `ERA_ENABLED`, `ERA_OLLAMA_URL`, `ERA_OLLAMA_MODEL` | Cấu hình Trợ lý AI ERA v2 (mặc định `true`, `http://host.docker.internal:11434`, `weatherhub-era`). Khi Ollama chưa bật, hệ thống tự động chạy chế độ `ml_fallback` trên CPU. |
+| `CDS_URL`, `CDS_API_KEY` | Cấu hình kế thừa cho nguồn ERA5 khi sử dụng CDS. |
 
 Không đưa `.env`, mật khẩu hoặc khóa thật vào Git hay chia sẻ công khai. Compose tự cung cấp `DATABASE_URL` cho API, trỏ tới dịch vụ PostgreSQL nội bộ; giá trị `DATABASE_URL` trong `.env` không thay thế giá trị Compose này. Runtime yêu cầu URL PostgreSQL hợp lệ và không fallback sang SQLite.
 
@@ -105,22 +110,52 @@ Mã lịch sử trong `Latex_Report/` giữ nguyên để phục vụ hồ sơ b
 ```text
 Trình duyệt
   ├── User App :8501 ────┐
-  └── Admin Portal :8502 ├── HTTP ── FastAPI :8000 ── PostgreSQL
-                         │              ├── tác vụ nền / lịch Live
-                         │              ├── Open-Meteo / CDS / nhà cung cấp AI
-                         │              └── file thu thập: volume artifacts
+  └── Admin Portal :8502 ├── HTTP (Nginx same-origin) ── FastAPI :8000 (19 routers + ERA ML Core CPU)
+                         │                                  ├── PostgreSQL 16 (3 vùng + RLS + 510 thẻ RAG)
+                         │                                  ├── Tác vụ nền / Live Scheduler / Cảnh báo ngưỡng
+                         │                                  ├── Open-Meteo / Google OAuth2 / Ollama :11434 (tùy chọn GPU)
+                         │                                  └── File thu thập & ảnh Poster: volume artifacts
 ```
 
-Hai giao diện React dùng chung FastAPI; API dùng PostgreSQL. PostgreSQL lưu tài khoản, phiên, bộ sưu tập, lịch và cache dùng chung; dữ liệu theo tài khoản được giới hạn bằng `user_id` và row-level security. Các cổng trong sơ đồ là cổng mặc định trên host.
+Hai giao diện React dùng chung FastAPI; API dùng PostgreSQL. PostgreSQL lưu tài khoản, phiên, bộ sưu tập, lịch, cảnh báo ngưỡng, kho 510 thẻ tri thức ERA và cache dùng chung; dữ liệu theo tài khoản được giới hạn bằng `user_id` và row-level security. Các cổng trong sơ đồ là cổng mặc định trên host.
 
 | Đường dẫn | Nội dung |
 | --- | --- |
-| `web/` | React + TypeScript User/Admin frontend |
-| `backend/app/api/`, `backend/app/services/` | API, nghiệp vụ và tác vụ nền |
-| `backend/app/providers/` | Nguồn Open-Meteo, ERA5 và mock |
-| `backend/app/storage/` | Repository PostgreSQL, schema và adapter truy cập dữ liệu |
-| `backend/app/core/`, `backend/app/domain/` | Cấu hình, context tenant, mô hình và quy tắc miền |
-| `tests/`, `scripts/` | Kiểm thử và công cụ vận hành/chuyển dữ liệu |
+| `web/` | React 19 + TypeScript User/Admin frontend (gồm Leaflet, Plotly, `EraDrawer`, `EraAdminPage`) |
+| `backend/app/api/`, `backend/app/services/` | 19 router API, nghiệp vụ, ERA ML/LLM service và tác vụ nền |
+| `backend/app/providers/` | Nguồn Open-Meteo, ERA5 kế thừa và mock |
+| `backend/app/storage/` | Repository PostgreSQL, 510 thẻ RAG (`era_cards/`), schema và adapter truy cập dữ liệu |
+| `backend/app/core/`, `backend/app/domain/` | Cấu hình, context tenant, danh mục 18 biến và quy tắc miền |
+| `ml/` | Pipeline huấn luyện ERA v2, trọng số ML Core (`ml/artifacts/*.joblib`), notebook QLoRA, cấu hình Ollama và benchmark 200 kịch bản |
+| `tests/`, `web/tests/`, `scripts/` | 147 ca kiểm thử tự động (114 backend + 33 frontend) và công cụ vận hành |
+| `Latex_Report/`, `Latex_Guide/`, `PowerPoint/` | Báo cáo Seminar (92 trang), Tài liệu User & Dev (19 trang) và Slide thuyết trình (14 slide) |
+
+## Trợ lý AI cục bộ ERA v2 (Tùy chọn bật Tầng 2 GPU qua Ollama)
+
+Mặc định khi chạy `docker compose up -d`, **Tầng 1 (ML Core CPU)** và **510 thẻ tri thức RAG** hoạt động ngay lập tức không cần GPU (`mode: ml_fallback`). Để bật thêm **Tầng 2 (`ERA-VN-3B` trên GPU cục bộ)**:
+
+### Cài đặt lần đầu
+1. Cài [Ollama](https://ollama.com/) trên máy host (`winget install Ollama.Ollama` trên Windows) và đặt tệp trọng số `era-vn-3b-Q4_K_M.gguf` (`1,80 GB`) vào thư mục `ml/ollama/`.
+2. Lưu cố định biến môi trường để Docker gọi được vào Ollama (chạy 1 lần duy nhất trên Windows PowerShell):
+   ```powershell
+   [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")
+   ```
+3. Mở terminal mới khởi chạy máy chủ Ollama và nạp model `weatherhub-era`:
+   ```powershell
+   $env:OLLAMA_HOST="0.0.0.0:11434"; ollama serve
+   ```
+   Mở thêm một terminal khác tại thư mục gốc repo để tạo model:
+   ```powershell
+   .\ml\ollama\setup_era_ollama.ps1
+   # Hoặc chạy thủ công: ollama create weatherhub-era -f ml/ollama/Modelfile
+   ```
+
+### Bật lại sau khi khởi động lại máy
+Chỉ cần chạy lại Ollama (mở ứng dụng Ollama nếu đã đặt biến `OLLAMA_HOST` cố định ở bước 2, hoặc chạy 1 dòng lệnh):
+```powershell
+$env:OLLAMA_HOST="0.0.0.0:11434"; ollama serve
+```
+Kiểm tra trong khung chat ERA hiện nhãn xanh **`ERA-3B cục bộ`** (hoặc bên Admin `/era` hiện **Hybrid GPU**) và lệnh `ollama ps` báo đang nạp `weatherhub-era` trên GPU. Chi tiết huấn luyện xem tại [`ml/ollama/README.md`](ml/ollama/README.md) và [`era.md`](era.md).
 
 ## Đánh giá SOLID
 
@@ -193,24 +228,32 @@ Hệ thống dùng **Google OAuth2 / OIDC thật** cho cả môi trường Local
 
 Không đưa bí mật vào biến `VITE_*` hoặc `web/public/config.js` vì frontend là nội dung công khai.
 
-## Kiểm thử
+## Kiểm thử & Đánh giá
 
-Các lệnh sau chạy trên máy phát triển (không cần khởi động API/PostgreSQL cho bộ test offline); chi tiết đầy đủ xem tại [`tests/README.md`](tests/README.md).
+Các lệnh sau chạy trên máy phát triển (**100% ngoại tuyến**, đạt tổng cộng **147/147 ca kiểm thử** + **200/200 kịch bản benchmark ERA**); chi tiết xem tại [`tests/README.md`](tests/README.md).
 
-### Backend (`pytest` — 82 test offline)
+### Backend (`pytest` — 114 test trên 20 tệp) & Benchmark ERA (200 kịch bản)
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ml.txt
 .\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ml.eval.benchmark_era --mode fallback
 ```
 
-### Frontend (`web/` — TypeScript + Vite build + 24 unit test)
+### Frontend (`web/` — TypeScript + Vite build + 33 unit test trên 6 tệp)
 
 ```powershell
 npm --prefix web run typecheck
 npm --prefix web run build
 npm --prefix web test
 ```
+
+## Tài liệu bàn giao
+
+- **Báo cáo Seminar chuyên đề (92 trang):** [`Latex_Report/main.pdf`](Latex_Report/main.pdf)
+- **Tài liệu Hướng dẫn Người dùng & Lập trình viên (19 trang):** [`Latex_Guide/main.pdf`](Latex_Guide/main.pdf)
+- **Slide thuyết trình (14 slide):** [`PowerPoint/Weather_Hub_Product_Pitch_Readable.pptx`](PowerPoint/Weather_Hub_Product_Pitch_Readable.pptx)
+- **Hồ sơ kiểm định kiến trúc SOLID:** [`docs/SOLID_AUDIT.md`](docs/SOLID_AUDIT.md)
 
 Không đặt URL hoặc mật khẩu database thật vào README, test hay Git.
