@@ -19,7 +19,8 @@ Weather Hub triển khai thống nhất theo kiến trúc \textbf{4 dịch vụ 
     \item \textbf{Backend API \& Lập lịch:} Python 3.12 (Docker \code{python:3.12-slim}), \code{fastapi>=0.115.0}, \code{uvicorn>=0.30.0}, \code{pydantic>=2.7.0}, \code{pydantic-settings>=2.3.0}, \code{APScheduler>=3.10.0}.
     \item \textbf{Xử lý dữ liệu \& Xuất Excel:} \code{pandas>=2.0.0}, \code{numpy>=1.24.0}, \code{xarray>=2024.6.0}, \code{netCDF4>=1.7.0}, \code{metpy>=1.7.0}, \code{openpyxl>=3.1.0}, \code{requests>=2.31.0}, \code{httpx>=0.27.0}, \code{cdsapi>=0.7.7}.
     \item \textbf{Bảo mật, OAuth \& Database:} \code{pwdlib[argon2]>=0.2.1}, \code{google-auth>=2.40,<3}, \code{psycopg[binary,pool]>=3.2,<4}, \code{pytest>=8.0.0}.
-    \item \textbf{Frontend SPA (\code{web/}):} React 19.2, TypeScript 5.9, Vite 7.2, React Router 7.9, TanStack React Query 5.90, Plotly.js 3.3 (\code{react-plotly.js}), \code{lucide-react}, đóng gói multi-stage \code{node:24-alpine} $\rightarrow$ \code{nginx:stable-alpine}.
+    \item \textbf{Học máy \& AI Cục bộ (\code{requirements-ml.txt}, \code{ml/}):} \code{scikit-learn}, \code{lightgbm}, \code{joblib} cho Tầng 1 ML Core (CPU $<55$\,ms); \code{Ollama} cục bộ chạy trọng số \code{ERA-VN-3B} (\code{Qwen2.5-3B-Instruct} QLoRA GGUF Q4\_K\_M 1,80\,GB) cho Tầng 2.
+    \item \textbf{Frontend SPA (\code{web/}):} React 19.2, TypeScript 5.9, Vite 7.2, React Router 7.9, TanStack React Query 5.90, Plotly.js 3.3 (\code{react-plotly.js}), \code{leaflet}, \code{lucide-react}, đóng gói multi-stage \code{node:24-alpine} $\rightarrow$ \code{nginx:stable-alpine}.
 \end{itemize}
 }
 
@@ -37,17 +38,19 @@ Weather Hub triển khai thống nhất theo kiến trúc \textbf{4 dịch vụ 
 \hline
 \code{backend/app/main.py}, \code{core/} & \code{create_app()}, \code{lifespan()} (kiểm tra PostgreSQL, bootstrap admin, khôi phục tác vụ, chạy Live Scheduler), cấu hình \code{Settings} (\code{config.py}), \code{ContextVar user_id}. \\
 \hline
-\code{backend/app/api/} (17 tệp) & Tách rõ theo miền: \code{auth}, \code{google_auth}, \code{profile}, \code{admin_common}, \code{admin_users}, \code{admin_system}, \code{admin_operations}, \code{poster}, \code{routes}, \code{collections}, \code{downloads}, \code{sources}, \code{web_support}, \code{stored_climate}, \code{climate}, \code{synchronization}, \code{auth_dependencies}. \\
+\code{backend/app/api/} (19 tệp) & Tách rõ theo miền: \code{auth}, \code{google_auth}, \code{profile}, \code{admin_common}, \code{admin_users}, \code{admin_system}, \code{admin_operations}, \code{poster}, \code{routes}, \code{collections}, \code{downloads}, \code{sources}, \code{web_support}, \code{stored_climate}, \code{climate}, \code{synchronization}, \code{user_features}, \code{era}, \code{auth_dependencies}. \\
 \hline
 \code{backend/app/domain/} & Schema Pydantic (\code{auth.py}, \code{schemas.py}, \code{stored.py}), danh mục 18 biến Open-Meteo (\code{open_meteo_variables.py}), quy tắc thời gian/gió/chất lượng/Live backoff. \\
 \hline
-\code{backend/app/services/}, \code{providers/} & \code{AuthService}, \code{DownloadJobService}, \code{LiveRefreshService}, \code{CollectionService}, \code{ClimateAnalysisService}, \code{web_export_service}; \code{OpenMeteoProvider}, \code{MockClimateProvider}, ERA5 kế thừa. \\
+\code{backend/app/services/}, \code{providers/} & \code{AuthService}, \code{DownloadJobService}, \code{LiveRefreshService}, \code{CollectionService}, \code{ClimateAnalysisService}, \code{forecast_service}, \code{era_ml_service}, \code{era_llm_service}, \code{web_export_service}; \code{OpenMeteoProvider}, \code{MockClimateProvider}. \\
 \hline
-\code{backend/app/storage/} & \code{AuthRepository} hợp từ 4 mixin (\code{system_settings_repository}, \code{live_schedule_repository}, \code{audit_repository}, \code{google_profile_repository}), \code{CollectionRepository}, \code{JobRepository}, \code{SharedOpenMeteoCache}, \code{postgres.py} cùng 3 tệp SQL schema/migration. \\
+\code{backend/app/storage/} & \code{AuthRepository} (4 mixin), \code{CollectionRepository}, \code{JobRepository}, \code{SharedOpenMeteoCache}, \code{UserFeaturesRepository} (nhãn/cảnh báo), \code{EraRepository} + 10 bộ JSON \code{era_cards/} (510 thẻ), \code{postgres.py} cùng các SQL schema lũy đẳng. \\
 \hline
-\code{web/src/} & Entry \code{App.tsx}, \code{api.ts}, \code{auth.tsx}, \code{Login.tsx}, \code{Notifications.tsx}, \code{Toast.tsx}, \code{Skeleton.tsx}, \code{styles.css}, \code{features/posterShared.ts}, 13 module \code{features/user/} và 10 module \code{features/admin/}. \\
+\code{ml/} & Pipeline huấn luyện ERA v2: \code{data_loader}, \code{features}, \code{train_anomaly}, \code{train_forecast}, \code{build_era_dataset}, \code{eval/benchmark_era.py}, notebook QLoRA (\code{ml/notebooks/}), cấu hình Ollama (\code{ml/ollama/}) và trọng số CPU \code{ml/artifacts/*.joblib}. \\
 \hline
-\code{tests/}, \code{web/tests/}, \code{scripts/}, \code{docs/SOLID_AUDIT.md} & 14 tệp \code{pytest} (85 test backend), 4 tệp \code{node --test} (26 test frontend), 7 script vận hành/chuyển môi trường và hồ sơ kiểm định kiến trúc SOLID. \\
+\code{web/src/} & Entry \code{App.tsx}, \code{api.ts}, \code{auth.tsx}, \code{Login.tsx}, \code{Notifications.tsx}, \code{Toast.tsx}, \code{CustomSelect.tsx}, \code{ConfirmDialog.tsx}, \code{DetailModal.tsx}, \code{styles.css}, \code{features/user/} (gồm \code{EraDrawer}, \code{DateTimeInput}, \code{WeatherAlertsModal}) và \code{features/admin/} (gồm \code{EraAdminPage}). \\
+\hline
+\code{tests/}, \code{web/tests/}, \code{scripts/}, \code{docs/SOLID_AUDIT.md} & 20 tệp \code{pytest} (114 test backend), 6 tệp \code{node --test} (33 test frontend), benchmark 200 mẫu ERA, các script vận hành và hồ sơ kiểm định kiến trúc SOLID. \\
 \hline
 \end{tabularx}
 }
@@ -111,7 +114,7 @@ Khi khởi tạo \code{ConnectionPool} trong \code{backend/app/storage/postgres.
 \hline
 \textbf{Lớp} & \textbf{Vùng chức năng} & \textbf{Cô lập \& Cơ chế} & \textbf{Các bảng chính trong schema \code{weatherhub}} \\
 \hline
-Lớp 1 & Quản trị, OAuth \& Thông báo & Role \code{weatherhub_runtime}, lọc quyền tại tầng repo & \code{users} (\code{display_name}, \code{avatar_url}), \code{google_identities}, \code{google_login_tickets}, \code{google_link_intents}, \code{auth_sessions}, \code{admin_handoffs}, \code{admin_audit_logs}, \code{system_settings}, \code{system_notifications} (\code{recipient_user_id}, \code{source}, \code{event_type}), \code{notification_reads}, \code{collection_live_schedules} (riêng cấu hình và ảnh Poster lưu trong volume \code{artifacts} tại \code{data/poster/}). \\
+Lớp 1 & Quản trị, OAuth, Thông báo \& ERA & Role \code{weatherhub_runtime}, lọc quyền tại tầng repo & \code{users}, \code{google_identities}, \code{google_login_tickets}, \code{google_link_intents}, \code{auth_sessions}, \code{admin_handoffs}, \code{admin_audit_logs}, \code{system_settings}, \code{system_notifications}, \code{notification_reads}, \code{collection_live_schedules}, \code{user_collection_meta}, \code{user_weather_alerts}, \code{era_knowledge_cards} (510 thẻ) và \code{era_usage_logs}. \\
 \hline
 Lớp 2 & Cache dùng chung & Dùng chung liên tài khoản, TTL Live = 1800s & \code{shared_location_grids}, \code{shared_hourly_observations}. \\
 \hline
@@ -149,6 +152,12 @@ Lớp 3b & Tác vụ \& Đồng bộ theo user & RLS bắt buộc theo \code{wea
     \item \textbf{Google OAuth2/OIDC (\code{google_auth.py}, \code{google_profile_repository.py}):} Hỗ trợ 2 luồng qua chung endpoint \code{/api/v1/auth/google/callback}: (1) Đăng nhập/đăng ký dùng \code{state} + \code{nonce} + cookie \code{HttpOnly} + mã \code{challenge}/\code{verifier} SHA-256 đổi vé một lần (\code{google_login_tickets}); (2) Liên kết/đổi Google qua \code{google_link_intents} có xác thực lại mật khẩu khi đổi tài khoản và dùng \code{pg_advisory_xact_lock} chống tranh chấp cùng Google \code{sub}, đảm bảo chuyển đổi nguyên tử không mất dữ liệu user.
 \end{itemize}
 
+\subsection{Triển khai Trợ lý AI cục bộ ERA v2 (ML Core CPU + Ollama GPU)}
+\begin{itemize}
+    \item \textbf{Chế độ mặc định (không cần GPU):} Container \code{api} tự nạp sẵn \code{ml/artifacts/anomaly_models.joblib} (1,26\,MB) và \code{forecast_24h.joblib} (6,32\,MB) để chạy phát hiện bất thường và dự báo 24 giờ trên CPU ($\approx 52$\,ms / 720 giờ), kết hợp 510 thẻ RAG tiếng Việt ở chế độ \code{ml_fallback}.
+    \item \textbf{Chế độ Hybrid GPU (Ollama cục bộ):} Cài Ollama trên máy host, chép tệp GGUF \code{era-vn-3b-Q4_K_M.gguf} (1,80\,GB) vào \code{ml/ollama/}, chạy \code{ollama create weatherhub-era -f ml/ollama/Modelfile} và mở lắng nghe \code{OLLAMA_HOST=0.0.0.0:11434 ollama serve}. Container \code{api} tự kết nối qua \code{ERA_OLLAMA_URL=http://host.docker.internal:11434} và chuyển sang chế độ \code{hybrid}.
+\end{itemize}
+
 \section{Bảo mật, REST API và Checklist mở rộng}
 \label{sec:dev_api_ext}
 
@@ -176,19 +185,22 @@ Chi tiết lược đồ request/response và thử nghiệm trực tiếp có t
 \subsection{Chạy kiểm thử tự động (Backend \& Frontend)}
 Hệ thống duy trì hai bộ kiểm thử tự động hoàn toàn ngoại tuyến (không cần bật API hay PostgreSQL ngoài):
 \begin{itemize}
-    \item \textbf{Backend (\code{tests/} --- 14 tệp, 85 test):} Bao phủ xác thực, hồ sơ \& liên kết Google OAuth, thông báo riêng/tự động, thu thập, cache/singleflight, Live Refresh, phân tích, xuất Excel, Poster API và bảo mật.
-    \item \textbf{Frontend (\code{web/tests/} --- 4 tệp, 26 test):} Bao phủ quản lý phiên/API (\code{api.test.mjs}), ghim Trang chủ (\code{pins.test.mjs}), hàng đợi Toast (\code{toast.test.mjs}), danh mục biến \& thuật toán lọc khoảng ngày trùng (\code{variableCatalog.test.mjs}).
+    \item \textbf{Backend (\code{tests/} --- 20 tệp, 114 test):} Bao phủ xác thực, hồ sơ \& liên kết Google OAuth, thông báo riêng/tự động, cảnh báo ngưỡng, thu thập, cache/singleflight, Live Refresh, phân tích, xuất Excel, Poster API, đặc trưng ML, phát hiện bất thường, bộ dữ liệu/API/benchmark ERA v2 và hồi quy bảo mật.
+    \item \textbf{Frontend (\code{web/tests/} --- 6 tệp, 33 test):} Bao phủ quản lý phiên/API (\code{api.test.mjs}), tóm tắt cực trị khí hậu (\code{climateInsights.test.mjs}), ghim Trang chủ (\code{pins.test.mjs}), phân trang bảng (\code{tablePagination.test.mjs}), hàng đợi Toast (\code{toast.test.mjs}) và danh mục biến \& thuật toán lọc khoảng ngày trùng (\code{variableCatalog.test.mjs}).
 \end{itemize}
 \begin{lstlisting}[language=bash]
-# 1. Kiem thu Backend (tu thu muc goc repo)
+# 1. Kiem thu Backend (tu thu muc goc repo, 114 test)
 .\.venv\Scripts\python.exe -m pytest -q
 
-# 2. Kiem tra TypeScript, build production va chay unit test Frontend
+# 2. Chay benchmark 200 kich ban cua Tro ly AI ERA v2 (ML Core fallback)
+.\.venv\Scripts\python.exe -m ml.eval.benchmark_era --mode fallback
+
+# 3. Kiem tra TypeScript, build production va chay 33 unit test Frontend
 npm --prefix web run typecheck
 npm --prefix web run build
 npm --prefix web test
 
-# 3. Kiem tra tinh hop le cua cau hinh Docker Compose (khong in mat khau)
+# 4. Kiem tra tinh hop le cua cau hinh Docker Compose (khong in mat khau)
 docker compose config --quiet
 \end{lstlisting}
 

@@ -4,7 +4,7 @@
 \chapter{HƯỚNG DẪN SỬ DỤNG (USER GUIDE)}
 \label{chap:user_guide}
 
-\textbf{Weather Hub} là nền tảng web hỗ trợ thu thập dữ liệu khí tượng theo từng giờ (mặc định trọn bộ \textbf{18 biến khí hậu} từ nguồn \textbf{Open-Meteo}), lưu trữ cô lập theo từng tài khoản, kiểm định độ phủ giờ, trực quan hóa và so sánh hai bộ dữ liệu bằng biểu đồ tương tác Plotly, xuất tệp CSV/Excel, tự động cập nhật định kỳ (Live Refresh), đăng nhập/liên kết tài khoản \textbf{Google OAuth2/OIDC} và nhận thông báo hệ thống lẫn thông báo riêng theo tài khoản.
+\textbf{Weather Hub} là nền tảng web hỗ trợ thu thập dữ liệu khí tượng theo từng giờ (mặc định trọn bộ \textbf{18 biến khí hậu} từ nguồn \textbf{Open-Meteo}), lưu trữ cô lập theo từng tài khoản, kiểm định độ phủ và tải bù khoảng thiếu 1 chạm, xem bản đồ trạm \textbf{Leaflet} kèm dự báo 7 ngày theo giờ, trực quan hóa -- so sánh hai bộ dữ liệu bằng biểu đồ tương tác Plotly, hỏi đáp và phát hiện bất thường cùng \textbf{Trợ lý AI Khí tượng tự huấn luyện ERA v2}, thiết lập cảnh báo ngưỡng tự động, xuất tệp CSV/Excel, tự động cập nhật định kỳ (Live Refresh), đăng nhập/liên kết \textbf{Google OAuth2/OIDC} và nhận thông báo hệ thống lẫn thông báo riêng.
 
 \section{Giới thiệu, quy ước dữ liệu và cổng truy cập}
 \label{sec:user_intro}
@@ -21,7 +21,7 @@ Chương này dành cho \textbf{Người dùng cuối} và \textbf{Quản trị 
 \subsection{Cổng truy cập giao diện web}
 \begin{itemize}
     \item \textbf{Trang làm việc chính (User App):} \code{http://localhost:8501} (hoặc tên miền triển khai \code{PUBLIC_APP_URL}) --- trang chủ Poster, thu thập dữ liệu, kho dữ liệu, biểu đồ phân tích, xuất CSV/Excel và quản lý hồ sơ cá nhân (\code{/profile}).
-    \item \textbf{Cổng Quản trị (Admin Portal):} \code{http://localhost:8502} --- dành cho Quản trị viên giám sát tổng quan, quản lý tài khoản, thu thập, lịch trực tiếp, thông báo (toàn hệ thống \& gửi riêng), quản lý Poster và bảo trì bộ nhớ đệm dùng chung.
+    \item \textbf{Cổng Quản trị (Admin Portal):} \code{http://localhost:8502} --- dành cho Quản trị viên giám sát tổng quan, quản lý tài khoản, thu thập, lịch trực tiếp, \textbf{Quản trị Trợ lý AI ERA} (510 thẻ tri thức), thông báo (toàn hệ thống \& gửi riêng), quản lý Poster và bảo trì bộ nhớ đệm dùng chung.
 \end{itemize}
 
 \section{Làm quen giao diện và 18 chỉ số thời tiết}
@@ -43,8 +43,8 @@ Trên \ui{Trang chủ}, chế độ xem thử khi chưa đăng nhập trình bà
 \section{Trang chủ, Đăng ký, Đăng nhập Google và Hồ sơ cá nhân}
 \label{sec:user_auth}
 
-\subsection{Trang chủ và chế độ xem thử}
-Khi mở \code{http://localhost:8501} lần đầu, bạn thấy ngay phần \ui{Poster} đầu trang (tự động đổi ảnh nền ngày/đêm theo chế độ Sáng/Tối, luân phiên các thẻ thông điệp và tạm dừng khi rê chuột vào) cùng khung \ui{Biểu đồ nhanh} hiển thị dữ liệu mẫu 24 giờ tại TP.~Hồ Chí Minh. Sau khi đăng nhập, khu vực này tự chuyển sang các bộ dữ liệu đã ghim và hoàn tất của riêng bạn, hỗ trợ đổi nhanh độ chi tiết \ui{Theo giờ}, \ui{Theo ngày} hoặc \ui{Theo tháng}.
+\subsection{Trang chủ Dự báo 7 ngày, Bản đồ Leaflet và chế độ xem thử}
+Khi mở \code{http://localhost:8501} lần đầu, bạn thấy ngay phần \ui{Poster} đầu trang (tự động đổi ảnh nền ngày/đêm theo chế độ Sáng/Tối, luân phiên các thẻ thông điệp và tạm dừng khi rê chuột vào) cùng khung \ui{Biểu đồ xem nhanh} 24 giờ tại TP.~Hồ Chí Minh. Sau khi đăng nhập, khu vực này hiển thị theo \textbf{bố cục 2 cột cân bằng} gồm: chuỗi lịch sử cho các bộ dữ liệu đã ghim ưu tiên (đồng bộ đúng thứ tự xếp hạng từ Kho dữ liệu), \textbf{dự báo thời tiết 7 ngày theo giờ} từ Open-Meteo và nút \ui{Bản đồ tất cả trạm} mở hộp thoại \textbf{bản đồ tương tác Leaflet} đánh dấu toàn bộ trạm khí tượng đã lưu.
 
 \subsection{Đăng ký và đăng nhập (Tài khoản thường \& Google OAuth2/OIDC)}
 Bấm \ui{Đăng nhập} ở góc dưới thanh menu trái (hoặc truy cập trực tiếp các trang cần đăng nhập) để mở màn hình \textbf{Đăng nhập / Đăng ký}:
@@ -71,10 +71,11 @@ Phiên đăng nhập có hiệu lực tối đa \textbf{12 giờ} và lưu riên
 
 Mở \ui{Thu thập} trên thanh menu trái. Biểu mẫu \ui{Thiết lập tác vụ} gồm 3 bước từ trên xuống dưới: \textbf{Địa điểm} $\rightarrow$ \textbf{Khoảng thời gian} $\rightarrow$ \ui{Bắt đầu thu thập}.
 
-\subsection{Bước 1: Chọn địa điểm (2 cách)}
+\subsection{Bước 1: Chọn địa điểm (3 cách)}
 \begin{enumerate}
-    \item \textbf{Cách A --- \ui{Tìm theo tên} (Khuyên dùng):} Gõ tên tỉnh/thành phố hoặc địa danh (tối thiểu 2 ký tự) rồi nhấn \textbf{Enter} hoặc bấm \ui{Tìm địa điểm}. Hệ thống tra cứu qua dịch vụ Open-Meteo Geocoding và tự chọn kết quả đầu tiên; bạn có thể đổi tại danh sách \ui{Kết quả địa điểm} (kèm tọa độ trong ngoặc).
-    \item \textbf{Cách B --- \ui{Nhập tọa độ}:} Chuyển sang nút \ui{Nhập tọa độ}, nhập \ui{Vĩ độ} ($-90$ đến $90$; Việt Nam khoảng $8{,}0$--$23{,}5$) và \ui{Kinh độ} ($-180$ đến $180$; Việt Nam khoảng $102{,}0$--$110{,}0$) dùng dấu chấm thập phân (\code{.}).
+    \item \textbf{Cách A --- \ui{Tìm theo tên} (Khuyên dùng):} Gõ tên tỉnh/thành phố hoặc địa danh (tối thiểu 2 ký tự) rồi nhấn \textbf{Enter} hoặc bấm \ui{Tìm địa điểm}. Nếu địa danh nhỏ không có trong cơ sở dữ liệu Geocoding (ví dụ xã/huyện), hệ thống tự động gợi ý tỉnh/thành cấp cha và cung cấp nút chuyển nhanh sang bản đồ hoặc nhập tọa độ.
+    \item \textbf{Cách B --- \ui{Chọn trên bản đồ}:} Nhấp trực tiếp lên bản đồ tương tác \textbf{Leaflet} để ghim tọa độ mong muốn mà không cần nhớ kinh--vĩ độ.
+    \item \textbf{Cách C --- \ui{Nhập tọa độ}:} Chuyển sang nút \ui{Nhập tọa độ}, nhập \ui{Vĩ độ} ($-90$ đến $90$; Việt Nam khoảng $8{,}0$--$23{,}5$) và \ui{Kinh độ} ($-180$ đến $180$; Việt Nam khoảng $102{,}0$--$110{,}0$) dùng dấu chấm thập phân (\code{.}).
 \end{enumerate}
 
 \subsection{Bước 2: Chọn khoảng thời gian (UTC+7)}
@@ -106,21 +107,21 @@ Bấm \ui{Bắt đầu thu thập}. Giao diện tự cuộn tới khu vực \ui{
 \begin{itemize}
     \item \textbf{Theo dõi tiến trình sống động:} Thẻ tác vụ đang chạy hiển thị nhãn \ui{Đang xử lý trực tiếp}, đồng hồ đếm thời gian chạy thực tế, thanh tiến trình mượt theo từng mốc backend (0\% $\rightarrow$ 15\% $\rightarrow$ 25--70\% $\rightarrow$ 85\% $\rightarrow$ 100\%) và 3 bước trực quan: \textit{Khởi tạo tác vụ} $\rightarrow$ \textit{Tải dữ liệu Open-Meteo} $\rightarrow$ \textit{Lưu \& kiểm định}.
     \item \textbf{Hủy tác vụ an toàn:} Có thể bấm \ui{Hủy tác vụ} khi trạng thái là Đang chờ hoặc Đang chạy.
-    \item \textbf{Hoàn tất \& Lịch sử:} Khi xong, hệ thống bật Toast xác nhận, làm nổi bật thẻ với nhãn \ui{Vừa hoàn tất} và nút \ui{Xem biểu đồ} để mở thẳng đồ thị của bộ vừa tải. Các tác vụ cũ hơn được gom gọn trong mục \ui{Lịch sử thu thập} có phân trang 5 tác vụ/trang.
+    \item \textbf{Hoàn tất \& Lịch sử:} Khi xong, hệ thống bật Toast xác nhận, làm nổi bật thẻ với nhãn \ui{Vừa hoàn tất} và nút \ui{Xem dữ liệu} mở ngay hộp thoại chi tiết (có sẵn nút chuyển sang Biểu đồ và xuất CSV/Excel). Các tác vụ cũ hơn được gom gọn trong mục \ui{Lịch sử thu thập} có phân trang 5 tác vụ/trang.
 \end{itemize}
 
 \section{Quản lý Kho dữ liệu, Bảng gốc, Xuất tệp và Tự động cập nhật}
 \label{sec:user_library}
 
-Mở \ui{Kho dữ liệu} trên thanh menu trái. Danh sách được tìm kiếm tức thời theo tên địa điểm/mã bộ và tách rõ hai nhóm: \ui{Dữ liệu đã ghim} (không giới hạn số ghim, ưu tiên hiển thị trên \ui{Trang chủ}) và \ui{Dữ liệu vừa thu thập}.
+Mở \ui{Kho dữ liệu} trên thanh menu trái. Danh sách được tìm kiếm tức thời theo tên địa điểm/mã bộ, lọc theo \textbf{Nhãn phân loại}, hỗ trợ chọn nhiều để \textbf{Xóa hàng loạt}, và tách rõ hai tab: \ui{Dữ liệu đã ghim} (hỗ trợ \textbf{kéo--thả xếp hạng} \code{\#1}, \code{\#2}, \code{\#3}\dots{} đồng bộ thứ tự với Trang chủ; kéo một bộ chưa bật Live lên trên bộ đang chạy tự động sẽ tự bật Live chu kỳ 1 giờ và cập nhật ngay đến hiện tại) và \ui{Dữ liệu vừa thu thập}. Mỗi thẻ còn có nút \ui{Nhãn} (đặt tên gợi nhớ, ghi chú, thẻ phân loại) và nút \ui{Cảnh báo} (tạo quy tắc cảnh báo ngưỡng thời tiết tự động gửi vào chuông thông báo).
 
-\subsection{Xem chi tiết, Bảng dữ liệu gốc và Xuất CSV / Excel}
-Nhấp vào một bộ dữ liệu để mở trang chi tiết gồm 4 phần:
+\subsection{Xem chi tiết, Bảng dữ liệu gốc, Tải bù Gap-Fill và Xuất CSV / Excel}
+Nhấp \ui{Xem dữ liệu} trên một bộ sưu tập để mở hộp thoại chi tiết gồm 4 phần:
 \begin{enumerate}
-    \item \textbf{Tổng quan \& Chất lượng:} Xem tên địa điểm, khoảng ngày, tỷ lệ độ phủ (\textit{số giờ có / số giờ kỳ vọng}), nút mở modal \ui{Danh sách biến khí hậu} và danh sách cảnh báo chất lượng (nếu có giờ thiếu, hệ thống giữ ô trống thay vì điền số 0 giả).
-    \item \textbf{Lọc \ui{Bảng dữ liệu gốc}:} Dùng bộ chọn biến dạng thẻ \ui{VariableChipPicker} (có ô tìm nhanh, nút \ui{Chọn tất cả} / \ui{Bỏ chọn}), chọn \ui{Điểm lưới} và khoảng \ui{Từ thời điểm} -- \ui{Đến thời điểm}, sau đó bấm \ui{Xem dữ liệu}.
+    \item \textbf{Tổng quan, Chất lượng \& Tải bù 1 chạm (Gap-Fill):} Xem tên địa điểm, khoảng ngày, tỷ lệ độ phủ thực trên toàn khoảng thời gian yêu cầu, danh sách các đoạn giờ thiếu chi tiết. Nếu còn thiếu giờ ở nguồn Open-Meteo, nút \ui{Tải bù X giờ thiếu} xuất hiện: bấm một lần để tải nối liền toàn bộ khoảng trống; hệ thống tự theo dõi tiến trình và tự đổi nhãn từ \ui{Đang tải bù\dots} sang \ui{Đủ dữ liệu} (100\%) mà không cần F5.
+    \item \textbf{Lọc \ui{Bảng dữ liệu gốc}:} Dùng bộ chọn biến dạng thẻ \ui{VariableChipPicker}, chọn \ui{Điểm lưới} và bộ chọn ngày giờ trực quan (\ui{Ngày} + \ui{Giờ 00--23}), sau đó bấm \ui{Xem bảng}. Nếu bấm \ui{Xem biểu đồ} sau khi xem bảng, hệ thống sẽ vẽ ngay đúng biến và khung giờ đang lọc; ngược lại sẽ mở sẵn bộ lọc tại bộ dữ liệu đó để bạn tùy chọn biến.
     \item \textbf{Xuất báo cáo:} Bấm \ui{Tải CSV} (UTF-8 BOM tương thích Excel Windows tiếng Việt và tự bảo vệ chống công thức độc hại CSV/Formula Injection) hoặc \ui{Tải Excel (.xlsx)} gồm 2 sheet: \code{Du_lieu} (chuỗi giờ theo điểm lưới) và \code{Thong_ke} (Trung bình, Lớn nhất, Nhỏ nhất, Tỷ lệ đầy đủ \%).
-    \item \textbf{Hành động nhanh:} Chuyển thẳng sang \ui{Mở biểu đồ}, ghim/bỏ ghim lên Trang chủ, cấu hình \ui{Tự động cập nhật} hoặc \ui{Xóa bộ dữ liệu} (tạm chặn xóa nếu bộ đang có tác vụ thu thập chạy ngầm).
+    \item \textbf{Hành động nhanh:} Chuyển thẳng sang \ui{Xem biểu đồ}, cấu hình \ui{Cập nhật} (tự động xoay khung lên trên khi thẻ sát mép dưới màn hình), ghim/bỏ ghim hoặc \ui{Xóa bộ dữ liệu}.
 \end{enumerate}
 
 \subsection{Tự động cập nhật theo giờ (Live Refresh)}
@@ -165,6 +166,16 @@ Bên dưới các chuỗi thời gian là hai khối phân tích chuyên sâu t�
 
 \input{tables/tab_chart_types.tex}
 
+\section{Trợ lý AI Khí tượng tự huấn luyện ERA v2}
+\label{sec:user_era}
+
+Biểu tượng \textbf{ERA} (đám mây mặt trăng khi ngủ / mặt trời khi thức) luôn nằm nổi trên màn hình và có thể \textbf{kéo--thả tới bất kỳ vị trí nào} (trình duyệt tự ghi nhớ vị trí):
+\begin{itemize}
+    \item \textbf{Trạng thái thức/ngủ linh hoạt:} Khi di chuột vào biểu tượng ERA hoặc mở biểu đồ/khung chat, ERA tỉnh dậy ngay thành mặt trời; khi rời chuột hoặc đóng khung chat (không mở biểu đồ), ERA giữ trạng thái thức thêm 2 giây rồi tự ngủ lại.
+    \item \textbf{Phân tích biểu đồ 1 chạm:} Trên trang \ui{Biểu đồ} (cả biểu đồ đơn lẫn \ui{So sánh hai bộ dữ liệu}), bấm \ui{Phân tích bằng ERA} để ERA chạy mô hình ML Core (đánh giá độ phủ hạng A--D, xu hướng, dự báo 24 giờ và \textbf{chấm đỏ trực tiếp các điểm bất thường lên đồ thị Plotly}), sau đó diễn giải 4 mục rõ ràng chuẩn Markdown.
+    \item \textbf{Hỏi đáp khí tượng, dự báo 7 ngày \& 510 thẻ tri thức:} Bạn có thể hỏi tự nhiên về biểu đồ đang xem, hỏi dự báo thời tiết 2--7 ngày tới theo tọa độ trạm, hoặc bấm trực tiếp vào các thẻ tri thức xanh để hỏi nhanh cách dùng Weather Hub. Lịch sử hội thoại tự động lưu qua F5 và có nút tạo cuộc trò chuyện mới ở góc trên khung chat.
+\end{itemize}
+
 \section{Hệ thống Thông báo và Cổng Quản trị (:8502)}
 \label{sec:user_noti_admin}
 
@@ -178,12 +189,13 @@ Bấm biểu tượng chuông ở góc trên bên phải thanh đầu trang đ�
 \end{itemize}
 
 \subsection{Hướng dẫn nhanh Cổng Quản trị (\code{:8502})}
-Tài khoản có quyền Quản trị viên truy cập \code{http://localhost:8502} (hoặc bấm \ui{Cổng quản trị} từ User App) với \textbf{7 trang chức năng}:
+Tài khoản có quyền Quản trị viên truy cập \code{http://localhost:8502} (hoặc bấm \ui{Cổng quản trị} từ User App) với \textbf{8 trang chức năng}:
 \begin{itemize}
     \item \textbf{Tổng quan (\code{/}):} Giám sát số người dùng, phiên hoạt động, bộ dữ liệu, dung lượng lưu trữ, trạng thái bộ lập lịch nền (quét 60 giây), nút \ui{Làm mới}, kiểm tra kết nối Open-Meteo (\ui{Kiểm tra kết nối}), biểu đồ xu hướng và nhật ký kiểm toán gần nhất.
     \item \textbf{Tài khoản (\code{/users}):} Tìm kiếm/lọc người dùng, tạo tài khoản mới, cấp/gỡ quyền Admin, khóa/mở khóa, đặt lại mật khẩu, thu hồi toàn bộ phiên hoặc xóa tài khoản (chặn tự hạ quyền/xóa chính mình và tài khoản admin gốc).
     \item \textbf{Thu thập (\code{/collections}):} Theo dõi lịch sử tác vụ toàn hệ thống, hủy tác vụ đang chạy, xóa bộ dữ liệu và nút dọn nhanh các tác vụ lỗi/hủy.
     \item \textbf{Lịch trực tiếp (\code{/live}):} Giám sát mọi lịch Live của người dùng, chạy cập nhật ngay, bật/tắt từng lịch hoặc \ui{Tắt tất cả} / \ui{Bật lại tất cả} và dọn lịch đã tắt.
+    \item \textbf{Trợ lý AI ERA (\code{/era}):} Theo dõi trạng thái hạ tầng 2 tầng (ML Core CPU, Ollama Local LLM \code{weatherhub-era}, số thẻ RAG 510/510 đang bật), thống kê số lượt gọi/tỷ lệ thành công/độ trễ 7 ngày, tìm kiếm -- lọc -- thêm/sửa/bật--tắt kho 510 thẻ tri thức và xem nhật ký sử dụng chi tiết.
     \item \textbf{Thông báo (\code{/notifications}):} Soạn và gửi thông báo cho \ui{Toàn hệ thống} hoặc \ui{Người dùng cụ thể} (chọn 1 hay nhiều người dùng qua ô tìm kiếm nhanh và danh sách chip); quản lý ghim/ẩn/hiện/xóa và lọc nhanh theo 4 nhóm \ui{Tất cả}, \ui{Toàn hệ thống}, \ui{Gửi riêng}, \ui{Tự động}.
     \item \textbf{Quản lý Poster (\code{/poster}):} Tải ảnh nền riêng cho chế độ \ui{Sáng} và \ui{Tối} qua vùng kéo thả tùy chỉnh (hoặc khôi phục ảnh vệ tinh Việt Nam mặc định), phóng to/kéo căn trực tiếp góc nhìn trên bản xem trước tỉ lệ \textbf{1:1} khớp Trang chủ, và quản lý danh sách thẻ thông điệp luân phiên.
     \item \textbf{Hệ thống (\code{/system}):} Theo dõi dung lượng, tỷ lệ dùng lại và thực hiện dọn bản ghi hết hạn hoặc xóa toàn bộ \ui{Bộ nhớ đệm dùng chung Open-Meteo}.

@@ -28,7 +28,11 @@ Admin Ops (\code{admin_operations.py}) & \code{GET /api/v1/auth/admin/{overview,
 \hline
 Downloads \& Sources (\code{downloads.py}, \code{sources.py}) & \code{POST /api/v1/downloads} (202), \code{GET /api/v1/jobs}, \code{GET /api/v1/jobs/{id}{,/quality}}, \code{POST /api/v1/jobs/{id}/cancel}, \code{GET /api/v1/sources/open_meteo/variables} & User \\
 \hline
-Collections \& Web (\code{collections.py}, \code{web_support.py}) & \code{GET /api/v1/collections}, \code{GET/DELETE .../collections/{id}}, \code{GET/PUT .../live}, \code{POST .../refresh}, \code{GET .../{quality,timeseries,aggregate,statistics,trend,heatmap,map,timeseries.csv,export.xlsx}}, \code{GET /api/v1/places} & User \\
+Collections \& Web (\code{collections.py}, \code{web_support.py}) & \code{GET /api/v1/collections}, \code{GET/DELETE .../collections/{id}}, \code{GET/PUT .../live}, \code{POST .../{refresh,fill-gaps}}, \code{GET .../{quality,timeseries,aggregate,statistics,trend,heatmap,map,timeseries.csv,export.xlsx}}, \code{GET /api/v1/places} & User \\
+\hline
+User Features (\code{user_features.py}) & \code{GET /api/v1/forecast} (dự báo 7 ngày), \code{GET/PUT /api/v1/collections-meta*}, \code{GET/POST/PATCH/DELETE /api/v1/alerts*} (cảnh báo ngưỡng tự động) & Công khai / User \\
+\hline
+ERA v2 AI (\code{era.py}) & \code{GET /api/v1/era/status}, \code{POST /api/v1/era/{analyze-chart,chat}}, \code{GET/POST/PUT/DELETE /api/v1/era/admin/*} (510 thẻ RAG \& thống kê) & User / Admin \\
 \hline
 Legacy (\code{stored_climate.py}, \code{climate.py}, \code{synchronization.py}) & \code{/api/v1/stored/climate/*}, \code{/api/v1/climate/*}, \code{/api/v1/synchronization/*} (\code{POST /run} trả 409 khi dùng \code{open_meteo}) & User \\
 \hline

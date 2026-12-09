@@ -17,21 +17,21 @@
     % Frontend Containers (Top)
     \node[box, text width=6.0cm] (uapp) at (-4.0, 4.5) {
         \textbf{User App (React 19 + Nginx :8501)}\\
-        \scriptsize Trang chủ/Poster, Thu thập, Kho, Biểu đồ, Hồ sơ, Thông báo
+        \scriptsize Trang chủ/Dự báo 7d/Leaflet, Thu thập, Kho, Biểu đồ, ERA Chat
     };
     \node[box, text width=6.0cm] (aapp) at (4.0, 4.5) {
         \textbf{Admin Portal (React 19 + Nginx :8502)}\\
-        \scriptsize Tổng quan, Tài khoản, Thu thập, Live, Thông báo, Poster, Hệ thống
+        \scriptsize 8 trang: Tổng quan, User, Thu thập, Live, ERA, Noti, Poster, Cache
     };
 
     % Backend Container (Middle)
     \draw[draw=NavyPrimary, line width=1.1pt, rounded corners=5pt, fill=white] (-7.4, 0.2) rectangle (7.4, 2.85);
     \node[font=\sffamily\bfseries\small, text=NavyPrimary] at (0, 2.46) {FastAPI Backend (:8000) --- backend/app/main.py (Python 3.12)};
 
-    \node[subbox, text width=3.2cm] (api) at (-5.3, 1.15) {\textbf{API Routers (17 tệp)}\\ \scriptsize Bearer, OAuth2, ContextVar};
-    \node[subbox, text width=3.2cm] (svc) at (-1.78, 1.15) {\textbf{Services}\\ \scriptsize Jobs, Live, Analysis, Export};
+    \node[subbox, text width=3.2cm] (api) at (-5.3, 1.15) {\textbf{API Routers (19 tệp)}\\ \scriptsize Bearer, OAuth2, ERA, Alerts};
+    \node[subbox, text width=3.2cm] (svc) at (-1.78, 1.15) {\textbf{Services \& ML Core}\\ \scriptsize Jobs, Live, ERA ML (CPU)};
     \node[subbox, text width=3.2cm] (prov) at (1.78, 1.15) {\textbf{Providers}\\ \scriptsize Open-Meteo, Singleflight};
-    \node[subbox, text width=3.2cm] (stor) at (5.3, 1.15) {\textbf{Storage (SOLID)}\\ \scriptsize Auth, Noti, Cache, Snapshots};
+    \node[subbox, text width=3.2cm] (stor) at (5.3, 1.15) {\textbf{Storage (SOLID)}\\ \scriptsize Auth, Noti, Cache, 510 RAG};
 
     % Storage (Bottom)
     \node[db] (pg) at (-2.1, -1.75) {
@@ -45,16 +45,18 @@
         \scriptsize Sáng/Tối tải lên từ Admin
     };
 
-    % External Services (Right)
-    \node[ext] (ext_om) at (11.1, 2.1) {
+    % External Services & Local LLM (Right)
+    \node[ext, minimum height=1.15cm] (ext_om) at (11.1, 2.45) {
         \textbf{Open-Meteo API}\\
-        \scriptsize Historical Forecast (18 biến),\\
-        \scriptsize Live Forecast \& Geocoding (HTTPS)
+        \scriptsize 18 biến, Forecast 7d \& Geocoding
     };
-    \node[ext] (ext_gg) at (11.1, 0.15) {
+    \node[ext, minimum height=1.15cm] (ext_gg) at (11.1, 0.9) {
         \textbf{Google OAuth2 / OIDC}\\
-        \scriptsize Đăng nhập, liên kết \& đổi\\
-        \scriptsize tài khoản Google qua callback
+        \scriptsize Đăng nhập, liên kết \& đổi Gmail
+    };
+    \node[ext, draw=TealAccent, fill=SoftTint, minimum height=1.15cm] (ext_ai) at (11.1, -0.65) {
+        \textbf{Ollama Local LLM (:11434)}\\
+        \scriptsize \texttt{weatherhub-era} (Qwen2.5-3B GPU)
     };
 
     % Arrows (clean 90-degree / straight routing)
@@ -69,8 +71,9 @@
     \draw[darr] (-2.1, 0.2) -- (pg.north);
     \draw[darr] (4.4, 0.2) -- (art.north);
 
-    \draw[darr] (7.4, 2.1) -- (ext_om.west);
-    \draw[darr] (7.4, 0.15) -- (ext_gg.west);
+    \draw[darr] (7.4, 2.45) -- (ext_om.west);
+    \draw[darr] (7.4, 0.9) -- (ext_gg.west);
+    \draw[darr] (7.4, 0.25) |- (ext_ai.west);
 \end{tikzpicture}%
 }
 \caption{Kiến trúc 4 dịch vụ Docker (React 19 + Nginx, FastAPI, PostgreSQL 16) và các dịch vụ tích hợp của Weather Hub.}

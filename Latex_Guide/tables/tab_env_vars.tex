@@ -32,6 +32,8 @@
 \hline
 \code{MAIN_APP_URL}, \code{ADMIN_BASE_URL} & \code{http://localhost:8501}, \code{:8502} & Biến runtime đưa vào \code{config.js} của Nginx để chuyển tiếp phiên Admin Handoff giữa User App và Admin Portal. \\
 \hline
+\code{ERA_ENABLED}, \code{ERA_OLLAMA_URL}, \code{ERA_OLLAMA_MODEL} & \code{true}, \code{http://host.docker.internal:11434}, \code{weatherhub-era} & Bật Trợ lý AI ERA v2 và chỉ định máy chủ Ollama cục bộ; nếu Ollama chưa chạy, hệ thống tự động vận hành ở chế độ \code{ml_fallback} trên CPU. \\
+\hline
 \code{CDS_URL}, \code{CDS_API_KEY}, \code{ERA5_SYNC_ENABLED} & \code{None}, \code{false} & Cấu hình kế thừa cho nguồn ERA5/CDS (không chạy đồng bộ ERA5 khi đang dùng \code{open_meteo}). \\
 \hline
 \end{tabularx}
