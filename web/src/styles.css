@@ -6553,6 +6553,37 @@ button:active:not(:disabled) {
   font-size: 0.69rem;
   color: var(--ink-muted);
 }
+.era-agent-prose.is-streaming > :last-child::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1.02em;
+  margin-left: 3px;
+  vertical-align: -2px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: era-caret-blink 0.8s steps(1) infinite;
+}
+@keyframes era-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.era-skip-stream-btn {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+.era-skip-stream-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 @media (max-width: 520px) {
   .era-starter-grid {
     grid-template-columns: minmax(0, 1fr);

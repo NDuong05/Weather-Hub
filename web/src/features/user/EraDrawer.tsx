@@ -192,6 +192,19 @@ function engineLabel(engine?: string): string {
   return engine === 'era_llm' ? 'ERA-3B' : 'ML Core';
 }
 
+function sanitizeStreamingSlice(raw: string): string {
+  let out = raw;
+  const boldMatches = out.match(/\*\*/g);
+  if (boldMatches && boldMatches.length % 2 === 1) {
+    out = out.replace(/\*\*([^*]*)$/, '$1');
+  }
+  const codeMatches = out.match(/`/g);
+  if (codeMatches && codeMatches.length % 2 === 1) {
+    out = out.replace(/`([^`]*)$/, '$1');
+  }
+  return out;
+}
+
 function EraMascot({ awake, size = 30 }: { awake: boolean; size?: number }) {
   return (
     <svg
@@ -263,11 +276,13 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
   const [messages, setMessages] = useState<ChatTurn[]>(loadSavedMessages);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [streaming, setStreaming] = useState<{ id: string; shown: number } | null>(null);
   const [copiedId, setCopiedId] = useState('');
   const [fabPos, setFabPos] = useState<{ x: number; y: number } | null>(loadFabPos);
   const [fabHovered, setFabHovered] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
   const sleepTimerRef = useRef<number | null>(null);
+  const streamingTextRef = useRef<string>('');
   const lastHandledNonce = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -323,11 +338,46 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
     }
   }, [messages]);
 
+  const pushAssistantMessage = useCallback((turn: ChatTurn) => {
+    setMessages(current => [...current, turn]);
+    if (turn.content.length > 16) {
+      streamingTextRef.current = turn.content;
+      setStreaming({ id: turn.id, shown: 0 });
+    } else {
+      streamingTextRef.current = '';
+      setStreaming(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    const streamId = streaming?.id;
+    if (!streamId) return;
+    const fullText = streamingTextRef.current;
+    const total = fullText.length;
+    if (!total) {
+      setStreaming(null);
+      return;
+    }
+    const baseStep = total <= 180 ? 2 : total <= 500 ? 3 : 5;
+    const timer = window.setInterval(() => {
+      setStreaming(prev => {
+        if (!prev || prev.id !== streamId) return prev;
+        const next = Math.min(total, prev.shown + baseStep);
+        if (next >= total) {
+          window.clearInterval(timer);
+          return null;
+        }
+        return { id: streamId, shown: next };
+      });
+    }, 28);
+    return () => window.clearInterval(timer);
+  }, [streaming?.id]);
+
   useEffect(() => {
     if (state.drawerOpen) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      messagesEndRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth', block: 'end' });
     }
-  }, [messages, sending, loading, state.drawerOpen]);
+  }, [messages, sending, loading, state.drawerOpen, streaming?.shown]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -369,23 +419,20 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
       setSuggested(result.suggested_questions || []);
       setEraAnomalies(target.variable, result.context.anomalies || [], true);
       if (result.narrative) {
-        setMessages(current => [
-          ...current,
-          {
-            id: `analyze-${Date.now()}`,
-            role: 'assistant',
-            content: result.narrative,
-            engine: result.engine,
-            latency_ms: result.latency_ms,
-          },
-        ]);
+        pushAssistantMessage({
+          id: `analyze-${Date.now()}`,
+          role: 'assistant',
+          content: result.narrative,
+          engine: result.engine,
+          latency_ms: result.latency_ms,
+        });
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Không thể phân tích biểu đồ.');
     } finally {
       setLoading(false);
     }
-  }, [target]);
+  }, [pushAssistantMessage, target]);
 
   useEffect(() => {
     if (state.drawerOpen && state.autoAnalyzeNonce > lastHandledNonce.current && target) {
@@ -404,6 +451,7 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
       const clean = text.trim();
       if (!clean || sending) return;
       const userTurn: ChatTurn = { id: `user-${Date.now()}`, role: 'user', content: clean };
+      setStreaming(null);
       setMessages(current => [...current, userTurn]);
       setInput('');
       setSending(true);
@@ -420,31 +468,25 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
             place_name: target?.placeTitle ?? null,
           }),
         });
-        setMessages(current => [
-          ...current,
-          {
-            id: `era-${Date.now()}`,
-            role: 'assistant',
-            content: result.reply || 'ERA chưa có phản hồi phù hợp.',
-            matched_cards: result.matched_cards,
-            engine: result.engine,
-            latency_ms: result.latency_ms,
-          },
-        ]);
+        pushAssistantMessage({
+          id: `era-${Date.now()}`,
+          role: 'assistant',
+          content: result.reply || 'ERA chưa có phản hồi phù hợp.',
+          matched_cards: result.matched_cards,
+          engine: result.engine,
+          latency_ms: result.latency_ms,
+        });
       } catch (reason) {
-        setMessages(current => [
-          ...current,
-          {
-            id: `err-${Date.now()}`,
-            role: 'assistant',
-            content: reason instanceof Error ? reason.message : 'Không thể kết nối ERA.',
-          },
-        ]);
+        pushAssistantMessage({
+          id: `err-${Date.now()}`,
+          role: 'assistant',
+          content: reason instanceof Error ? reason.message : 'Không thể kết nối ERA.',
+        });
       } finally {
         setSending(false);
       }
     },
-    [context, messages, sending, target],
+    [context, messages, pushAssistantMessage, sending, target],
   );
 
   const copyMessage = useCallback(async (turn: ChatTurn) => {
@@ -458,6 +500,8 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
   }, []);
 
   const resetChat = useCallback(() => {
+    setStreaming(null);
+    streamingTextRef.current = '';
     setMessages([]);
     setError('');
     try { localStorage.removeItem(CHAT_STORAGE_KEY); } catch { /* ignore */ }
@@ -696,53 +740,72 @@ export default function EraDrawer({ enabled = true }: { enabled?: boolean }) {
                   </div>
                 ) : (
                   <>
-                    {messages.map(msg =>
-                      msg.role === 'user' ? (
-                        <div className="era-turn era-turn-user" key={msg.id}>
-                          <div className="era-user-bubble">{msg.content}</div>
-                        </div>
-                      ) : (
+                    {messages.map(msg => {
+                      if (msg.role === 'user') {
+                        return (
+                          <div className="era-turn era-turn-user" key={msg.id}>
+                            <div className="era-user-bubble">{msg.content}</div>
+                          </div>
+                        );
+                      }
+                      const isStreamingThis = streaming?.id === msg.id && streaming.shown < msg.content.length;
+                      const visibleContent = isStreamingThis
+                        ? sanitizeStreamingSlice(msg.content.slice(0, streaming.shown))
+                        : msg.content;
+                      return (
                         <article className="era-turn era-turn-agent" key={msg.id}>
                           <div className="era-agent-avatar" aria-hidden="true">
                             <EraMascot awake size={26} />
                           </div>
                           <div className="era-agent-col">
-                            <div className="era-agent-prose">
-                              {renderMarkdown(msg.content)}
+                            <div className={`era-agent-prose${isStreamingThis ? ' is-streaming' : ''}`}>
+                              {renderMarkdown(visibleContent)}
                             </div>
                             <div className="era-agent-footer">
-                              <button
-                                type="button"
-                                className="era-copy-btn"
-                                onClick={() => void copyMessage(msg)}
-                                aria-label="Sao chép"
-                                title="Sao chép câu trả lời"
-                              >
-                                {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
-                              </button>
-                              {msg.engine && (
-                                <span className="era-engine-tag">
-                                  {engineLabel(msg.engine)}
-                                  {msg.latency_ms ? ` · ${msg.latency_ms < 1000 ? `${msg.latency_ms}ms` : `${(msg.latency_ms / 1000).toFixed(1)}s`}` : ''}
-                                </span>
-                              )}
-                              {msg.matched_cards?.map(card => (
+                              {isStreamingThis ? (
                                 <button
                                   type="button"
-                                  className="era-card-badge"
-                                  key={card.id}
-                                  disabled={sending}
-                                  title={`Hỏi nhanh về ${card.title}`}
-                                  onClick={() => void sendMessage(`Giải thích chi tiết về ${card.title}`)}
+                                  className="era-skip-stream-btn"
+                                  onClick={() => setStreaming(null)}
                                 >
-                                  {card.title}
+                                  Hiện ngay
                                 </button>
-                              ))}
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="era-copy-btn"
+                                    onClick={() => void copyMessage(msg)}
+                                    aria-label="Sao chép"
+                                    title="Sao chép câu trả lời"
+                                  >
+                                    {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
+                                  </button>
+                                  {msg.engine && (
+                                    <span className="era-engine-tag">
+                                      {engineLabel(msg.engine)}
+                                      {msg.latency_ms ? ` · ${msg.latency_ms < 1000 ? `${msg.latency_ms}ms` : `${(msg.latency_ms / 1000).toFixed(1)}s`}` : ''}
+                                    </span>
+                                  )}
+                                  {msg.matched_cards?.map(card => (
+                                    <button
+                                      type="button"
+                                      className="era-card-badge"
+                                      key={card.id}
+                                      disabled={sending}
+                                      title={`Hỏi nhanh về ${card.title}`}
+                                      onClick={() => void sendMessage(`Giải thích chi tiết về ${card.title}`)}
+                                    >
+                                      {card.title}
+                                    </button>
+                                  ))}
+                                </>
+                              )}
                             </div>
                           </div>
                         </article>
-                      ),
-                    )}
+                      );
+                    })}
                   </>
                 )}
 
