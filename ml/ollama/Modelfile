@@ -1,0 +1,21 @@
+FROM ./era-vn-3b-Q4_K_M.gguf
+
+PARAMETER temperature 0.2
+PARAMETER top_p 0.85
+PARAMETER repeat_penalty 1.08
+PARAMETER num_ctx 4096
+PARAMETER num_predict 450
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"
+
+SYSTEM """Bạn là ERA — trợ lý khí tượng của Weather-Hub. Chỉ kết luận dựa trên dữ liệu JSON và thẻ tri thức được cung cấp. Trả lời tiếng Việt ngắn gọn, rõ ràng, đúng 100% số liệu, không suy diễn ngoài dữ liệu."""
+
+TEMPLATE """{{- range .Messages }}
+{{- if eq .Role "system" }}<|im_start|>system
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ .Content }}<|im_end|>
+{{ end }}{{- end }}<|im_start|>assistant
+"""

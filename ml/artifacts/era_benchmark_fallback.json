@@ -1,0 +1,51 @@
+{
+  "mode": "fallback",
+  "model": "weatherhub-era",
+  "evaluated_samples": 200,
+  "avg_latency_ms": 0.17,
+  "p95_latency_ms": 0.75,
+  "overall_pass_rate_pct": 100.0,
+  "numeric_faithfulness_pct": 100.0,
+  "coverage_warning_accuracy_pct": 100.0,
+  "refusal_accuracy_pct": 100.0,
+  "length_compliance_pct": 100.0,
+  "by_category": {
+    "single_chart": {
+      "total": 80,
+      "passed": 80,
+      "pass_rate_pct": 100.0
+    },
+    "chart_qa": {
+      "total": 30,
+      "passed": 30,
+      "pass_rate_pct": 100.0
+    },
+    "compare_chart": {
+      "total": 40,
+      "passed": 40,
+      "pass_rate_pct": 100.0
+    },
+    "refusal": {
+      "total": 20,
+      "passed": 20,
+      "pass_rate_pct": 100.0
+    },
+    "knowledge_qa": {
+      "total": 30,
+      "passed": 30,
+      "pass_rate_pct": 100.0
+    }
+  },
+  "targets": {
+    "numeric_faithfulness_pct": 97.0,
+    "coverage_warning_accuracy_pct": 95.0,
+    "refusal_accuracy_pct": 95.0
+  },
+  "checks": {
+    "numeric_faithfulness_pct": true,
+    "coverage_warning_accuracy_pct": true,
+    "refusal_accuracy_pct": true,
+    "passed": true
+  },
+  "sample_failures": []
+}

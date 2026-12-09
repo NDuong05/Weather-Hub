@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "total_samples": 2400,
+  "valid_samples": 2398,
+  "pass_rate_pct": 99.91666666666667,
+  "numeric_faithfulness_pct": 99.91666666666667,
+  "leakage_count": 0,
+  "category_counts": {
+    "compare_chart": 480,
+    "single_chart": 960,
+    "refusal": 240,
+    "chart_qa": 360,
+    "knowledge_qa": 360
+  },
+  "split_counts": {
+    "train": 2000,
+    "val": 200,
+    "test": 200
+  },
+  "sample_issues": [
+    {
+      "split": "val",
+      "id": "era-val-02014",
+      "issues": [
+        "ungrounded_number:8"
+      ]
+    },
+    {
+      "split": "val",
+      "id": "era-val-02066",
+      "issues": [
+        "ungrounded_number:8"
+      ]
+    }
+  ]
+}

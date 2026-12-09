@@ -1,0 +1,155 @@
+{
+  "anomaly": {
+    "precision": 1.0,
+    "recall": 0.976,
+    "f1": 0.9879,
+    "injected_count": 167,
+    "detected_true_positives": 163,
+    "false_positives": 0
+  },
+  "forecast_2m_temperature": {
+    "1": {
+      "mae": 0.26363852792123615,
+      "rmse": 0.3940704143794629,
+      "r2": 0.9947689579741656,
+      "persistence_mae": 0.565965909090909,
+      "diurnal_naive_mae": 1.0955539772727272,
+      "improvement_vs_diurnal_pct": 75.94
+    },
+    "3": {
+      "mae": 0.5593532437184636,
+      "rmse": 0.797763976407926,
+      "r2": 0.9785854283134865,
+      "persistence_mae": 1.5654043280182233,
+      "diurnal_naive_mae": 1.0967966970387244,
+      "improvement_vs_diurnal_pct": 49.0
+    },
+    "6": {
+      "mae": 0.7940493018389814,
+      "rmse": 1.1072185238052783,
+      "r2": 0.9588092062790592,
+      "persistence_mae": 2.779442857142857,
+      "diurnal_naive_mae": 1.0979,
+      "improvement_vs_diurnal_pct": 27.68
+    },
+    "12": {
+      "mae": 0.9354837404513449,
+      "rmse": 1.4346445090658482,
+      "r2": 0.930967909761983,
+      "persistence_mae": 3.77114499424626,
+      "diurnal_naive_mae": 1.1004027617951668,
+      "improvement_vs_diurnal_pct": 14.99
+    },
+    "24": {
+      "mae": 1.0659024864900193,
+      "rmse": 1.7163826018170367,
+      "r2": 0.9013474497912449,
+      "persistence_mae": 1.1048133022170363,
+      "diurnal_naive_mae": 1.1048133022170363,
+      "improvement_vs_diurnal_pct": 3.52
+    }
+  },
+  "forecast_wind_speed": {
+    "1": {
+      "mae": 0.25312996728702597,
+      "rmse": 0.36759736305348195,
+      "r2": 0.9321530833414398,
+      "persistence_mae": 0.3014303977272727,
+      "diurnal_naive_mae": 0.8659034090909091,
+      "improvement_vs_diurnal_pct": 70.77
+    },
+    "3": {
+      "mae": 0.4783785771840557,
+      "rmse": 0.6901594147590749,
+      "r2": 0.7609472656933028,
+      "persistence_mae": 0.6471654328018224,
+      "diurnal_naive_mae": 0.8667539863325741,
+      "improvement_vs_diurnal_pct": 44.81
+    },
+    "6": {
+      "mae": 0.6206090466856266,
+      "rmse": 0.8984529013543411,
+      "r2": 0.5953952931167814,
+      "persistence_mae": 0.9492985714285714,
+      "diurnal_naive_mae": 0.8676314285714286,
+      "improvement_vs_diurnal_pct": 28.47
+    },
+    "12": {
+      "mae": 0.7030956933370184,
+      "rmse": 1.040158679872783,
+      "r2": 0.457913380022666,
+      "persistence_mae": 1.1557393555811275,
+      "diurnal_naive_mae": 0.8686910241657076,
+      "improvement_vs_diurnal_pct": 19.06
+    },
+    "24": {
+      "mae": 0.7340933600626096,
+      "rmse": 1.0965099003322465,
+      "r2": 0.3969840239904493,
+      "persistence_mae": 0.8688054259043175,
+      "diurnal_naive_mae": 0.8688054259043175,
+      "improvement_vs_diurnal_pct": 15.51
+    }
+  },
+  "forecast_total_precipitation": {
+    "1": {
+      "mae": 0.17074313043440975,
+      "rmse": 0.597686478127118,
+      "r2": 0.6814307786173179,
+      "persistence_mae": 0.150625,
+      "diurnal_naive_mae": 0.43384943181818175,
+      "improvement_vs_diurnal_pct": 60.64
+    },
+    "3": {
+      "mae": 0.28288281305640195,
+      "rmse": 0.9000344262171633,
+      "r2": 0.27911241527043773,
+      "persistence_mae": 0.27307801822323463,
+      "diurnal_naive_mae": 0.4347238041002278,
+      "improvement_vs_diurnal_pct": 34.93
+    },
+    "6": {
+      "mae": 0.34757111081379505,
+      "rmse": 0.9944962783864569,
+      "r2": 0.12253523581640247,
+      "persistence_mae": 0.3536857142857143,
+      "diurnal_naive_mae": 0.4359,
+      "improvement_vs_diurnal_pct": 20.26
+    },
+    "12": {
+      "mae": 0.37104487028590266,
+      "rmse": 1.018141697936186,
+      "r2": 0.08612589971932916,
+      "persistence_mae": 0.42295742232451095,
+      "diurnal_naive_mae": 0.43823360184119675,
+      "improvement_vs_diurnal_pct": 15.33
+    },
+    "24": {
+      "mae": 0.3690035093953453,
+      "rmse": 1.0330692657284064,
+      "r2": 0.07028804458675797,
+      "persistence_mae": 0.4295653442240373,
+      "diurnal_naive_mae": 0.4295653442240373,
+      "improvement_vs_diurnal_pct": 14.1
+    }
+  },
+  "summary": {
+    "anomaly_f1": 0.9879,
+    "temp_avg_improvement_vs_diurnal_pct": 34.23,
+    "temp_24h_improvement_vs_diurnal_pct": 3.52,
+    "cpu_latency_720h_ms": 52.18,
+    "anomaly_artifact_mb": 1.26,
+    "forecast_artifact_mb": 6.32
+  },
+  "targets": {
+    "anomaly_f1": 0.8,
+    "temp_multi_horizon_improvement_pct": 15.0,
+    "cpu_latency_ms": 150.0
+  },
+  "checks": {
+    "anomaly_f1": true,
+    "temp_multi_horizon_improvement_pct": true,
+    "cpu_latency_ms": true
+  },
+  "passed": true
+}
