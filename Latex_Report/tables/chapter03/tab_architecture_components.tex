@@ -10,17 +10,19 @@
 \hline
 \textbf{Thành phần / Dịch vụ} & \textbf{Mã nguồn / Cổng} & \textbf{Trách nhiệm chính và ranh giới kiến trúc} \\
 \hline
-User App (React~19 + Nginx) & \code{web/} (\code{WEB_SURFACE=user}, cổng \code{:8501}) & Phục vụ SPA người dùng (Trang chủ Poster, Thu thập, Kho, Biểu đồ, Hồ sơ, Thông báo 3 tab); Nginx chuyển tiếp đồng nguồn \code{/api/} và \code{/health} về Backend để bảo toàn cookie OAuth \code{HttpOnly}. \\
+User App (React~19 + Nginx) & \code{web/} (\code{WEB_SURFACE=user}, cổng \code{:8501}) & Phục vụ SPA người dùng (Trang chủ Poster/Dự báo 7 ngày/Bản đồ Leaflet, Thu thập, Kho dữ liệu, Biểu đồ, Trợ lý Agent ERA, Hồ sơ, Thông báo 3 tab); Nginx proxy đồng nguồn \code{/api/} về Backend. \\
 \hline
-Admin Portal (React~19 + Nginx) & \code{web/} (\code{WEB_SURFACE=admin}, cổng \code{:8502}) & Phục vụ Cổng Quản trị 7 trang (Tổng quan, Tài khoản, Thu thập, Lịch Live, Thông báo mục tiêu/tự động, Quản lý Poster, Hệ thống Cache), cách ly hoàn toàn cổng truy cập với người dùng cuối. \\
+Admin Portal (React~19 + Nginx) & \code{web/} (\code{WEB_SURFACE=admin}, cổng \code{:8502}) & Phục vụ Cổng Quản trị 8 trang (Tổng quan, Tài khoản, Thu thập, Lịch Live, Quản trị ERA 510 thẻ, Thông báo mục tiêu/tự động, Quản lý Poster, Hệ thống Cache), cách ly hoàn toàn cổng với người dùng. \\
 \hline
-Tầng API Routers (FastAPI) & \code{backend/app/api/} (17 tệp, cổng \code{:8000}) & Tiếp nhận yêu cầu HTTP, kiểm chứng lược đồ Pydantic, xác thực phiên/OAuth/RBAC, phát mã trạng thái chuẩn; không chứa truy vấn SQL hay logic tính toán nghiệp vụ. \\
+Tầng API Routers (FastAPI) & \code{backend/app/api/} (19 tệp, cổng \code{:8000}) & Tiếp nhận yêu cầu HTTP, kiểm chứng lược đồ Pydantic, xác thực phiên/OAuth/RBAC, phát mã trạng thái chuẩn; không chứa truy vấn SQL hay logic tính toán nghiệp vụ. \\
 \hline
-Tầng Services \& Domain & \code{backend/app/services/}, \code{backend/app/domain/} & Điều phối nghiệp vụ thu thập nền (\code{DownloadJobService}), tổng hợp -- phân tích thống kê (\code{ClimateAnalysisService}), lịch Live (\code{LiveRefreshService}), xuất CSV/Excel sạch, danh mục 18 biến và hàm \code{adaptive_backoff}. \\
+Tầng Services, Domain \& ML Core & \code{backend/app/services/}, \code{backend/app/domain/}, \code{ml/} & Điều phối thu thập/tải bù (\code{DownloadJobService}), thống kê (\code{ClimateAnalysisService}), lịch Live + cảnh báo ngưỡng, xuất CSV/Excel sạch, danh mục 18 biến và Trợ lý AI \code{ERA v2} (ML Core CPU + Ollama client). \\
 \hline
 Tầng Providers \& Cache & \code{backend/app/providers/}, \code{shared_open_meteo_cache.py} & Gọi Open-Meteo (Archive/Forecast/Geocoding) kèm cơ chế retry có độ trễ, gom yêu cầu đồng thời qua \code{Singleflight} và quản lý đệm dùng chung theo ngày có \textit{Gap-Filling}. \\
 \hline
-Tầng Storage \& PostgreSQL~16 & \code{backend/app/storage/} (cổng \code{:5432} nội bộ) & Tổ chức \code{AuthRepository} bằng 4 Mixin chuyên biệt (Cài đặt hệ thống, Lịch Live, Nhật ký kiểm toán, Hồ sơ/Google), kết hợp \code{CollectionRepository}, \code{JobRepository} và chính sách PostgreSQL RLS. \\
+Tầng Storage \& PostgreSQL~16 & \code{backend/app/storage/} (cổng \code{:5432} nội bộ) & Tổ chức \code{AuthRepository} bằng 4 Mixin, kết hợp \code{CollectionRepository}, \code{JobRepository}, \code{UserFeaturesRepository} (nhãn/cảnh báo), \code{EraRepository} (510 thẻ RAG) và chính sách PostgreSQL RLS. \\
+\hline
+Ollama Local LLM (tùy chọn GPU) & Máy chủ cục bộ cổng \code{:11434} (\code{ml/ollama/}) & Phục vụ trọng số \code{ERA-VN-3B} (GGUF Q4\_K\_M 1,80~GB) tạo câu trả lời tự nhiên bằng tiếng Việt; khi không bật, Backend tự động chuyển về ML Core Fallback. \\
 \hline
 Volume \code{artifacts} & Gắn vào \code{/app/data/artifacts} & Lưu bền vững tệp ảnh Poster giao diện Sáng/Tối do Quản trị viên tải lên và dữ liệu lưu trữ cục bộ tách khỏi vòng đời container. \\
 \hline

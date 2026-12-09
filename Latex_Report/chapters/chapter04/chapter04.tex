@@ -4,7 +4,7 @@
 \chapter{HIỆN THỰC, TRIỂN KHAI VÀ ĐÁNH GIÁ HỆ THỐNG}
 \label{chap:implementation}
 
-Chương này trình bày cấu hình môi trường triển khai Docker 4 dịch vụ, minh họa thực tế giao diện OpenAPI, toàn bộ ứng dụng Người dùng React~19 và 7 trang Cổng Quản trị bằng ảnh chụp thực tế trên hệ thống đang vận hành, báo cáo kết quả thực nghiệm định lượng bộ nhớ đệm trên 18 biến khí tượng và tổng hợp kết quả bộ kiểm thử tự động (85 ca Backend và 26 ca Frontend).
+Chương này trình bày cấu hình môi trường triển khai Docker 4 dịch vụ (kèm máy chủ Ollama cục bộ tùy chọn cho ERA-3B), minh họa thực tế giao diện OpenAPI, ứng dụng Người dùng React~19 (gồm Bản đồ Leaflet, Dự báo 7 ngày, Gap-Fill và Khung chat Agent ERA v2) cùng 8 trang Cổng Quản trị bằng ảnh chụp thực tế, báo cáo kết quả thực nghiệm định lượng bộ nhớ đệm 18 biến, đánh giá Trợ lý AI tự huấn luyện ERA v2 và tổng hợp bộ kiểm thử tự động (114 ca Backend và 33 ca Frontend).
 
 % ------------------------------------------------------------------------------
 \section{Môi trường hiện thực và triển khai Docker Compose}
@@ -13,7 +13,7 @@ Chương này trình bày cấu hình môi trường triển khai Docker 4 dịc
 Hệ thống Weather Hub được đóng gói đồng nhất qua tệp \code{docker-compose.yml} gồm 4 dịch vụ chạy trên mạng nội bộ và hai volume dữ liệu bền vững (\code{postgres_data} và \code{artifacts}):
 \begin{itemize}[leftmargin=*, itemsep=2pt]
     \item \textbf{\code{postgres} (\code{postgres:16-alpine}):} Lưu trữ tập trung 3 vùng dữ liệu trong lược đồ \code{weatherhub} có kiểm tra sức khỏe \code{pg_isready}.
-    \item \textbf{\code{api} (Python~3.12 + FastAPI + Uvicorn, cổng \code{:8000}):} Chạy 17 mô-đun API Router, \code{BackgroundTasks}, \code{SharedOpenMeteoCache}, \code{Singleflight} và bộ lập lịch \code{APScheduler}, cung cấp điểm kiểm tra sức khỏe \code{GET /health}.
+    \item \textbf{\code{api} (Python~3.12 + FastAPI + Uvicorn, cổng \code{:8000}):} Chạy 19 mô-đun API Router, \code{BackgroundTasks}, \code{SharedOpenMeteoCache}, \code{Singleflight}, \code{APScheduler} và lõi suy luận \textbf{ERA ML Core} trên CPU (kết nối máy chủ Ollama cục bộ cổng \code{:11434} qua \code{host.docker.internal} khi chạy chế độ Hybrid), cung cấp điểm kiểm tra sức khỏe \code{GET /health}.
     \item \textbf{\code{app} (React~19 + TypeScript + Vite + Nginx, cổng \code{:8501}):} Biên dịch với \code{WEB_SURFACE=user}, cấu hình Nginx làm reverse proxy đồng nguồn \code{/api/} $\to$ \code{api:8000}.
     \item \textbf{\code{admin} (React~19 + TypeScript + Vite + Nginx, cổng \code{:8502}):} Biên dịch với \code{WEB_SURFACE=admin}, cách ly hoàn toàn cổng truy cập quản trị.
 \end{itemize}
@@ -34,10 +34,12 @@ FastAPI tự động sinh tài liệu tương tác Swagger UI tại \code{http:/
 
 Ứng dụng Người dùng được thiết kế theo ngôn ngữ giao diện tối giản, hỗ trợ chuyển đổi mượt hai chế độ Sáng/Tối, thanh tiêu đề hiển thị biểu tượng từng trang kèm mô tả ngắn, múi giờ \code{UTC+7}, chuông thông báo 3 tab và phản hồi nổi (\textit{Toast}) đơn kênh.
 
-\subsection{Trang chủ Poster động và Hộp thư thông báo 3 tab}
-\figref{fig:react_user_home} minh họa Trang chủ sau khi đăng nhập gồm ảnh bìa Poster thích ứng giao diện Sáng/Tối (cấu hình trực tiếp từ Cổng Quản trị), thẻ thông điệp luân phiên, biểu đồ xem nhanh 24 giờ gần nhất cho địa điểm được chọn và danh sách các bộ dữ liệu vừa thu thập. Khi nhấn biểu tượng chuông ở góc phải trên cùng (\figref{fig:react_user_notifications}), hộp thư thông báo phân tách rõ 3 tab (\textit{Tất cả}, \textit{Riêng tôi}, \textit{Hệ thống}) kèm số đếm chưa đọc độc lập.
+\subsection{Trang chủ Dự báo 7 ngày, Bản đồ Leaflet và Hộp thư thông báo 3 tab}
+\figref{fig:react_user_home} minh họa Trang chủ phiên bản hoàn thiện gồm bố cục 2 cột cân bằng: biểu đồ xem nhanh chuỗi lịch sử kết hợp \textbf{dự báo thời tiết 7 ngày} từ Open-Meteo, dải địa điểm đã ghim ưu tiên (đồng bộ thứ tự với Kho dữ liệu) và nút \textit{Bản đồ tất cả trạm}. Khi mở bản đồ (\figref{fig:react_user_leaflet_map}), thư viện \textbf{Leaflet} hiển thị toàn bộ các trạm đã thu thập trên lãnh thổ Việt Nam với mã màu phân biệt trạm đang xem, trạm đã ghim/tự động và trạm lưu trữ. Biểu tượng chuông ở góc phải trên cùng (\figref{fig:react_user_notifications}) mở hộp thư thông báo 3 tab (\textit{Tất cả}, \textit{Riêng tôi}, \textit{Hệ thống}) kèm số đếm chưa đọc độc lập.
 
-\screenshotfigure{react_user_home.png}{Giao diện Trang chủ Người dùng với Poster động, biểu đồ xem nhanh và dữ liệu gần đây.}{fig:react_user_home}{Chụp trang chủ User App trên cổng 8501.}
+\screenshotfigure{react_user_home.png}{Giao diện Trang chủ Người dùng bố cục 2 cột với biểu đồ xem nhanh, dự báo 7 ngày Open-Meteo và danh sách địa điểm ghim.}{fig:react_user_home}{Chụp trang chủ User App trên cổng 8501.}
+
+\screenshotfigure{react_user_leaflet_map.png}{Hộp thoại Bản đồ tương tác Leaflet hiển thị toàn bộ 17 trạm khí tượng đã thu thập trên lãnh thổ Việt Nam.}{fig:react_user_leaflet_map}{Chụp hộp thoại Bản đồ tất cả trạm trên User App.}
 
 \screenshotfigure{react_user_notifications.png}{Bảng chuông thông báo người dùng phân tách 3 tab (Tất cả, Riêng tôi, Hệ thống).}{fig:react_user_notifications}{Chụp chuông thông báo trên thanh tiêu đề User App.}
 
@@ -46,23 +48,25 @@ FastAPI tự động sinh tài liệu tương tác Swagger UI tại \code{http:/
 
 \screenshotpair{react_user_login.png}{Màn hình Đăng nhập bằng mật khẩu hoặc Google OAuth2/OIDC (1 chạm).}{react_user_profile.png}{Trang Hồ sơ cá nhân (\code{/profile}): quản lý định danh, đổi/gỡ Google, mật khẩu và phiên đang mở (đã che mờ phần tên email cá nhân).}{Giao diện xác thực và quản lý hồ sơ tài khoản cá nhân trên User App.}{fig:react_user_auth_profile}
 
-\subsection{Thu thập 18 biến Open-Meteo và Kho dữ liệu cá nhân}
-Tại trang \textit{Thu thập} (\figref{fig:react_user_collect}), người dùng chọn địa điểm theo tên (Open-Meteo Geocoding) hoặc nhập trực tiếp kinh--vĩ độ, chọn mốc thời gian nhanh (\textit{Hôm nay}, \textit{7 ngày gần nhất}, \textit{30 ngày gần nhất}, \textit{Tùy chọn}) và theo dõi tiến trình tải phân tầng trực tiếp (0--100\%, thăm dò mỗi 750~ms, hỗ trợ hủy tác vụ an toàn). Toàn bộ kết quả hoàn tất hiển thị trong \textit{Kho dữ liệu} (\figref{fig:react_user_library_pair}) với bộ lọc tìm kiếm, phân tách mục \textit{Đã ghim}, công tắc \textit{Cập nhật tự động} (giới hạn 5 lịch/tài khoản), bảng quan trắc gốc đầy đủ 18 biến, chỉ số độ phủ (706/706 -- 100\%) và hai nút tải trực tiếp \textit{Tải CSV} và \textit{Tải Excel} (\code{.xlsx}).
+\subsection{Thu thập 18 biến Open-Meteo, Kho dữ liệu nâng cao và Tải bù Gap-Fill}
+Tại trang \textit{Thu thập} (\figref{fig:react_user_collect}), người dùng chọn địa điểm theo tên (tự động gợi ý tỉnh/thành cấp cha khi không tìm thấy địa danh nhỏ), chọn trực tiếp trên bản đồ Leaflet hoặc nhập kinh--vĩ độ, theo dõi tiến trình tải phân tầng (0--100\%, thăm dò 750~ms, hỗ trợ hủy an toàn) và mở ngay hộp thoại \textit{Xem dữ liệu} khi tác vụ hoàn tất. Trong \textit{Kho dữ liệu} (\figref{fig:react_user_library_pair}), người dùng quản lý nhãn phân loại, thiết lập cảnh báo ngưỡng thời tiết tự động, xóa hàng loạt, kéo--thả xếp hạng thứ tự dữ liệu đã ghim (\code{\#1}--\code{\#4}, tự bật Live khi kéo lên trên bộ đang chạy tự động) và kiểm tra chi tiết từng bộ sưu tập. Với bộ dữ liệu có khoảng trống thời gian (như Hà Giang chỉ đạt 929/1.618 giờ -- 57\%), hộp thoại chi tiết liệt kê chính xác đoạn thiếu và cung cấp nút \textit{Tải bù 689 giờ thiếu} tự động theo dõi tiến độ và cập nhật nhãn sang \textit{Đủ dữ liệu} ngay khi hoàn tất.
 
 \screenshotfigure{react_user_collect.png}{Trang Thu thập 18 biến khí tượng Open-Meteo kèm thẻ trạng thái tác vụ mới nhất và lịch sử thu thập.}{fig:react_user_collect}{Chụp trang Thu thập trên User App.}
 
-\screenshotpair{react_user_library.png}{Danh sách Kho dữ liệu cá nhân với bộ lọc, bộ dữ liệu đã ghim và trạng thái lịch tự động (3/5).}{react_user_library_detail.png}{Chi tiết bộ dữ liệu: thông số độ phủ 100\%, điểm lưới GFS, bảng dữ liệu gốc 18 biến và nút Tải CSV / Tải Excel.}{Giao diện quản lý Kho dữ liệu và tra cứu chi tiết bộ sưu tập.}{fig:react_user_library_pair}
+\screenshotpair{react_user_library.png}{Kho dữ liệu tab Đã ghim: kéo--thả xếp hạng (\#1--\#4), bộ lọc nhãn, nút Cảnh báo ngưỡng và trạng thái Đủ dữ liệu / Tự động.}{react_user_library_gapfill.png}{Hộp thoại chi tiết bộ dữ liệu Hà Giang (57\%): hiển thị chính xác khoảng thiếu 696 giờ và nút Tải bù 689 giờ thiếu 1 chạm.}{Giao diện Kho dữ liệu nâng cao và cơ chế phát hiện -- tải bù khoảng thiếu (Gap-Fill).}{fig:react_user_library_pair}
 
-\subsection{Biểu đồ chuỗi thời gian và So sánh hai bộ dữ liệu theo khoảng trùng ngày}
-Trang \textit{Biểu đồ} (\figref{fig:react_user_charts_pair}) cung cấp bộ lọc đa biến, chọn chu kỳ gộp (theo giờ, ngày, tháng) và phương pháp tổng hợp phù hợp ngữ nghĩa vật lý. Đặc biệt, khi chuyển sang chế độ phân tích \textit{So sánh hai bộ dữ liệu}, hệ thống tự động lọc danh sách bộ dữ liệu thứ hai chỉ giữ các bộ có cùng biến và giao nhau về thời gian (\code{filterComparableCollections}), hiển thị rõ nhãn \textit{Khoảng ngày trùng hiển thị} (ví dụ 08/11--07/12/2026 giữa Vũng Tàu và Hà Giang) và vẽ hai chuỗi đồng bộ hoàn toàn trên cùng trục thời gian.
+\subsection{Biểu đồ chuỗi thời gian, So sánh trùng ngày và Trợ lý AI Khí tượng ERA v2}
+Trang \textit{Biểu đồ} (\figref{fig:react_user_charts_pair}) cung cấp bộ lọc đa biến, bộ chọn ngày giờ trực quan, tóm tắt cực trị khí hậu, lưu góc nhìn biểu đồ và 6 chế độ biểu đồ dẫn xuất (riêng chế độ \textit{So sánh hai bộ dữ liệu} tự động lọc ứng viên có khoảng ngày giao nhau và vẽ đồng bộ). Điểm nhấn nổi bật được minh họa tại \figref{fig:react_user_era_chat}: khi người dùng nhấn \textit{Phân tích bằng ERA} (hoặc mở biểu tượng mascot ERA kéo--thả), hệ thống chấm trực tiếp các điểm \textbf{Bất thường (ERA)} màu đỏ lên biểu đồ Plotly (Đà Nẵng -- 8.222 mốc giờ, phát hiện 7 bất thường, hạng độ phủ A -- 100\%, dự báo ML 24 giờ 25,0--29,5~\textdegree C), đồng thời \textbf{ERA-3B cục bộ} trình bày bài phân tích 4 mục chuẩn Markdown kèm thẻ tri thức RAG bấm để hỏi nhanh.
 
 \screenshotpair{react_user_charts.png}{Biểu đồ chuỗi thời gian tương tác Plotly theo giờ kèm bảng dữ liệu hiển thị và nút Tải CSV.}{react_user_compare.png}{Chế độ So sánh hai bộ dữ liệu: tự động lọc ứng viên trùng ngày và vẽ chính xác trên khoảng giao 08/11--07/12/2026.}{Giao diện trực quan hóa chuỗi thời gian và so sánh hai bộ dữ liệu theo khoảng ngày trùng.}{fig:react_user_charts_pair}
 
+\screenshotfigure{react_user_era_chat.png}{Trợ lý AI Khí tượng ERA v2 đang phân tích chuỗi nhiệt độ 2~m Đà Nẵng (8.222 mốc): vẽ 7 điểm bất thường màu đỏ lên Plotly và sinh phân tích 4 mục bằng mô hình ERA-3B cục bộ.}{fig:react_user_era_chat}{Chụp giao diện Agent Chat ERA v2 trên trang Biểu đồ.}
+
 % ------------------------------------------------------------------------------
-\section{Hiện thực Cổng Quản trị 7 phân hệ (React 19 -- Cổng 8502)}
+\section{Hiện thực Cổng Quản trị 8 phân hệ (React 19 -- Cổng 8502)}
 \label{sec:admin_portal_ui}
 
-Cổng Quản trị tách biệt hoàn toàn trên cổng \code{:8502}, tổ chức thành 7 trang chức năng nhất quán trong thanh điều hướng bên trái.
+Cổng Quản trị tách biệt hoàn toàn trên cổng \code{:8502}, tổ chức thành 8 trang chức năng nhất quán trong thanh điều hướng bên trái (bổ sung trang \textit{Trợ lý AI ERA} chuyên biệt).
 
 \subsection{Trang Tổng quan và Quản lý Tài khoản}
 \figref{fig:react_admin_overview_users} minh họa trang \textit{Tổng quan} (hiển thị trạng thái Backend API, nhịp quét Live Scheduler, 6 chỉ số vận hành, biểu đồ xu hướng thu thập 7 ngày, phân bố trạng thái lịch Live và nhật ký quản trị) và trang \textit{Tài khoản} (tìm kiếm, lọc theo trạng thái/vai trò, theo dõi số phiên mở, kho dữ liệu, số lịch Live và dung lượng từng tài khoản).
@@ -84,6 +88,11 @@ Cổng Quản trị tách biệt hoàn toàn trên cổng \code{:8502}, tổ ch�
 
 \screenshotpair{react_admin_notifications.png}{Trang Thông báo: soạn thông báo toàn hệ thống hoặc gửi riêng nhiều tài khoản kèm 4 tab lọc danh sách đã đăng.}{react_admin_system.png}{Trang Hệ thống: giám sát hiệu năng và bảo trì Bộ nhớ đệm dùng chung Open-Meteo (55.251 bản ghi, 27,9~MB).}{Giao diện quản lý Thông báo mục tiêu và Bảo trì Bộ nhớ đệm trên Cổng Quản trị.}{fig:react_admin_notif_sys}
 
+\subsection{Trang Quản trị Trợ lý AI ERA (510 thẻ tri thức)}
+\figref{fig:react_admin_era} minh họa trang quản trị thứ 8 (\code{/era}) với dải trạng thái hạ tầng 3 khối: \textbf{Tầng 1 ML Core (CPU)} sẵn sàng, \textbf{Tầng 2 LLM Cục bộ} đang vận hành mô hình \code{weatherhub-era} (chế độ Hybrid GPU) và \textbf{Kho tri thức RAG} (510/510 thẻ đang bật). Quản trị viên có thể theo dõi số lượt gọi 7 ngày, tỷ lệ thành công (100\%), độ trễ trung bình, tìm kiếm -- lọc theo 5 nhóm, thêm/sửa/bật--tắt từng thẻ tri thức và xem nhật ký sử dụng chi tiết có phân trang.
+
+\screenshotfigure{react_admin_era.png}{Trang Quản trị Trợ lý AI ERA (\code{/era}): giám sát hạ tầng lai 2 tầng, thống kê vận hành 7 ngày và quản lý kho 510 thẻ tri thức RAG.}{fig:react_admin_era}{Chụp trang Quản trị ERA trên Cổng Quản trị cổng 8502.}
+
 % ------------------------------------------------------------------------------
 \section{Đánh giá thực nghiệm Shared Cache, Gap-Filling và Singleflight trên 18 biến}
 \label{sec:cache_eval}
@@ -102,25 +111,54 @@ Kết quả đo thực tế được tổng hợp trong \tabref{tab:cache_single
 Số liệu thực nghiệm khẳng định rõ ba lợi ích kỹ thuật: (1) ở chế độ trúng đệm toàn phần, hệ thống loại bỏ hoàn toàn 100\% lượt gọi HTTP ra Open-Meteo và cắt giảm \textbf{82,8\%} thời gian phản hồi trung vị (từ 198,12~ms còn 34,02~ms); (2) ở chế độ bù khoảng trống khi đã có sẵn 24/30 ngày, \textit{Gap-Filling} chỉ tải đúng 6 ngày thiếu (giảm \textbf{80\%} số ngày cần yêu cầu từ API ngoài); và (3) khi 5 người dùng yêu cầu đồng thời cùng một bộ dữ liệu, \textit{Singleflight} gộp 5 yêu cầu thành duy nhất \textbf{1 lượt gọi HTTP} (giảm 80\% tải đồng thời) với độ trễ trung vị 199,35~ms gần tương đương 1 yêu cầu đơn lẻ.
 
 % ------------------------------------------------------------------------------
+\section{Đánh giá thực nghiệm Trợ lý AI tự huấn luyện ERA v2}
+\label{sec:era_eval}
+
+Toàn bộ kết quả huấn luyện và kiểm định Trợ lý AI ERA v2 được xuất tự động bởi hai kịch bản \code{ml/eval_layer1.py} và \code{ml/eval/benchmark_era.py} (lưu vết tại \code{ml/artifacts/layer1_metrics.json} và \code{ml/artifacts/era_benchmark_fallback.json}). Tập dữ liệu huấn luyện sạch gồm \textbf{1.400.480 bản ghi giờ} tại 8 trạm Việt Nam; tập đánh giá hội thoại gồm \textbf{200 kịch bản} chia 5 nhóm (80 phân tích biểu đồ đơn, 30 hỏi đáp biểu đồ, 40 so sánh hai trạm, 20 từ chối câu hỏi ngoài phạm vi và 30 hỏi đáp tri thức). Kết quả đo thực tế tổng hợp trong \tabref{tab:era_v2_eval}.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả đánh giá định lượng mô hình ML Core (Tầng 1) và Benchmark 200 kịch bản của Trợ lý AI ERA v2.}
+\label{tab:era_v2_eval}
+{\footnotesize\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|L{4.0cm}|L{3.5cm}|L{2.2cm}|Y|}
+\hline
+\textbf{Hạng mục đánh giá} & \textbf{Chỉ số thực đo} & \textbf{Mục tiêu} & \textbf{Nhận xét kỹ thuật} \\
+\hline
+Phát hiện bất thường (\code{anomaly_models.joblib}, 1,26~MB) & Precision = 1,0000; Recall = 0,9760; \textbf{$F_1$ = 0,9879} & $F_1 \ge 0,80$ & Phát hiện đúng 163/167 điểm tiêm bất thường, 0 cảnh báo giả (\textit{false positive}). \\
+\hline
+Dự báo nhiệt độ 2~m 24 giờ (\code{forecast_24h.joblib}, 6,32~MB) & Giảm MAE TB \textbf{+34,23\%} vs Diurnal Naive (1h: MAE 0,26~\textdegree C, $R^2=0,995$, +75,94\%) & $\ge +15,0\%$ & Vượt chuẩn ở cả 5 tầm nhìn (1h/3h/6h/12h/24h); gió 1h cải thiện +70,77\%, mưa 1h cải thiện +60,64\%. \\
+\hline
+Độ trễ suy luận ML Core (CPU) & \textbf{52,18~ms} / chuỗi 720 giờ & $\le 150$~ms & Chạy mượt trong container \code{api} không cần GPU; đáp ứng ngay khi mở biểu đồ. \\
+\hline
+Benchmark 200 kịch bản (ML Core Fallback) & \textbf{200/200 (100,0\%)} trên cả 5 nhóm; TB 0,17~ms, p95 0,75~ms & $\ge 95$--97\% & Đạt 100\% độ trung thực số liệu, 100\% cảnh báo độ phủ thấp và 100\% từ chối ngoài phạm vi. \\
+\hline
+Vận hành Local LLM (\code{ERA-VN-3B} Ollama) & GGUF Q4\_K\_M 1,80~GB; 2,2~GB VRAM (100\% GPU RTX 3050 Ti) & Chạy cục bộ 4~GB VRAM & Ghi nhận 61 lượt dùng thực tế trên hệ thống (100\% thành công, 0\% phụ thuộc API đám mây). \\
+\hline
+\end{tabularx}
+}
+\end{table}
+
+% ------------------------------------------------------------------------------
 \section{Đánh giá vận hành Live Scheduler, Xác thực OAuth và Kiến trúc SOLID}
 \label{sec:ops_solid_eval}
 
 \begin{itemize}[leftmargin=*, itemsep=2pt]
     \item \textbf{Hiệu quả bộ lập lịch Live Refresh và Adaptive Backoff:} Trên dữ liệu vận hành ghi nhận tại \figref{fig:react_admin_collections_live}, các tài khoản không hoạt động quá 7 ngày (như bộ dữ liệu Đà Nẵng và Cần Thơ) đã được bộ lập lịch tự động chuyển sang trạng thái \textit{Tự tắt (7 ngày)} và phát thông báo riêng cho chủ sở hữu, giữ tải ước tính thực tế ổn định ở mức 56 lượt/ngày cho 3 lịch đang hoạt động chuẩn.
     \item \textbf{Độ an toàn luồng Google OAuth2/OIDC và Thông báo riêng:} Toàn bộ các ràng buộc chống giả mạo \code{state}/\code{nonce}, đổi vé 1 lần kèm \code{verifier}, khóa nguyên tử \code{pg_advisory_xact_lock} khi đổi Gmail giữ nguyên \code{user_id}, chặn tài khoản Admin liên kết Google và cô lập thông báo riêng theo \code{recipient_user_id} đều được kiểm chứng tự động ở cả lớp dịch vụ và lớp HTTP API.
-    \item \textbf{Kiểm định kiến trúc SOLID:} Sau quá trình tái cấu trúc ghi nhận tại \code{docs/SOLID_AUDIT.md}, toàn bộ 17 tệp router và 4 Mixin lưu trữ đều tuân thủ nguyên tắc đơn trách nhiệm và đảo ngược phụ thuộc, giúp mở rộng các tính năng mới (Google OAuth, Hồ sơ, Thông báo mục tiêu, Poster Sáng/Tối) mà không phải phá vỡ cấu trúc lõi hay các hợp đồng API hiện có.
+    \item \textbf{Kiểm định kiến trúc SOLID:} Sau quá trình tái cấu trúc ghi nhận tại \code{docs/SOLID_AUDIT.md}, toàn bộ 19 tệp router và các Mixin/Repository lưu trữ đều tuân thủ nguyên tắc đơn trách nhiệm và đảo ngược phụ thuộc, giúp mở rộng mượt các phân hệ lớn (Google OAuth, Hồ sơ, Thông báo mục tiêu, Cảnh báo ngưỡng, Gap-Fill, Poster Sáng/Tối và Trợ lý AI ERA v2) mà không phá vỡ hợp đồng API hiện có.
 \end{itemize}
 
 % ------------------------------------------------------------------------------
 \section{Kết quả kiểm thử tự động toàn hệ thống}
 \label{sec:automated_testing}
 
-Toàn bộ bộ kiểm thử của Weather Hub vận hành \textbf{100\% ngoại tuyến} (không phụ thuộc Internet hay tài khoản Google thật) thông qua các đối tượng giả lập có kiểm soát, đạt tổng cộng \textbf{111 ca kiểm thử vượt qua 100\%}:
+Toàn bộ bộ kiểm thử của Weather Hub vận hành \textbf{100\% ngoại tuyến} (không phụ thuộc Internet, Ollama trực tiếp hay tài khoản Google thật) thông qua các đối tượng giả lập có kiểm soát, đạt tổng cộng \textbf{147 ca kiểm thử vượt qua 100\%}:
 \begin{itemize}[leftmargin=*, itemsep=2pt]
-    \item \textbf{Kiểm thử Backend (\code{pytest -q}):} \textbf{85/85 ca kiểm thử đạt} trên 14 tệp kiểm thử trong thư mục \code{tests/} (0 lỗi, 0 bỏ qua), bao phủ xác thực, vé Handoff, Google OAuth, hồ sơ/đổi Gmail, thông báo riêng/tự động, Poster, 18 biến Open-Meteo, chuẩn hóa khí tượng, xuất Excel chống Formula Injection, Live Refresh, phân tích thống kê và hồi quy bảo mật.
-    \item \textbf{Kiểm thử Frontend (\code{npm test} trong \code{web/}):} \textbf{26/26 ca kiểm thử đạt} trên 4 tệp (\code{api.test.mjs}, \code{pins.test.mjs}, \code{toast.test.mjs}, \code{variableCatalog.test.mjs}), đồng thời kiểm tra kiểu tĩnh \code{npm run typecheck} (\code{tsc --noEmit}) và đóng gói sản xuất \code{npm run build} (Vite) đều hoàn tất không có lỗi.
+    \item \textbf{Kiểm thử Backend (\code{pytest -q}):} \textbf{114/114 ca kiểm thử đạt} trên 20 tệp kiểm thử trong thư mục \code{tests/} (0 lỗi, 0 bỏ qua), bao phủ xác thực, vé Handoff, Google OAuth, hồ sơ/đổi Gmail, thông báo riêng/tự động, cảnh báo ngưỡng, Poster, 18 biến Open-Meteo, chuẩn hóa khí tượng, xuất Excel chống Formula Injection, Live Refresh, phân tích thống kê, trích xuất đặc trưng ML, phát hiện bất thường, bộ dữ liệu/API/benchmark ERA v2 và hồi quy bảo mật.
+    \item \textbf{Kiểm thử Frontend (\code{npm test} trong \code{web/}):} \textbf{33/33 ca kiểm thử đạt} trên 6 tệp (\code{api.test.mjs}, \code{climateInsights.test.mjs}, \code{pins.test.mjs}, \code{tablePagination.test.mjs}, \code{toast.test.mjs}, \code{variableCatalog.test.mjs}), đồng thời kiểm tra kiểu tĩnh \code{npm run typecheck} (\code{tsc -b}) và đóng gói sản xuất \code{npm run build} (Vite) đều hoàn tất không có lỗi.
 \end{itemize}
 
-\tabref{tab:test_matrix} trình bày 12 ca kiểm thử đại diện trích nguyên văn định danh từ kho mã nguồn.
+\tabref{tab:test_matrix} trình bày 15 ca kiểm thử đại diện trích nguyên văn định danh từ kho mã nguồn.
 
 \input{tables/chapter04/tab_test_matrix.tex}

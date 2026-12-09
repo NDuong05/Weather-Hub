@@ -4,7 +4,7 @@
 \chapter{DANH MỤC ĐẦY ĐỦ CÁC ĐẦU CUỐI REST API}
 \label{app:api_catalog}
 
-Phụ lục này tổng hợp các đầu cuối REST API chính thức do FastAPI Backend (\code{backend/app/api/}, 17 tệp mô-đun) cung cấp trên cổng \code{:8000} và được Nginx chuyển tiếp đồng nguồn qua tiền tố \code{/api/} từ hai cổng giao diện \code{:8501} (Người dùng) và \code{:8502} (Quản trị viên). Tài liệu tương tác chuẩn OpenAPI~3.1 được phục vụ trực tiếp tại \code{GET /docs}.
+Phụ lục này tổng hợp các đầu cuối REST API chính thức do FastAPI Backend (\code{backend/app/api/}, 19 tệp mô-đun) cung cấp trên cổng \code{:8000} và được Nginx chuyển tiếp đồng nguồn qua tiền tố \code{/api/} từ hai cổng giao diện \code{:8501} (Người dùng) và \code{:8502} (Quản trị viên). Tài liệu tương tác chuẩn OpenAPI~3.1 được phục vụ trực tiếp tại \code{GET /docs}.
 
 {\footnotesize\renewcommand{\arraystretch}{1.15}
 \begin{longtable}{|L{1.8cm}|L{4.8cm}|L{1.8cm}|L{4.6cm}|}
@@ -104,8 +104,30 @@ GET / PUT & \code{/api/v1/collections/{id}/live} & User & Xem hoặc bật/tắt
 \hline
 POST & \code{/api/v1/collections/{id}/refresh} & User & Kích hoạt tải bổ sung thủ công ngay lập tức cho bộ dữ liệu. \\
 \hline
+POST & \code{/api/v1/collections/{id}/fill-gaps} & User & Gửi tác vụ nền tải bù toàn bộ khoảng giờ thiếu của bộ dữ liệu Open-Meteo. \\
+\hline
 
-\multicolumn{4}{|l|}{\textbf{7. Quản lý Poster Trang chủ (\code{poster.py})}} \\
+\multicolumn{4}{|l|}{\textbf{7. Dự báo 7 ngày, Nhãn/Ghi chú \& Cảnh báo ngưỡng (\code{user_features.py})}} \\
+\hline
+GET & \code{/api/v1/forecast} & Công khai / User & Lấy dự báo thời tiết 7 ngày theo giờ/ngày từ Open-Meteo theo tọa độ. \\
+\hline
+GET / PUT & \code{/api/v1/collections-meta*} & User & Quản lý tên gợi nhớ, ghi chú và nhãn phân loại cho các bộ dữ liệu cá nhân. \\
+\hline
+GET / POST / PATCH / DELETE & \code{/api/v1/alerts*} & User & Tạo, bật/tắt, kiểm tra ngay và xóa quy tắc cảnh báo ngưỡng thời tiết tự động. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{8. Trợ lý AI Khí tượng tự huấn luyện ERA v2 (\code{era.py})}} \\
+\hline
+GET & \code{/api/v1/era/status} & User / Admin & Báo trạng thái 2 tầng (ML Core, Ollama \code{weatherhub-era}), chế độ Hybrid/Fallback và số thẻ RAG. \\
+\hline
+POST & \code{/api/v1/era/analyze-chart} & User & Chạy ML Core (bất thường, xu hướng, độ phủ A--D, dự báo 24h) cho biểu đồ đơn hoặc so sánh. \\
+\hline
+POST & \code{/api/v1/era/chat} & User & Hội thoại phân tích biểu đồ, tra cứu 510 thẻ RAG và dự báo 7 ngày (Hybrid LLM / ML Fallback). \\
+\hline
+GET / POST / PUT / DELETE & \code{/api/v1/era/admin/*} & Admin & Quản trị kho 510 thẻ tri thức ERA và xem thống kê lượt gọi, tỷ lệ thành công, độ trễ 7 ngày. \\
+\hline
+
+\multicolumn{4}{|l|}{\textbf{9. Quản lý Poster Trang chủ (\code{poster.py})}} \\
 \hline
 GET & \code{/api/v1/poster} & Công khai & Đọc cấu hình ảnh Sáng/Tối, tọa độ căn góc và thẻ xoay Poster. \\
 \hline
@@ -116,7 +138,7 @@ GET / PUT & \code{/api/v1/auth/admin/poster} & Admin & Đọc hoặc lưu cấu 
 POST & \code{/api/v1/auth/admin/poster/image} & Admin & Tải ảnh PNG/JPG/WebP ($\le 5$~MB), xác thực chữ ký nhị phân tệp ảnh. \\
 \hline
 
-\multicolumn{4}{|l|}{\textbf{8. Quản trị 7 phân hệ (\code{admin_users.py}, \code{admin_system.py}, \code{admin_operations.py})}} \\
+\multicolumn{4}{|l|}{\textbf{10. Quản trị Hệ thống (\code{admin_users.py}, \code{admin_system.py}, \code{admin_operations.py})}} \\
 \hline
 GET / POST & \code{/api/v1/auth/users} & Admin & Liệt kê, lọc và tạo mới tài khoản người dùng. \\
 \hline

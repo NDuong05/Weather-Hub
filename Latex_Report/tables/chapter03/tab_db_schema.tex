@@ -34,5 +34,10 @@
 \code{collections}, \code{collection_observations} & \code{id} (RLS theo \code{user_id}) & Kho dữ liệu cá nhân theo từng lần thu thập: metadata gồm \code{collected_intervals}, đơn vị chuẩn hóa, quan trắc giờ và các bảng con \code{collection_variables}, \code{collection_grids}, \code{collection_quality_issues}. \\
 \hline
 \code{download_jobs} & \code{job_id} (RLS theo \code{user_id}) & Theo dõi trạng thái tác vụ nền (\code{queued}/\code{running}/\code{completed}/\code{failed}/\code{cancelled}), tiến độ đơn điệu \code{progress} (\code{0..100}), cờ \code{merged} và khóa chống trùng \code{request_key}. \\
+\hline
+\code{user_collection_meta}, \code{user_weather_alerts} & (\code{user_id}, \code{collection_id}) / \code{id} & Lưu tên gợi nhớ, ghi chú, nhãn phân loại cho bộ dữ liệu và quy tắc cảnh báo ngưỡng thời tiết tự động gắn với hộp thư thông báo. \\
+\hline
+\code{era_knowledge_cards}, \code{era_usage_logs} & \code{id} (PK) & Lưu 510 thẻ tri thức RAG tiếng Việt (\code{title}, \code{keywords}, \code{summary}, \code{is_builtin}, \code{is_active}) và nhật ký đo độ trễ/tỷ lệ thành công Trợ lý AI ERA v2. \\
+\hline
 \end{longtable}
 }

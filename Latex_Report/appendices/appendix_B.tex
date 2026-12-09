@@ -59,6 +59,11 @@ ADMIN_PUBLIC_URL=http://localhost:8502
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 # GOOGLE_REDIRECT_URI tu dong suy dien: ${PUBLIC_APP_URL}/api/v1/auth/google/callback
+
+# --- Tro ly AI Khi tuong cuc bo ERA v2 (tuy chon GPU qua Ollama) ---
+ERA_ENABLED=true
+ERA_OLLAMA_URL=http://host.docker.internal:11434
+ERA_OLLAMA_MODEL=weatherhub-era
 \end{lstlisting}
 
 Khi chuyển hệ thống từ máy cục bộ sang tên miền HTTPS (hoặc tunnel thử nghiệm) hay chuyển ngược lại, chỉ cần chạy kịch bản một lệnh tại thư mục gốc dự án:
@@ -79,11 +84,14 @@ Khi chuyển hệ thống từ máy cục bộ sang tên miền HTTPS (hoặc tu
 
 Toàn bộ bộ kiểm thử đều chạy ngoại tuyến không cần kết nối Internet hay cơ sở dữ liệu sản xuất:
 
-\begin{lstlisting}[language=bash, caption={Chạy kiểm thử Backend (85 ca pytest) và Frontend (26 ca Node test + build).}]
-# 1. Kiem thu Backend (14 tep trong tests/, 85 ca kiem thu)
+\begin{lstlisting}[language=bash, caption={Chạy kiểm thử Backend (114 ca pytest), Benchmark ERA (200 mẫu) và Frontend (33 ca Node test + build).}]
+# 1. Kiem thu Backend (20 tep trong tests/, 114 ca kiem thu)
 pytest -q
 
-# 2. Kiem tra kieu tinh TypeScript, build Vite va 26 ca kiem thu Frontend
+# 2. Danh gia Benchmark 200 kich ban cua Tro ly AI ERA v2 (ML Core fallback)
+python -m ml.eval.benchmark_era --mode fallback
+
+# 3. Kiem tra kieu tinh TypeScript, build Vite va 33 ca kiem thu Frontend
 npm --prefix web run typecheck
 npm --prefix web run build
 npm --prefix web test

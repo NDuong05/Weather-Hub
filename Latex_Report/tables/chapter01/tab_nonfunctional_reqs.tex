@@ -18,9 +18,11 @@ NFR-03 & Tính nguyên tử \& Khôi phục lỗi & Giai đoạn lưu bộ dữ 
 \hline
 NFR-04 & Bảo mật xác thực \& Dữ liệu & Mật khẩu băm bằng Argon2id (RFC~9106); phiên lưu băm SHA-256; OAuth2/OIDC kiểm tra \code{state}, \code{nonce}, cookie \code{HttpOnly} và vé 1 lần SHA-256 \code{challenge/verifier}; chặn Admin dùng Google OAuth; vô hiệu hóa Formula Injection khi xuất CSV/Excel. \\
 \hline
-NFR-05 & Kiến trúc SOLID \& Khả năng bảo trì & Phân tầng rõ ràng \code{api} $\to$ \code{services} $\to$ \code{domain} / \code{providers} / \code{storage}; tách 17 mô-đun router và 4 Mixin lưu trữ; độ phủ kiểm thử tự động 100\% ngoại tuyến (85 test Backend + 26 test Frontend). \\
+NFR-05 & Kiến trúc SOLID \& Khả năng bảo trì & Phân tầng rõ ràng \code{api} $\to$ \code{services} $\to$ \code{domain} / \code{providers} / \code{storage}; tách 19 mô-đun router và hệ thống Mixin/Repository độc lập; độ phủ kiểm thử tự động 100\% ngoại tuyến (114 test Backend + 33 test Frontend). \\
 \hline
-NFR-06 & Trải nghiệm người dùng \& Triển khai & Giao diện React~19 mượt với chế độ Sáng/Tối đồng bộ, thanh tiến trình trực tiếp 750~ms, thông báo nổi Toast đơn kênh, hộp thoại Portal căn giữa và chuyển đổi môi trường Local/Domain chỉ bằng một biến \code{PUBLIC_APP_URL}. \\
+NFR-06 & Trải nghiệm người dùng \& Triển khai & Giao diện React~19 mượt với chế độ Sáng/Tối đồng bộ, thanh tiến trình trực tiếp 750~ms, bộ chọn ngày giờ trực quan, thông báo nổi Toast đơn kênh, hộp thoại Portal căn giữa và chuyển đổi môi trường Local/Domain chỉ bằng một biến \code{PUBLIC_APP_URL}. \\
+\hline
+NFR-07 & Độ tin cậy \& Tự chủ của AI cục bộ & Trợ lý AI ERA v2 chạy hoàn toàn cục bộ (không phụ thuộc khóa API trả phí): Tầng 1 ML Core suy luận CPU $< 150$~ms (thực đo 52,18~ms / 720 giờ), tự động chuyển về chế độ ML Core dự phòng khi tắt Ollama và đạt 100\% trung thực số liệu trên bộ benchmark 200 mẫu. \\
 \hline
 \end{tabularx}
 \end{table}

@@ -3,7 +3,7 @@
 % ==============================================================================
 {\footnotesize\renewcommand{\arraystretch}{1.12}
 \begin{longtable}{|L{2.5cm}|L{5.1cm}|L{4.8cm}|C{1.3cm}|}
-\caption{Ma trận các ca kiểm thử tự động đại diện trích từ bộ kiểm thử thực tế (85 ca Backend \code{pytest} và 26 ca Frontend Node test, tỷ lệ đạt 100\%).}
+\caption{Ma trận các ca kiểm thử tự động đại diện trích từ bộ kiểm thử thực tế (114 ca Backend \code{pytest} và 33 ca Frontend Node test, tỷ lệ đạt 100\%).}
 \label{tab:test_matrix} \\
 \hline
 \textbf{Nhóm kiểm chứng} & \textbf{Tệp \& Định danh ca kiểm thử thực tế} & \textbf{Nội dung xác minh chính} & \textbf{Kết quả} \\
@@ -37,8 +37,14 @@ Live Refresh \& Backoff & \code{tests/test_live_refresh_and_google_auth.py::test
 \hline
 Phân tích thống kê & \code{tests/test_stored_climate_and_analysis.py::test_climate_analysis_statistics_trend_anomaly_and_compare} & Kiểm định thống kê mô tả, xu hướng tuyến tính OLS, phát hiện bất thường z-score và so sánh hai bộ dữ liệu. & Đạt \\
 \hline
-Cô lập phiên \& Bảo mật & \code{tests/test_security_regressions.py::test_request_identity_and_passive_activity_are_isolated} & Cách ly danh tính người dùng giữa các yêu cầu đồng thời và bảo đảm bề mặt API tối giản đúng phạm vi triển khai. & Đạt \\
+Cô lập phiên \& Bảo mật & \code{tests/test_security_regressions.py::test_legacy_agent_routes_removed_and_local_era_registered} & Cách ly danh tính đồng thời, xác nhận loại bỏ agent cũ và đăng ký an toàn các đầu cuối ERA v2 cục bộ. & Đạt \\
 \hline
-Frontend Lọc trùng ngày & \code{web/tests/variableCatalog.test.mjs} (cùng \code{api.test.mjs}, \code{pins.test.mjs}, \code{toast.test.mjs}) & Kiểm thử 26 ca Frontend: giao khoảng ngày so sánh (\code{intersectTimeRanges}, \code{filterComparableCollections}), chuẩn hóa biến, ghim và Toast. & Đạt \\
+ERA ML Core \& Đặc trưng & \code{tests/test_ml_features.py}, \code{tests/test_ml_anomaly.py} & Kiểm định chuyển đổi đơn vị khí tượng, trích xuất đặc trưng trượt và phát hiện điểm bất thường trên chuỗi giờ. & Đạt \\
+\hline
+ERA API \& 510 thẻ RAG & \code{tests/test_era_api.py}, \code{tests/test_era_dataset.py} & Kiểm chứng hợp đồng \code{/api/v1/era/*}, cơ chế fallback khi Ollama tắt, quản trị thẻ tri thức và chống rò rỉ dữ liệu huấn luyện. & Đạt \\
+\hline
+ERA Benchmark 200 mẫu & \code{tests/test_era_benchmark.py} & Xác minh độ trung thực số liệu, cảnh báo độ phủ và tỷ lệ từ chối ngoài phạm vi trên bộ đánh giá chuẩn hóa. & Đạt \\
+\hline
+Frontend UI \& Tiện ích & \code{web/tests/*.test.mjs} (6 tệp: \code{api}, \code{climateInsights}, \code{pins}, \code{tablePagination}, \code{toast}, \code{variableCatalog}) & Kiểm thử 33 ca Frontend: lọc trùng ngày so sánh, tóm tắt cực trị khí hậu, phân trang bảng, ghim ưu tiên, phiên và Toast. & Đạt \\
 \end{longtable}
 }

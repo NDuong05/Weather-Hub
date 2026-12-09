@@ -10,7 +10,7 @@
 \hline
 \textbf{Vùng dữ liệu} & \textbf{Cơ chế cô lập \& Quyền} & \textbf{Phạm vi bảng và mục đích lưu trữ} \\
 \hline
-Vùng 1: Quản trị, Xác thực \& Thông báo & Quyền vai trò \code{weatherhub_runtime}; kiểm soát \code{user_id} và RBAC ở dịch vụ & Lưu tài khoản (\code{users}), phiên Bearer (\code{auth_sessions}), vé bàn giao (\code{admin_handoffs}), định danh/vé/ý định Google OAuth, lịch Live (\code{collection_live_schedules}), thông báo chung--riêng--tự động, nhật ký quản trị và cấu hình hệ thống (Poster JSON). \\
+Vùng 1: Quản trị, Xác thực, Thông báo \& ERA & Quyền vai trò \code{weatherhub_runtime}; kiểm soát \code{user_id} và RBAC ở dịch vụ & Lưu tài khoản (\code{users}), phiên Bearer (\code{auth_sessions}), vé bàn giao, Google OAuth, lịch Live, thông báo chung--riêng--tự động, nhãn/cảnh báo ngưỡng người dùng (\code{user_collection_meta}, \code{user_weather_alerts}), kho 510 thẻ tri thức và nhật ký Trợ lý AI (\code{era_knowledge_cards}, \code{era_usage_logs}). \\
 \hline
 Vùng 2: Bộ nhớ đệm dùng chung & Dùng chung toàn hệ thống (không gắn \code{user_id}); dữ liệu trực tiếp có TTL 1800 giây & Lưu ánh xạ tọa độ yêu cầu $\to$ điểm lưới GFS (\code{shared_location_grids}) và quan trắc 18 biến theo giờ (\code{shared_hourly_observations}) phục vụ \textit{Gap-Filling} và tái sử dụng giữa mọi tài khoản. \\
 \hline

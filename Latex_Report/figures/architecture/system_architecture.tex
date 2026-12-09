@@ -19,13 +19,13 @@
     % Presentation Layer (Top - 2 React 19 + Nginx containers)
     \node[box, text width=6.1cm] (uapp) at (-4.8, 5.95) {
         \textbf{User App (React 19 + Nginx :8501)}\\
-        \scriptsize Trang chủ Poster -- Thu thập -- Kho -- Biểu đồ -- Hồ sơ\\
+        \scriptsize Trang chủ -- Bản đồ Leaflet -- Kho -- Biểu đồ -- ERA Chat\\
         \scriptsize Reverse Proxy đồng nguồn \texttt{/api/} $\to$ \texttt{api:8000}
     };
     \node[box, text width=6.1cm] (aapp) at (4.8, 5.95) {
         \textbf{Admin Portal (React 19 + Nginx :8502)}\\
-        \scriptsize 7 trang: Tổng quan -- Tài khoản -- Thu thập -- Live\\
-        \scriptsize Thông báo -- Quản lý Poster -- Hệ thống Cache
+        \scriptsize 8 trang: Tổng quan -- Tài khoản -- Thu thập -- Live\\
+        \scriptsize Quản trị ERA -- Thông báo -- Poster -- Cache
     };
 
     % Backend Container (SOLID layered FastAPI)
@@ -33,14 +33,14 @@
     \node[font=\sffamily\bfseries\small, text=NavyPrimary] at (0, 3.18) {FastAPI Backend (:8000) -- Kiến trúc phân tầng SOLID (\texttt{backend/app/})};
 
     \node[subbox, text width=3.45cm] (api) at (-6.0, 1.65) {
-        \textbf{API Routers (17 tệp)}\\
-        \scriptsize auth, google\_auth, profile,\\
-        \scriptsize admin\_*, poster, collections
+        \textbf{API Routers (19 tệp)}\\
+        \scriptsize auth, google\_auth, era,\\
+        \scriptsize user\_features, admin\_*
     };
     \node[subbox, text width=3.45cm] (svc) at (-2.0, 1.65) {
-        \textbf{Services \& Domain}\\
+        \textbf{Services \& ML Core}\\
         \scriptsize DownloadJob, LiveRefresh,\\
-        \scriptsize 18 biến, Analysis, Export
+        \scriptsize ERA ML Core (CPU $<55$ms)
     };
     \node[subbox, text width=3.45cm] (prov) at (2.0, 1.65) {
         \textbf{Providers \& Cache}\\
@@ -50,7 +50,7 @@
     \node[subbox, text width=3.45cm] (repo) at (6.0, 1.65) {
         \textbf{Storage Repositories}\\
         \scriptsize AuthRepo (4 Mixins),\\
-        \scriptsize Collection, Climate, Job
+        \scriptsize Collection, Era, Alerts
     };
 
     \node[widebox, draw=TealAccent, text width=7.4cm] (bg) at (-4.0, -0.68) {
@@ -86,16 +86,21 @@
         \scriptsize \& Tệp lưu trữ cục bộ
     };
 
-    % External APIs (Right)
-    \node[ext] (ext_om) at (13.3, 2.15) {
+    % External APIs & Local LLM (Right)
+    \node[ext, minimum height=1.5cm] (ext_om) at (13.3, 2.55) {
         \textbf{Open-Meteo API}\\
         \scriptsize Historical Forecast (GFS Global)\\
-        \scriptsize Forecast API \& Geocoding
+        \scriptsize Forecast 7 ngày \& Geocoding
     };
-    \node[ext] (ext_gg) at (13.3, -0.65) {
+    \node[ext, minimum height=1.45cm] (ext_gg) at (13.3, 0.35) {
         \textbf{Google Identity}\\
         \scriptsize OAuth 2.0 Authorization\\
         \scriptsize OpenID Connect ID Token
+    };
+    \node[ext, draw=TealAccent, fill=SoftTint, minimum height=1.55cm] (ext_ai) at (13.3, -1.95) {
+        \textbf{Ollama Local LLM (:11434)}\\
+        \scriptsize \texttt{weatherhub-era} (Qwen2.5-3B)\\
+        \scriptsize GGUF Q4\_K\_M 1,80 GB (GPU)
     };
 
     % Arrows
@@ -114,8 +119,9 @@
     \draw[darr] (2.6, -1.95) -- (db3.north);
     \draw[darr] (6.7, -1.95) -- (vol.north);
 
-    \draw[darr] (8.4, 2.15) -- node[lbl, above=1pt] {HTTPS JSON} (ext_om.west);
-    \draw[darr] (8.4, -0.65) -- node[lbl, above=1pt] {OIDC / Token} (ext_gg.west);
+    \draw[darr] (8.4, 2.55) -- node[lbl, above=1pt] {HTTPS JSON} (ext_om.west);
+    \draw[darr] (8.4, 0.35) -- node[lbl, above=1pt] {OIDC / Token} (ext_gg.west);
+    \draw[darr] (8.4, -1.65) -- node[lbl, above=1pt] {Local HTTP (Hybrid)} (ext_ai.west);
 \end{tikzpicture}%
 }
 \caption{Kiến trúc tổng thể 4 dịch vụ Docker, phân tầng SOLID và lưu trữ PostgreSQL~16 của Weather Hub.}

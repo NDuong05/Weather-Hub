@@ -4,7 +4,7 @@
 \chapter{THIẾT KẾ KIẾN TRÚC VÀ CHI TIẾT HỆ THỐNG}
 \label{chap:design}
 
-Chương này trình bày chi tiết thiết kế kiến trúc 4 dịch vụ Docker, phân tầng mã nguồn theo nguyên lý SOLID, thiết kế cơ sở dữ liệu 3 vùng trên PostgreSQL~16, các thuật toán lõi (thu thập 18 biến, bộ nhớ đệm dùng chung -- Singleflight, tiến trình phân tầng -- hủy hợp tác, bộ lập lịch Live Refresh -- Adaptive Backoff) cũng như thiết kế xác thực Google OAuth2/OIDC, Hồ sơ cá nhân, Hệ thống Thông báo mục tiêu/tự động và các cơ chế bảo mật đa tầng.
+Chương này trình bày chi tiết thiết kế kiến trúc 4 dịch vụ Docker, phân tầng mã nguồn theo nguyên lý SOLID (19 mô-đun router), thiết kế cơ sở dữ liệu 3 vùng trên PostgreSQL~16, các thuật toán lõi (thu thập 18 biến, bộ nhớ đệm dùng chung -- Singleflight, tiến trình phân tầng -- hủy hợp tác, tải bù khoảng thiếu 1 chạm, bộ lập lịch Live Refresh -- Adaptive Backoff), kiến trúc Trợ lý AI Khí tượng tự huấn luyện \textbf{ERA v2} (ML Core + Local LLM + 510 thẻ RAG), cùng thiết kế Google OAuth2/OIDC, Hồ sơ cá nhân, Thông báo mục tiêu/tự động và bảo mật đa tầng.
 
 % ------------------------------------------------------------------------------
 \section{Kiến trúc tổng thể 4 dịch vụ Docker và phân tầng SOLID}
@@ -19,8 +19,8 @@ Hệ thống Weather Hub được triển khai theo mô hình 4 container tách 
 
 Ở phía Backend (\code{backend/app/}), mã nguồn đã được tái cấu trúc đạt chuẩn 5/5 nguyên lý SOLID (ghi nhận trong \code{docs/SOLID_AUDIT.md}):
 \begin{itemize}[leftmargin=*, itemsep=2pt]
-    \item \textbf{Tách 17 mô-đun API Router (\code{backend/app/api/}):} Thay thế các tệp điều phối lớn bằng các router chuyên trách theo miền nghiệp vụ gồm \code{auth}, \code{google_auth}, \code{profile}, \code{admin_common}, \code{admin_users}, \code{admin_system}, \code{admin_operations}, \code{poster}, \code{collections}, \code{downloads}, \code{sources}, \code{web_support}, \code{stored_climate}, \code{climate}, \code{synchronization}, \code{routes} và \code{auth_dependencies}.
-    \item \textbf{Phân tách tầng lưu trữ theo Mixin (\code{backend/app/storage/}):} \code{AuthRepository} được hợp thành từ 4 Mixin độc lập (\code{SystemSettingsRepositoryMixin}, \code{LiveScheduleRepositoryMixin}, \code{AuditRepositoryMixin}, \code{GoogleProfileRepositoryMixin}), song song với các repository riêng cho bộ sưu tập (\code{CollectionRepository}), quan trắc (\code{ClimateRepository}), tác vụ (\code{JobRepository}) và đệm dùng chung (\code{SharedOpenMeteoCache}).
+    \item \textbf{Tách 19 mô-đun API Router (\code{backend/app/api/}):} Thay thế các tệp điều phối lớn bằng các router chuyên trách theo miền nghiệp vụ gồm \code{auth}, \code{google_auth}, \code{profile}, \code{admin_common}, \code{admin_users}, \code{admin_system}, \code{admin_operations}, \code{poster}, \code{collections}, \code{downloads}, \code{sources}, \code{web_support}, \code{stored_climate}, \code{climate}, \code{synchronization}, \code{user_features}, \code{era}, \code{routes} và \code{auth_dependencies}.
+    \item \textbf{Phân tách tầng lưu trữ theo Mixin và Repository (\code{backend/app/storage/}):} \code{AuthRepository} được hợp thành từ 4 Mixin độc lập (\code{SystemSettingsRepositoryMixin}, \code{LiveScheduleRepositoryMixin}, \code{AuditRepositoryMixin}, \code{GoogleProfileRepositoryMixin}), song song với các repository riêng cho bộ sưu tập (\code{CollectionRepository}), quan trắc (\code{ClimateRepository}), tác vụ (\code{JobRepository}), đệm dùng chung (\code{SharedOpenMeteoCache}), tiện ích người dùng (\code{UserFeaturesRepository}) và kho tri thức AI (\code{EraRepository}).
     \item \textbf{Đảo ngược phụ thuộc qua giao diện Provider:} Tầng dịch vụ chỉ phụ thuộc vào lớp trừu tượng \code{ClimateDataProvider}, cho phép thay thế linh hoạt giữa \code{OpenMeteoProvider}, \code{MockClimateProvider} (kiểm thử ngoại tuyến) và các provider đọc bộ lưu trữ cũ mà không sửa mã nghiệp vụ.
 \end{itemize}
 
@@ -57,6 +57,9 @@ Trên giao diện \code{CollectPage.tsx}, trình duyệt thăm dò trạng thái
 
 \subsection{Hủy tác vụ hợp tác an toàn}
 Khi người dùng hoặc Quản trị viên gọi \code{POST /api/v1/jobs/{job_id}/cancel}, hệ thống ghi nhận tín hiệu hủy trong kho tác vụ. Ở các điểm kiểm tra định kỳ (\code{check_cancelled()}) trước khi gọi HTTP, sau khi giải mã JSON và trước khi ghi PostgreSQL, luồng nền ném ngoại lệ \code{DownloadCancelledError}, thu hồi bộ nhớ tạm và đảm bảo trạng thái cuối cùng luôn là \code{cancelled} mà không sinh bản ghi mồ côi.
+
+\subsection{Phát hiện khoảng thiếu liên tục và tải bù 1 chạm (Collection Gap-Fill)}
+Khi người dùng thu thập nhiều đợt rời rạc cho cùng một địa điểm (ví dụ ngày 1--5 và ngày 10--20), hàm \code{CollectionRepository._summarize()} tính toán số mốc kỳ vọng \code{expected_count} trên toàn khoảng liên tục $[\text{requested\_start\_utc}, \text{requested\_end\_utc}]$ và liệt kê chính xác từng đoạn bị hổng vào trường \code{missing_gaps}. Với khoảng hổng nhỏ hơn hoặc bằng 14 ngày khi gộp, hệ thống tự động tải nối liền; với các khoảng hổng lớn hơn, người dùng bấm duy nhất nút \textit{Tải bù X giờ thiếu} gọi \code{POST /api/v1/collections/{id}/fill-gaps}. Giao diện \code{LibraryPage} và \code{CollectPage} tự động thăm dò trạng thái \code{GET /api/v1/jobs/{job_id}} mỗi 1,5 giây và tự động cập nhật nhãn từ \textit{Đang tải bù} sang \textit{Đủ dữ liệu} (100\%) ngay khi hợp nhất hoàn tất mà không cần tải lại trang.
 
 % ------------------------------------------------------------------------------
 \section{Thiết kế bộ nhớ đệm dùng chung, Gap-Filling và Singleflight}
@@ -158,6 +161,23 @@ Bảng \code{system_notifications} được mở rộng thêm ba cột \code{rec
     \item \textbf{Thông báo tự động theo sự kiện hệ thống:} Gồm 3 nhóm sự kiện phát tự động vào hộp thư riêng của người dùng bị tác động: (i) thao tác quản trị (Admin đổi vai trò, đặt lại mật khẩu, tạm dừng lịch Live của người dùng), (ii) sự kiện bảo mật tài khoản (đổi mật khẩu, liên kết/đổi/gỡ Google, thu hồi toàn bộ phiên thiết bị khác), và (iii) sự kiện vận hành bộ lập lịch (\code{live_inactive_7d} khi tự tắt lịch sau 7 ngày và \code{live_refresh_error} kèm cooldown 6 giờ khi lỗi tải).
 \end{itemize}
 Ở phía người dùng, biểu tượng chuông trên thanh tiêu đề mở bảng thông báo gồm 3 tab rõ ràng (\textit{Tất cả}, \textit{Riêng tôi}, \textit{Hệ thống}) kèm số đếm chưa đọc độc lập cho từng tab, đánh dấu đã đọc từng mục hoặc toàn bộ.
+
+% ------------------------------------------------------------------------------
+\section{Thiết kế Trợ lý AI Khí tượng tự huấn luyện ERA v2 (Kiến trúc lai 2 tầng)}
+\label{sec:era_v2_design}
+
+Thay vì phụ thuộc vào các dịch vụ mô hình ngôn ngữ đám mây có phí và tiềm ẩn nguy cơ ảo giác số liệu, Weather Hub tích hợp \textbf{Trợ lý AI Khí tượng tự huấn luyện ERA v2} vận hành 100\% cục bộ theo kiến trúc lai 2 tầng kết hợp kho tri thức RAG:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Tầng 1 -- ML Core (CPU, độ trễ $< 55$~ms):} Huấn luyện trên tập dữ liệu sạch gồm \textbf{1.400.480 bản ghi khí tượng theo giờ} tại 8 trạm đại diện ba miền Việt Nam (Hà Nội, Sa Pa, Huế, Đà Nẵng, Đà Lạt, Nha Trang, TP.~Hồ Chí Minh, Cần Thơ) trong thư mục \code{ml/}. Mô-đun gồm hai bộ trọng số nhỏ gọn chạy trực tiếp trong container \code{api}:
+    \begin{itemize}[leftmargin=*, itemsep=1pt]
+        \item \textit{Phát hiện bất thường (\code{anomaly_models.joblib}, 1,26~MB):} Kết hợp \code{IsolationForest} trên đặc trưng chuỗi thời gian (độ lệch chu kỳ ngày--đêm, đạo hàm 1h/3h, độ lệch chuẩn trượt) cùng Z-score và luật biên vật lý khí tượng, trả về danh sách mốc thời gian bất thường để vẽ chấm đỏ trực tiếp lên biểu đồ Plotly.
+        \item \textit{Dự báo ngắn hạn 24 giờ (\code{forecast_24h.joblib}, 6,32~MB):} Mô hình \code{LightGBM} dự báo đa bước theo 5 tầm nhìn (\code{1h, 3h, 6h, 12h, 24h}) cho nhiệt độ 2~m, tốc độ gió và lượng mưa, cung cấp dải dự báo và giờ đạt đỉnh ngay trong ngữ cảnh biểu đồ.
+    \end{itemize}
+    \item \textbf{Tầng 2 -- Local LLM (\code{ERA-VN-3B} trên Ollama GPU) và cơ chế Fallback:} Từ 2.400 mẫu hội thoại định lượng sinh trực tiếp từ dữ liệu thật (chia 2.000 huấn luyện / 200 kiểm định / 200 đánh giá theo từng trạm không rò rỉ dữ liệu), nhóm tinh chỉnh \textbf{QLoRA} trên mô hình nền \code{Qwen2.5-3B-Instruct} (2~epochs trên GPU T4), lượng tử hóa về định dạng \textbf{GGUF Q4\_K\_M} (1,80~GB) và phục vụ qua máy chủ \textbf{Ollama} cục bộ (\code{weatherhub-era}, chiếm ~2,2~GB VRAM trên GPU RTX 3050 Ti 4~GB). Mọi số liệu đầu vào đều do Tầng 1 tính sẵn dưới dạng JSON ràng buộc; khi máy chủ Ollama không bật hoặc quá tải, \code{era_llm_service.py} tự động chuyển mượt sang chế độ \textit{ML Core Fallback} đảm bảo dịch vụ không gián đoạn và 100\% trung thực số liệu.
+    \item \textbf{Kho tri thức RAG (510 thẻ tiếng Việt) và Dự báo 7 ngày thời gian thực:} Bảng \code{era_knowledge_cards} nạp tự động 10 thẻ lõi cùng 10 bộ JSON chuyên đề (\code{backend/app/storage/era_cards/part1..10}, tổng \textbf{510 thẻ}) bao phủ hướng dẫn sử dụng Weather Hub, 18 biến khí tượng, khí hậu Việt Nam, khoa học dữ liệu và mẫu giao tiếp tự nhiên. Hàm \code{EraRepository.search_cards()} sử dụng khớp từ nguyên vẹn kết hợp danh sách từ dừng tiếng Việt và ngưỡng điểm $\ge 5$ nhằm triệt tiêu hiện tượng ghép nhầm thẻ. Với các câu hỏi về thời tiết tương lai (ngày mai, 2--7 ngày tới), dịch vụ gọi trực tiếp Open-Meteo Forecast 7 ngày theo tọa độ trạm đang xem để trả lời chuẩn xác theo từng ngày.
+\end{enumerate}
+
+Trên giao diện người dùng (\code{EraDrawer.tsx}), ERA được thiết kế theo phong cách khung hội thoại Agent hiện đại: hỗ trợ hiển thị chuẩn Markdown, lưu lịch sử hội thoại bền vững trên \code{localStorage}, dải ngữ cảnh ML thu gọn được, thẻ tri thức bấm để hỏi nhanh và biểu tượng mascot mây mặt trời/mặt trăng kéo--thả linh hoạt (tự tỉnh dậy ngay khi di chuột hoặc mở biểu đồ/khung chat và trễ 2 giây mới ngủ lại). Toàn bộ trạng thái hạ tầng 2 tầng, thống kê 7 ngày và kho 510 thẻ được quản trị tập trung tại trang \code{/era} trên Cổng Quản trị.
 
 % ------------------------------------------------------------------------------
 \section{Kiểm soát bảo mật đa tầng và phòng chống tấn công}

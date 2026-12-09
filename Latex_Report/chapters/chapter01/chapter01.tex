@@ -30,7 +30,7 @@ Từ phân tích trên, hệ thống \textbf{Weather Hub} được xây dựng h
     \item \textbf{Tối ưu hiệu năng bằng bộ nhớ đệm dùng chung:} Kết hợp \code{SharedOpenMeteoCache}, chiến lược bù khoảng trống theo ngày (\textit{Gap-Filling}) và gộp luồng trùng lặp (\textit{Singleflight}) nhằm giảm tối đa lượt gọi HTTP ngoài.
     \item \textbf{Phân tích đa chiều và so sánh chính xác:} Hỗ trợ kho dữ liệu cá nhân xuất CSV/Excel chống tấn công công thức, biểu đồ chuỗi thời gian theo giờ/ngày/tháng và 6 chế độ biểu đồ phân tích dẫn xuất (đặc biệt là so sánh hai bộ dữ liệu tự động lọc danh sách có chung khoảng ngày và vẽ đúng miền thời gian giao nhau).
     \item \textbf{Vận hành chủ động và xác thực hiện đại:} Tích hợp lịch cập nhật trực tiếp (\textit{Live Refresh}) kèm cơ chế giãn chu kỳ \textit{Adaptive Backoff}, xác thực mật khẩu Argon2id kết hợp \textbf{Google OAuth2/OIDC} (đăng nhập 1 chạm, liên kết/chuyển đổi Gmail bảo toàn 100\% dữ liệu) và hệ thống \textbf{Thông báo riêng/tự động}.
-    \item \textbf{Tách biệt hai cổng giao diện và cô lập dữ liệu cứng:} Triển khai độc lập ứng dụng Người dùng (\code{:8501}) và Cổng Quản trị 7 trang (\code{:8502}) trên React~19/Nginx, kết hợp PostgreSQL~16 Row-Level Security (RLS) bảo đảm mỗi người dùng chỉ truy cập được kho dữ liệu của riêng mình.
+    \item \textbf{Tách biệt hai cổng giao diện, tích hợp Trợ lý AI cục bộ và cô lập dữ liệu cứng:} Triển khai độc lập ứng dụng Người dùng (\code{:8501}) tích hợp Trợ lý AI Khí tượng tự huấn luyện \textbf{ERA v2} (ML Core + Local LLM Qwen2.5-3B + 510 thẻ RAG) và Cổng Quản trị 8 trang (\code{:8502}) trên React~19/Nginx, kết hợp PostgreSQL~16 Row-Level Security (RLS) bảo đảm mỗi người dùng chỉ truy cập được kho dữ liệu của riêng mình.
 \end{itemize}
 
 Về phạm vi nguồn dữ liệu, mọi tác vụ thu thập mới sử dụng nguồn Open-Meteo (tự động điều phối giữa Historical Forecast API và Forecast API trong phạm vi 5 năm gần nhất đến giờ hiện tại), đồng thời hệ thống vẫn bảo toàn khả năng đọc và phân tích lại các bộ dữ liệu lưu trữ cũ (như ERA5/ERA5-Land đã lưu từ trước) nếu có trong cơ sở dữ liệu.
@@ -41,8 +41,8 @@ Về phạm vi nguồn dữ liệu, mọi tác vụ thu thập mới sử dụng
 
 Hệ thống xác định hai tác nhân con người chính và hai hệ thống ngoài tương tác trực tiếp:
 \begin{itemize}[leftmargin=*, itemsep=2pt]
-    \item \textbf{Người dùng (User):} Sinh viên, giảng viên hoặc nhà phân tích truy cập User App (\code{:8501}). Ở chế độ khách (\textit{Guest}), người dùng có thể xem Trang chủ Poster và biểu đồ xem thử 24 giờ cho các thành phố mặc định; sau khi đăng nhập (bằng mật khẩu hoặc Google OAuth2), người dùng sở hữu không gian làm việc riêng gồm Thu thập, Kho dữ liệu, Biểu đồ phân tích, Lịch Live, Hồ sơ cá nhân (\code{/profile}) và Hộp thư thông báo 3 tab.
-    \item \textbf{Quản trị viên (Admin):} Người vận hành truy cập Cổng Quản trị (\code{:8502}) qua mật khẩu hoặc vé bàn giao một lần (\textit{Handoff Ticket}). Quản trị viên bị chặn đăng nhập/liên kết Google OAuth ở tầng API để giảm bề mặt tấn công, có quyền giám sát toàn hệ thống, quản lý tài khoản, theo dõi thu thập/lịch Live, soạn thông báo chung hoặc gửi riêng, biên tập Poster Sáng/Tối và bảo trì bộ nhớ đệm dùng chung.
+    \item \textbf{Người dùng (User):} Sinh viên, giảng viên hoặc nhà phân tích truy cập User App (\code{:8501}). Ở chế độ khách (\textit{Guest}), người dùng có thể xem Trang chủ Poster và biểu đồ xem thử 24 giờ cho các thành phố mặc định; sau khi đăng nhập (bằng mật khẩu hoặc Google OAuth2), người dùng sở hữu không gian làm việc riêng gồm Trang chủ (dự báo 7 ngày theo giờ, bản đồ Leaflet), Thu thập, Kho dữ liệu (nhãn, cảnh báo ngưỡng, kéo--thả ghim, tải bù Gap-Fill), Biểu đồ phân tích, Trợ lý AI ERA, Hồ sơ cá nhân (\code{/profile}) và Hộp thư thông báo 3 tab.
+    \item \textbf{Quản trị viên (Admin):} Người vận hành truy cập Cổng Quản trị (\code{:8502}) qua mật khẩu hoặc vé bàn giao một lần (\textit{Handoff Ticket}). Quản trị viên bị chặn đăng nhập/liên kết Google OAuth ở tầng API để giảm bề mặt tấn công, có quyền giám sát toàn hệ thống trên 8 phân hệ gồm Tổng quan, Tài khoản, Thu thập, Lịch trực tiếp, Quản trị Trợ lý AI ERA (510 thẻ tri thức và nhật ký hội thoại), Thông báo mục tiêu, Poster Sáng/Tối và bảo trì bộ nhớ đệm dùng chung.
     \item \textbf{Open-Meteo API (Hệ thống ngoài):} Cung cấp dịch vụ tìm kiếm địa danh (Geocoding) và chuỗi quan trắc khí tượng 18 biến theo giờ từ mô hình GFS toàn cầu \cite{openmeteo_hist, openmeteo_live}.
     \item \textbf{Google Identity Platform (Hệ thống ngoài):} Cung cấp dịch vụ ủy quyền OAuth~2.0 và cấp ID Token chuẩn OpenID Connect để đăng nhập, liên kết và chuyển đổi tài khoản Google \cite{rfc6749_oauth2, oidc_core}.
 \end{itemize}
@@ -51,7 +51,7 @@ Hệ thống xác định hai tác nhân con người chính và hai hệ thốn
 \section{Đặc tả yêu cầu chức năng và phi chức năng}
 \label{sec:functional_nonfunctional}
 
-\tabref{tab:functional_reqs} tổng hợp 9 nhóm yêu cầu chức năng phân bổ cho hai vai trò Người dùng và Quản trị viên; \tabref{tab:nonfunctional_reqs} xác định 6 nhóm yêu cầu phi chức năng về bảo mật, hiệu năng, tính nguyên tử, kiến trúc SOLID và trải nghiệm vận hành.
+\tabref{tab:functional_reqs} tổng hợp 10 nhóm yêu cầu chức năng phân bổ cho hai vai trò Người dùng và Quản trị viên; \tabref{tab:nonfunctional_reqs} xác định 7 nhóm yêu cầu phi chức năng về bảo mật, hiệu năng, tính nguyên tử, kiến trúc SOLID, độ tin cậy AI cục bộ và trải nghiệm vận hành.
 
 \input{tables/chapter01/tab_functional_reqs.tex}
 \input{tables/chapter01/tab_nonfunctional_reqs.tex}
@@ -92,8 +92,8 @@ Dưới đây là đặc tả chi tiết 5 ca sử dụng có độ phức tạp
     \item \textbf{Luồng chính:} (1) Trình duyệt sinh khóa bí mật \code{verifier} và mã băm SHA-256 \code{challenge}, gọi \code{GET /api/v1/auth/google/start} (hoặc chuẩn bị ý định liên kết/đổi qua \code{POST /api/v1/auth/google/link/prepare}); (2) Backend gắn cookie \code{HttpOnly} chứa \code{state} và chuyển hướng sang Google kèm \code{nonce}; (3) Tại callback, Backend đối chiếu \code{state}, đổi mã ủy quyền lấy ID Token và xác thực chữ ký OIDC; (4) Trong giao dịch khóa \code{pg_advisory_xact_lock}, hệ thống tạo tài khoản mới, đăng nhập tài khoản đã liên kết hoặc cập nhật \code{google_identities} sang Gmail mới mà vẫn giữ nguyên 100\% \code{user_id}, kho dữ liệu và lịch Live; (5) Cấp vé một lần đổi phiên và phát thông báo bảo mật tự động.
 \end{itemize}
 
-\subsection{UC-05: Gửi thông báo mục tiêu và quản trị 7 phân hệ hệ thống}
+\subsection{UC-05: Gửi thông báo mục tiêu và quản trị 8 phân hệ hệ thống}
 \begin{itemize}[leftmargin=*, itemsep=2pt]
     \item \textbf{Tác nhân:} Quản trị viên truy cập Cổng Quản trị (\code{:8502}).
-    \item \textbf{Luồng chính:} (1) Quản trị viên đăng nhập trực tiếp hoặc chuyển sang từ vé \textit{Handoff} 300 giây; (2) Thực hiện giám sát tại 7 trang: Tổng quan, Tài khoản, Thu thập, Lịch trực tiếp, Thông báo, Quản lý Poster và Hệ thống Cache; (3) Tại trang Thông báo, Quản trị viên chọn phát toàn hệ thống hoặc chọn nhiều người dùng cụ thể qua bộ lọc tìm kiếm, gắn mức độ ưu tiên/ghim và kiểm tra danh sách thông báo tự động do hệ thống phát sinh; (4) Tại trang Quản lý Poster, Quản trị viên tải ảnh riêng cho chế độ Sáng/Tối (kiểm tra chữ ký nhị phân tệp ảnh), kéo--thu phóng căn góc nhìn 1:1 và lưu cấu hình áp dụng ngay cho Trang chủ người dùng.
+    \item \textbf{Luồng chính:} (1) Quản trị viên đăng nhập trực tiếp hoặc chuyển sang từ vé \textit{Handoff} 300 giây; (2) Thực hiện giám sát tại 8 trang: Tổng quan, Tài khoản, Thu thập, Lịch trực tiếp, Trợ lý AI ERA, Thông báo, Quản lý Poster và Hệ thống Cache; (3) Tại trang Trợ lý AI ERA (\code{/era}), Quản trị viên kiểm tra sức khỏe 2 tầng (ML Core CPU, Ollama Local LLM \code{weatherhub-era}), thống kê lượt gọi 7 ngày và thêm/sửa/bật--tắt kho 510 thẻ tri thức RAG; (4) Tại trang Thông báo và Quản lý Poster, Quản trị viên gửi thông báo toàn hệ thống hoặc theo từng tài khoản, đồng thời cấu hình ảnh bìa Sáng/Tối căn góc 1:1 áp dụng tức thì cho Trang chủ người dùng.
 \end{itemize}

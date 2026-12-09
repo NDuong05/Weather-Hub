@@ -12,19 +12,21 @@
 \hline
 Giao diện Web (SPA) & React~19, TypeScript, Vite, React Router, TanStack React Query & Xây dựng hai ứng dụng độc lập \code{User App} (\code{:8501}) và \code{Admin Portal} (\code{:8502}) theo biến \code{WEB_SURFACE}, hỗ trợ Sáng/Tối và đồng bộ trạng thái bất đồng bộ. \\
 \hline
-Trực quan hóa \& Biểu tượng & Plotly.js (\code{react-plotly.js}), Lucide React & Vẽ biểu đồ chuỗi thời gian tương tác, 6 biểu đồ phân tích dẫn xuất (chu kỳ giờ, nhiệt độ--mưa, bất thường, tương quan, gió, so sánh trùng ngày) và bộ biểu tượng nhất quán. \\
+Trực quan hóa, Bản đồ \& Biểu tượng & Plotly.js (\code{react-plotly.js}), Leaflet, Lucide React & Vẽ biểu đồ chuỗi thời gian tương tác (kèm điểm bất thường ERA), 6 biểu đồ phân tích dẫn xuất, bản đồ tương tác chọn tọa độ/xem toàn bộ trạm Việt Nam và bộ biểu tượng nhất quán. \\
 \hline
 Reverse Proxy \& Đóng gói & Nginx (Alpine), Docker \& Docker Compose & Phục vụ tệp tĩnh SPA và chuyển tiếp đồng nguồn (\textit{same-origin}) \code{/api/}, \code{/health} về Backend để bảo toàn cookie \code{HttpOnly} cho luồng OAuth2/OIDC. \\
 \hline
-Dịch vụ API (Backend) & Python~3.12, FastAPI, Uvicorn, Pydantic~v2 & Cung cấp 17 mô-đun REST API chuẩn OpenAPI~3.1, kiểm chứng lược đồ đầu vào chặt chẽ và chạy tác vụ thu thập bất đồng bộ bằng \code{BackgroundTasks}. \\
+Dịch vụ API (Backend) & Python~3.12, FastAPI, Uvicorn, Pydantic~v2 & Cung cấp 19 mô-đun REST API chuẩn OpenAPI~3.1, kiểm chứng lược đồ đầu vào chặt chẽ và chạy tác vụ thu thập/tải bù bất đồng bộ bằng \code{BackgroundTasks}. \\
 \hline
-Cơ sở dữ liệu & PostgreSQL~16, \code{psycopg} (v3), \code{psycopg_pool} & Lưu trữ tập trung 3 vùng (Quản trị--OAuth--Thông báo, Shared Cache và Kho riêng User có Row-Level Security) với quản lý kết nối dạng pool. \\
+Học máy \& AI Cục bộ (ERA v2) & \code{scikit-learn}, LightGBM, Unsloth QLoRA, Ollama (\code{Qwen2.5-3B} GGUF) & Huấn luyện mô hình phát hiện bất thường (\code{IsolationForest}) và dự báo 24 giờ (LightGBM) trên CPU; tinh chỉnh và chạy mô hình ngôn ngữ cục bộ \code{ERA-VN-3B} kết hợp 510 thẻ RAG tiếng Việt. \\
+\hline
+Cơ sở dữ liệu & PostgreSQL~16, \code{psycopg} (v3), \code{psycopg_pool} & Lưu trữ tập trung 3 vùng (Quản trị--OAuth--Thông báo--ERA, Shared Cache và Kho riêng User có Row-Level Security) với quản lý kết nối dạng pool. \\
 \hline
 Xử lý khí tượng \& Xuất tệp & Pandas, NumPy, SciPy/MetPy, OpenPyXL, \code{httpx} & Chuẩn hóa 18 biến Open-Meteo, tính vận tốc/hướng gió vector, tổng hợp thống kê, hồi quy OLS và xuất bảng tính \code{.xlsx}/\code{.csv} sạch công thức. \\
 \hline
-Lập lịch \& Bảo mật & APScheduler, \code{argon2-cffi}, \code{google-auth} & Chạy vòng lặp \textit{Live Refresh} 60 giây kèm \textit{Adaptive Backoff}; băm mật khẩu Argon2id (RFC~9106) và xác thực chữ ký ID Token chuẩn Google OIDC. \\
+Lập lịch \& Bảo mật & APScheduler, \code{argon2-cffi}, \code{google-auth} & Chạy vòng lặp \textit{Live Refresh} 60 giây kèm \textit{Adaptive Backoff} và kiểm tra cảnh báo ngưỡng; băm mật khẩu Argon2id (RFC~9106) và xác thực ID Token Google OIDC. \\
 \hline
-Kiểm thử tự động & \code{pytest}, Node Test Runner, TypeScript Compiler & Kiểm định ngoại tuyến 85 ca kiểm thử Backend (14 tệp) và 26 ca kiểm thử Frontend (4 tệp) cùng kiểm tra kiểu tĩnh \code{tsc} và build sản xuất Vite. \\
+Kiểm thử tự động & \code{pytest}, Node Test Runner, TypeScript Compiler & Kiểm định ngoại tuyến 114 ca kiểm thử Backend (20 tệp) và 33 ca kiểm thử Frontend (6 tệp), benchmark 200 kịch bản ERA cùng kiểm tra kiểu tĩnh \code{tsc} và build sản xuất Vite. \\
 \hline
 \end{tabularx}
 \end{table}

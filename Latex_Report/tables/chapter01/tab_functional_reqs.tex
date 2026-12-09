@@ -19,13 +19,13 @@
 \endlastfoot
 FR-01 & Xác thực, OAuth2 \& Hồ sơ & Đăng ký, đăng nhập mật khẩu (Argon2id) hoặc Google OAuth2/OIDC (1 chạm); quản lý hồ sơ (\code{/profile}), liên kết/đổi/gỡ Google bảo toàn 100\% dữ liệu và thu hồi phiên thiết bị khác. & Người dùng \\
 \hline
-FR-02 & Trang chủ \& Poster động & Hiển thị ảnh bìa Poster thích ứng giao diện Sáng/Tối với thẻ thông điệp luân phiên, danh sách bộ dữ liệu gần đây, địa điểm đã ghim và biểu đồ xem nhanh. & Khách / Người dùng \\
+FR-02 & Trang chủ, Bản đồ \& Dự báo 7 ngày & Hiển thị Poster động Sáng/Tối, bố cục 2 cột gồm biểu đồ xem nhanh, \textbf{dự báo 7 ngày theo giờ} từ Open-Meteo, danh sách địa điểm ghim ưu tiên và hộp thoại \textbf{bản đồ Leaflet} hiển thị toàn bộ trạm đã lưu. & Khách / Người dùng \\
 \hline
-FR-03 & Thu thập 18 biến Open-Meteo & Tìm địa danh (Geocoding) hoặc nhập tọa độ kinh--vĩ độ, thu thập trọn bộ 18 biến theo giờ qua tác vụ nền phân tầng tiến độ (0--100\%) và cho phép hủy hợp tác an toàn. & Người dùng \\
+FR-03 & Thu thập 18 biến Open-Meteo & Tìm địa danh thông minh (tự gợi ý tỉnh/thành lân cận khi không khớp tên nhỏ), chọn trực tiếp trên \textbf{bản đồ Leaflet} hoặc nhập tọa độ; thu thập 18 biến theo giờ với thanh tiến trình (0--100\%), hủy an toàn và xem nhanh dữ liệu ngay khi xong. & Người dùng \\
 \hline
-FR-04 & Kho dữ liệu, Chất lượng \& Xuất & Quản lý bộ dữ liệu đã lưu, lọc theo tên/địa điểm/ghim, kiểm tra tỷ lệ độ phủ từng biến, xem bảng dữ liệu gốc và xuất tệp CSV / Excel (\code{.xlsx}) chống chèn công thức. & Người dùng \\
+FR-04 & Kho dữ liệu, Cảnh báo \& Tải bù & Quản lý bộ dữ liệu với nhãn/ghi chú phân loại, \textbf{cảnh báo ngưỡng thời tiết tự động}, xóa hàng loạt, kéo--thả xếp hạng dữ liệu ghim (tự bật Live), phát hiện khoảng thiếu liên tục kèm nút \textbf{Tải bù 1 chạm} tự cập nhật trạng thái và xuất CSV/Excel sạch. & Người dùng \\
 \hline
-FR-05 & Phân tích \& So sánh trùng ngày & Trực quan hóa chuỗi thời gian đa biến (tổng hợp giờ/ngày/tháng/tự động) và 6 biểu đồ dẫn xuất; riêng so sánh hai bộ tự động lọc danh sách có chung khoảng ngày và vẽ đúng miền giao nhau. & Người dùng \\
+FR-05 & Phân tích, So sánh \& Góc nhìn & Trực quan hóa chuỗi thời gian đa biến, tóm tắt cực trị khí hậu, lưu góc nhìn biểu đồ và 6 biểu đồ dẫn xuất; so sánh hai bộ dữ liệu tự động lọc khoảng ngày trùng và liên thông trực tiếp sang phân tích bằng Trợ lý AI ERA. & Người dùng \\
 \hline
 FR-06 & Lịch Live \& Hộp thư thông báo & Bật/tắt cập nhật tự động (1/3/6/24 giờ, tối đa 5 lịch/tài khoản) có \textit{Adaptive Backoff}; xem hộp thư thông báo 3 tab (\textit{Tất cả / Riêng tôi / Hệ thống}) và đánh dấu đã đọc. & Người dùng \\
 \hline
@@ -34,5 +34,7 @@ FR-07 & Quản trị Tổng quan \& Tài khoản & Theo dõi sức khỏe API/Sc
 FR-08 & Giám sát Thu thập, Live \& Cache & Giám sát toàn bộ tác vụ tải dữ liệu, xuất CSV lịch sử, điều phối/tạm dừng lịch Live hàng loạt và dọn bản ghi hết hạn hoặc xóa sạch bộ nhớ đệm dùng chung \code{SharedOpenMeteoCache}. & Quản trị viên \\
 \hline
 FR-09 & Thông báo mục tiêu \& Quản lý Poster & Soạn thông báo toàn hệ thống hoặc gửi riêng nhiều tài khoản, theo dõi thông báo tự động từ hệ thống; tải ảnh nền Sáng/Tối, căn góc nhìn 1:1 và biên tập thẻ xoay Poster Trang chủ. & Quản trị viên \\
+\hline
+FR-10 & Trợ lý AI ERA v2 \& Quản trị tri thức & Phân tích tự động biểu đồ đơn/so sánh (chấm đỏ bất thường trực tiếp lên Plotly, dự báo 24 giờ, đánh giá hạng độ phủ A--D), hội thoại tự nhiên chuẩn Markdown kèm dự báo 7 ngày; quản trị 510 thẻ RAG, trạng thái ML Core/Ollama và nhật ký ERA tại \code{/era}. & Người dùng / Quản trị viên \\
 \end{longtable}
 }
